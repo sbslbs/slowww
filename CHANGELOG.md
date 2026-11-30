@@ -16,6 +16,9 @@ My list and a new look.
 - Setup guide opens from a button and closes with an X
 - New look: Roboto Flex, ultramarine highlight, "slowing down" wordmark, new www app icon
 - Tab bar with icons on phones
+- Learning in signal orange: a line inside the daily meter, stacked with watch time in the stats
+- Over budget now shows as stripes
+- Log exact minutes and the day (today, yesterday, the day before); remove logged times again
 - Updates no longer copy documentation files to the server
 
 ## 0.2.0 · 2026-11-30

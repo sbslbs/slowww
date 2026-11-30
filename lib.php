@@ -26,7 +26,7 @@ function defaults(): array {
         ],
         'channels' => [], 'ignoredSubs' => [], 'watchlist' => [],
         'learn' => [],
-        'watched' => [], 'dismissed' => [], 'pos' => [], 'started' => [], 'days' => [], 'history' => [], 'votes' => [],
+        'watched' => [], 'dismissed' => [], 'pos' => [], 'started' => [], 'learnLog' => [], 'days' => [], 'history' => [], 'votes' => [],
         'feed' => ['at' => 0, 'items' => [], 'fails' => 0],
         'discover' => ['at' => 0, 'items' => [], 'queries' => [], 'avoid' => [], 'via' => ''],
         'persona' => ['text' => '', 'at' => 0],

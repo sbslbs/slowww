@@ -1,6 +1,6 @@
 {
 /* ---------- basics ---------- */
-let S = null, busy = {}, subs = null, promptText = '', onConfirm = null;
+let S = null, busy = {}, subs = null, promptText = '', onConfirm = null, logOpen = '';
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const today = () => new Date().toLocaleDateString('sv-SE');
@@ -124,27 +124,28 @@ channels() {
 learn() {
   return `<h2>Learn instead</h2><p class="lede">What you'd rather spend the time on: courses, a language app, a book. Links open outside this page. Log the time afterwards so it shows up next to your watch time.</p>
   <form class="row" id="learnForm"><input name="title" placeholder="e.g. Online course, chapter 4" required><input name="url" placeholder="Link (optional)" inputmode="url"><button class="primary">Add</button></form>
-  ${learnList(false)}`;
+  ${learnList(false)}
+  ${recentLog()}`;
 },
 stats() {
   const last = [...Array(14)].map((_, i) => { const x = new Date(); x.setDate(x.getDate() - i); return x.toLocaleDateString('sv-SE'); });
   const sum = (ks, f) => ks.reduce((a, k) => a + (day(k)[f] || 0), 0);
   const wk = sum(last.slice(0, 7), 'w'), wl = sum(last.slice(0, 7), 'l'), prev = sum(last.slice(7), 'w'), b = S.settings.budget * 60;
-  const max = Math.max(b, ...last.map(k => Math.max(day(k).w, day(k).l)));
+  const max = Math.max(b, ...last.map(k => day(k).w + day(k).l));
   const top = {}; S.history.filter(h => last.slice(0, 7).includes(h.date)).forEach(h => top[h.channel] = (top[h.channel] || 0) + h.secs);
   const topL = Object.entries(top).sort((a, b) => b[1] - a[1]).slice(0, 5);
   const ints = {}; S.history.filter(h => last.slice(0, 7).includes(h.date) && h.intent).forEach(h => ints[h.intent] = (ints[h.intent] || 0) + h.secs);
   return `<h2>How you've been watching</h2><p class="lede">Counted only while a video is actually playing here, on any of your devices.</p>
   <div class="stats">
    <div class="stat"><b>${mins(day(today()).w)} min</b><span>watched today</span></div>
-   <div class="stat"><b>${mins(wk)} min</b><span>last 7 days${prev ? ` · ${wk >= prev ? '+' : '−'}${Math.abs(mins(wk - prev))} vs week before` : ''}</span></div>
-   <div class="stat"><b>${mins(wl)} min</b><span>learning logged, 7 days</span></div>
+   <div class="stat"><b>${mins(wk)} min</b><span>watched, last 7 days${prev ? ` · ${wk >= prev ? '+' : '−'}${Math.abs(mins(wk - prev))} vs week before` : ''}</span></div>
+   <div class="stat"><b>${mins(wl)} min</b><span>learned, last 7 days</span></div>
    <div class="stat"><b>${last.slice(0, 7).filter(k => day(k).w <= b).length}/7</b><span>days within budget</span></div>
   </div>
   <h4>Last 14 days</h4>
   <div class="days">${last.map(k => { const x = day(k); const lbl = new Date(k + 'T12:00').toLocaleDateString('en-GB', {weekday: 'short', day: 'numeric'});
-    return `<div class="day"><span>${lbl}</span><div class="bars"><i class="${x.w > b ? 'over' : ''}" style="width:${x.w / max * 100}%"></i><u style="width:${x.l / max * 100}%"></u><s style="left:${b / max * 100}%"></s></div><em>${mins(x.w)}${x.l ? ` / ${mins(x.l)}` : ''} min</em></div>`; }).join('')}</div>
-  <div class="legend"><span><i style="background:var(--ink)"></i>watched</span><span><i style="background:var(--learn)"></i>learned</span><span><i style="border-left:1px dashed var(--mute);width:1px"></i>budget</span></div>
+    return `<div class="day"><span>${lbl}</span><div class="bars" title="${mins(x.w)} min watched, ${mins(x.l)} min learned"><i class="${x.w > b ? 'over' : ''}" style="width:${x.w / max * 100}%"></i><u style="width:${x.l / max * 100}%"></u><s style="left:${b / max * 100}%"></s></div><em>${mins(x.w + x.l)} min</em></div>`; }).join('')}</div>
+  <div class="legend"><span><i style="background:var(--hl)"></i>watched</span><span><i style="background:var(--learn)"></i>learned</span><span><i class="overkey"></i>over budget</span><span><i style="border-left:1px dashed var(--mute);width:1px"></i>budget (watching only)</span></div>
   ${Object.keys(ints).length ? `<section class="box"><h4>Why you watched, 7 days</h4>${Object.entries(ints).sort((a, b) => b[1] - a[1]).map(([k, s]) => `<div class="chan"><span>${esc(k)}</span><span>${mins(s)} min</span></div>`).join('')}</section>` : ''}
   ${topL.length ? `<section class="box"><h4>Most watched channels, 7 days</h4>${topL.map(([c, s]) => `<div class="chan"><span>${esc(c)}</span><span>${mins(s)} min</span></div>`).join('')}</section>` : ''}
   ${S.history.length ? `<section class="box"><h4>Recently watched</h4>${S.history.slice(0, 15).map(h => `<div class="chan"><span>${esc(h.title)}<br><small>${esc(h.channel)} · ${esc(h.date)}${h.intent ? ' · ' + esc(h.intent) : ''} · ${mins(h.secs)} min</small></span><span class="acts">${voteBtns(h)}</span></div>`).join('')}</section>` : ''}`;
@@ -221,10 +222,21 @@ async function runUpdate(a, data) {
   catch (e) { toast(e.message); busy[a] = false; render(); }
 }
 
+const dayOffset = n => { const x = new Date(); x.setDate(x.getDate() - n); return x.toLocaleDateString('sv-SE'); };
+const dayName = d => d === today() ? 'today' : d === dayOffset(1) ? 'yesterday' : new Date(d + 'T12:00').toLocaleDateString('en-GB', {weekday: 'short', day: 'numeric', month: 'short'});
 function learnList(compact) {
-  if (!S.learn.length) return '<div class="empty"><b>Nothing here yet</b>Add a course or anything else you want to do.</div>';
-  return S.learn.map(l => `<div class="learn"><div><h3>${l.url ? `<a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.title)} ↗</a>` : esc(l.title)}</h3>${l.note ? `<p>${esc(l.note)}</p>` : ''}</div>
-   <div class="acts" style="margin:0"><button data-log="15">+15 min</button><button data-log="30">+30 min</button>${compact ? '' : `<button class="ghost" data-unlearn="${esc(l.id)}">Remove</button>`}</div></div>`).join('');
+  if (!S.learn.length) return compact ? '' : '<div class="empty"><b>Nothing here yet</b>Add a course or anything else you want to do.</div>';
+  return S.learn.map(l => { const id = esc(l.id), open = !compact && logOpen === l.id;
+    return `<div class="learn"><div><h3>${l.url ? `<a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.title)} ↗</a>` : esc(l.title)}</h3>${l.note ? `<p>${esc(l.note)}</p>` : ''}</div>
+   <div class="acts" style="margin:0"><button data-log="15" data-lid="${id}">+15 min</button><button data-log="30" data-lid="${id}">+30 min</button>${compact ? '' : `<button data-logopen="${id}" aria-expanded="${open}">Log time</button><button class="ghost" data-unlearn="${id}">Remove</button>`}</div>
+   ${open ? `<form class="logform" data-lid="${id}"><label><span>Minutes</span><input name="min" type="number" min="1" max="600" step="1" value="20" required inputmode="numeric"></label>
+     <label><span>Day</span><select name="d"><option value="${dayOffset(0)}">Today</option><option value="${dayOffset(1)}">Yesterday</option><option value="${dayOffset(2)}">${esc(dayName(dayOffset(2)))}</option></select></label>
+     <div class="acts" style="align-self:end;margin:0"><button class="primary">Log</button><button type="button" class="ghost" data-logopen="">Cancel</button></div></form>` : ''}</div>`; }).join('');
+}
+function recentLog() {
+  const since = dayOffset(6), list = (S.learnLog || []).filter(e => e.date >= since);
+  if (!list.length) return '';
+  return `<section class="box"><h4>Logged recently</h4>${list.map(e => `<div class="chan"><span>${esc(e.title || 'Learning')}<br><small>${esc(dayName(e.date))} · ${e.min} min</small></span><button class="ghost icon" data-unlog="${esc(e.id)}" aria-label="Remove ${e.min} min of ${esc(e.title || 'learning')}">${closeSvg}</button></div>`).join('')}</section>`;
 }
 
 function meter() {
@@ -367,7 +379,9 @@ document.addEventListener('click', async e => {
   else if (ds.unchan) act('channelRemove', {id: ds.unchan});
   else if (ds.keep) act('channelKeep', {id: ds.keep});
   else if (ds.unlearn) act('learnRemove', {id: ds.unlearn});
-  else if (ds.log) act('learnLog', {min: +ds.log, d: today()});
+  else if (ds.log) act('learnLog', {min: +ds.log, d: today(), id: ds.lid || ''});
+  else if (ds.logopen !== undefined) { logOpen = ds.logopen; render(); const f = document.querySelector('.logform input'); if (f) f.focus(); }
+  else if (ds.unlog) act('learnUnlog', {id: ds.unlog});
 });
 $('#pClose').onclick = () => P ? finish(false) : closePlayer();
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('#player').classList.contains('on') && !dlg.open) P ? finish(false) : closePlayer(); });
@@ -382,6 +396,7 @@ document.addEventListener('submit', e => {
   e.preventDefault(); const f = e.target, fd = new FormData(f);
   if (f.id === 'laterForm') act('laterAdd', {url: fd.get('url'), why: fd.get('why')});
   else if (f.id === 'learnForm') act('learnAdd', {title: fd.get('title'), url: fd.get('url')});
+  else if (f.classList.contains('logform')) { const m = Math.round(+fd.get('min')); if (!(m >= 1 && m <= 600)) { toast('Enter between 1 and 600 minutes'); return; } logOpen = ''; act('learnLog', {min: m, d: fd.get('d'), id: f.dataset.lid}); }
   else if (f.id === 'chanForm') act('channelAdd', {q: fd.get('c')});
   else if (f.dataset.secret) { const v = String(fd.get('v')).trim(); if (v) act('secrets', {[f.dataset.secret]: v}).then(j => j && toast('Key saved')); }
 });
