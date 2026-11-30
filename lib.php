@@ -2,7 +2,7 @@
 declare(strict_types=1);
 if (!defined('DL')) { http_response_code(404); exit; }
 
-const VERSION = '0.3.0';
+const VERSION = '0.4.0';
 const DEFAULT_REPO = '';   // e.g. 'yourname/slowww' — used when Settings → Updates is empty
 const DATA_DIR = __DIR__ . '/data';
 const STATE_FILE = DATA_DIR . '/state.php';
@@ -26,7 +26,7 @@ function defaults(): array {
         ],
         'channels' => [], 'ignoredSubs' => [], 'watchlist' => [],
         'learn' => [],
-        'watched' => [], 'dismissed' => [], 'pos' => [], 'started' => [], 'learnLog' => [], 'days' => [], 'history' => [], 'votes' => [],
+        'watched' => [], 'dismissed' => [], 'pos' => [], 'started' => [], 'learnLog' => [], 'ratings' => [], 'days' => [], 'history' => [], 'votes' => [],
         'feed' => ['at' => 0, 'items' => [], 'fails' => 0],
         'discover' => ['at' => 0, 'items' => [], 'queries' => [], 'avoid' => [], 'via' => ''],
         'persona' => ['text' => '', 'at' => 0],
@@ -412,6 +412,13 @@ function build_discover(array $s, array $plan): array {
 function apply_plan(array &$s, array $plan, array $items, string $via): void {
     if ($plan['persona'] !== '') $s['persona'] = ['text' => $plan['persona'], 'at' => time()];
     $s['discover'] = ['at' => time(), 'items' => $items, 'queries' => $plan['queries'], 'avoid' => $plan['avoid'], 'via' => $via];
+}
+
+/** One entry per video in the ratings history (newest first), so every rating can be undone. */
+function rate_log(array &$s, string $vid, string $kind, string $t, string $c, string $src): void {
+    $s['ratings'] = array_values(array_filter($s['ratings'], fn($r) => $r['vid'] !== $vid));
+    array_unshift($s['ratings'], ['vid' => $vid, 'kind' => $kind, 't' => $t, 'c' => $c, 'src' => str_clean($src, 20), 'at' => time()]);
+    $s['ratings'] = array_slice($s['ratings'], 0, 200);
 }
 
 /* ---------------- client view ---------------- */
