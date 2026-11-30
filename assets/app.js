@@ -132,8 +132,8 @@ channels() {
    </section>`;
 },
 learn() {
-  return `<h2>Learn instead</h2><p class="lede">What you'd rather spend the time on: courses, a language app, a book. Links open outside this page. Log the time afterwards so it shows up next to your watch time.</p>
-  <form class="row" id="learnForm"><input name="title" placeholder="e.g. Online course, chapter 4" required><input name="url" placeholder="Link (optional)" inputmode="url"><button class="primary">Add</button></form>
+  return `<div class="headrow"><h2>Learn instead</h2><div class="tools"><button class="iconbtn" data-act="addLearn" title="Add something to learn" aria-label="Add something to learn">${ico(I.plus)}</button></div></div>
+  <p class="lede">What you'd rather spend the time on: courses, a language app, a book. Links open outside this page. Log the time afterwards so it shows up next to your watch time.</p>
   ${learnList(false)}
   ${recentLog()}`;
 },
@@ -216,6 +216,13 @@ function openAddLater() {
    <div class="acts"><button type="button" class="ghost" data-act="cancel">Cancel</button><button class="primary">Save to My list</button></div></form>`;
   dlg.showModal(); setTimeout(() => { const i = $('#laterForm input'); if (i) i.focus(); }, 50);
 }
+function openAddLearn() {
+  $('#dlgBody').innerHTML = `<div class="dlghead"><h3>Add something to learn</h3><button class="ghost icon" data-act="cancel" aria-label="Close">${closeSvg}</button></div>
+   <form id="learnForm" class="stackform"><label><span>What is it?</span><input name="title" required placeholder="Online course, chapter 4"></label>
+   <label><span>Link (optional)</span><input name="url" inputmode="url" placeholder="https://…"></label>
+   <div class="acts"><button type="button" class="ghost" data-act="cancel">Cancel</button><button class="primary">Add</button></div></form>`;
+  dlg.showModal(); setTimeout(() => { const i = $('#learnForm input'); if (i) i.focus(); }, 50);
+}
 function startLeaving(vid, label) {
   if (leaving[vid]) clearTimeout(leaving[vid].timer);
   leaving[vid] = {label, timer: setTimeout(() => { delete leaving[vid]; render(); }, LEAVE_MS)};
@@ -277,7 +284,7 @@ async function runUpdate(a, data) {
 const dayOffset = n => { const x = new Date(); x.setDate(x.getDate() - n); return x.toLocaleDateString('sv-SE'); };
 const dayName = d => d === today() ? 'today' : d === dayOffset(1) ? 'yesterday' : new Date(d + 'T12:00').toLocaleDateString('en-GB', {weekday: 'short', day: 'numeric', month: 'short'});
 function learnList(compact) {
-  if (!S.learn.length) return compact ? '' : '<div class="empty"><b>Nothing here yet</b>Add a course or anything else you want to do.</div>';
+  if (!S.learn.length) return compact ? '' : '<div class="empty"><b>Nothing here yet</b>Tap + to add a course or anything else you want to do instead.</div>';
   return S.learn.map(l => { const id = esc(l.id), open = !compact && logOpen === l.id;
     return `<div class="learn"><div><h3>${l.url ? `<a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.title)} ↗</a>` : esc(l.title)}</h3>${l.note ? `<p>${esc(l.note)}</p>` : ''}</div>
    <div class="acts" style="margin:0"><button data-log="15" data-lid="${id}">+15 min</button><button data-log="30" data-lid="${id}">+30 min</button>${compact ? '' : `<button data-logopen="${id}" aria-expanded="${open}">Log time</button><button class="ghost" data-unlearn="${id}">Remove</button>`}</div>
@@ -408,6 +415,7 @@ document.addEventListener('click', async e => {
   else if (ds.act === 'discoverRun') { dlg.close(); location.hash = 'picks'; act('discoverRun'); }
   else if (ds.act === 'picksDialog') openPicks();
   else if (ds.act === 'addLater') openAddLater();
+  else if (ds.act === 'addLearn') openAddLearn();
   else if (ds.act === 'prompt') {
     t.textContent = 'Preparing…';
     try { promptText = (await api('prompt')).prompt; await navigator.clipboard.writeText(promptText); t.textContent = 'Copied'; toast('Prompt copied. Paste it into a chat with Claude.'); }
@@ -451,7 +459,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') closeMenus()
 document.addEventListener('submit', e => {
   e.preventDefault(); const f = e.target, fd = new FormData(f);
   if (f.id === 'laterForm') { dlg.close(); act('laterAdd', {url: fd.get('url'), why: fd.get('why')}); }
-  else if (f.id === 'learnForm') act('learnAdd', {title: fd.get('title'), url: fd.get('url')});
+  else if (f.id === 'learnForm') { dlg.close(); act('learnAdd', {title: fd.get('title'), url: fd.get('url')}); }
   else if (f.classList.contains('logform')) { const m = Math.round(+fd.get('min')); if (!(m >= 1 && m <= 600)) { toast('Enter between 1 and 600 minutes'); return; } logOpen = ''; act('learnLog', {min: m, d: fd.get('d'), id: f.dataset.lid}); }
   else if (f.id === 'chanForm') act('channelAdd', {q: fd.get('c')});
   else if (f.dataset.secret) { const v = String(fd.get('v')).trim(); if (v) act('secrets', {[f.dataset.secret]: v}).then(j => j && toast('Key saved')); }

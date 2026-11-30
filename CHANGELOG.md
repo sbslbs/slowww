@@ -12,7 +12,7 @@ Discover, Taste and quicker ratings.
 - Seen asks whether it was worth it; rated videos fade out after a few seconds with Undo
 - New Taste tab: your taste profile, how your picks are found, and your rating history with Undo
 - Taste profile is edited in Settings; the "In your own words" box is gone
-- My list: add a video by link with the + button
+- My list and Learn: add new things with the + button at the top right
 - Full-width layout with a two-column list on large screens
 - Learn tab fixed on phones
 
