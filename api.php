@@ -274,27 +274,11 @@ try {
             return $state() + ['msg' => "$n new picks"];
         })(),
 
-        'genreEdit' => (function () use ($in, $state) {
-            mutate(function (array &$s) use ($in) {
-                $id = (string)($in['id'] ?? ''); $T = &$s['taste'];
-                if (!isset($T['genres'][$id]) || $T['genres'][$id]['status'] === 'archived') throw new RuntimeException('That micro-genre no longer exists.');
-                if (isset($in['label']) && trim((string)$in['label']) !== '') { $T['genres'][$id]['label'] = strtolower(str_clean($in['label'], 60)); $T['genres'][$id]['locked'] = true; }
-                if (isset($in['hidden'])) $T['genres'][$id]['hidden'] = (bool)$in['hidden'];
-                if (!empty($in['into'])) {
-                    $into = (string)$in['into'];
-                    if ($into === $id || !isset($T['genres'][$into]) || $T['genres'][$into]['status'] === 'archived') throw new RuntimeException('Pick another micro-genre to merge into.');
-                    $T['genres'][$into]['ch'] += $T['genres'][$id]['ch'];
-                    $T['genres'][$into]['vids'] = array_values(array_unique(array_merge($T['genres'][$into]['vids'], $T['genres'][$id]['vids'])));
-                    $T['genres'][$into]['locked'] = true;
-                    $T['genres'][$id]['status'] = 'archived'; $T['genres'][$id]['mergedInto'] = $into;
-                }
-            });
-            return $state() + ['msg' => 'Saved'];
-        })(),
+        'search' => ['items' => search_videos($s, (string)($in['q'] ?? ''))],
 
         'persona' => (function () use ($in, $state) {
-            mutate(function (array &$s) use ($in) { $s['persona']['text'] = str_clean($in['text'] ?? '', 4000); });
-            return $state() + ['msg' => 'Taste profile saved'];
+            mutate(function (array &$s) use ($in) { $s['persona'] = ['text' => str_clean($in['text'] ?? '', 4000), 'at' => time(), 'own' => true]; });
+            return $state() + ['msg' => 'Notes saved'];
         })(),
 
         'import' => (function () use ($in, $state) {

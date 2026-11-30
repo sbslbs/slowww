@@ -2,7 +2,7 @@
 declare(strict_types=1);
 if (!defined('DL')) { http_response_code(404); exit; }
 
-const VERSION = '0.5.0';
+const VERSION = '0.6.0';
 const DEFAULT_REPO = '';   // e.g. 'yourname/slowww' — used when Settings → Updates is empty
 const DATA_DIR = __DIR__ . '/data';
 const STATE_FILE = DATA_DIR . '/state.php';
@@ -190,6 +190,18 @@ function ok_video(array $v, array $s): bool {
     return $v['live'] === 'none' && $v['dur'] >= $s['settings']['minDur'] * 60 && stripos($v['title'], '#shorts') === false;
 }
 
+/** A one-off search for a specific video: longer videos only, in YouTube's order. Costs about 100 quota units. */
+function search_videos(array $s, string $q): array {
+    $key = need_yt($s); $q = str_clean($q, 120);
+    if ($q === '') throw new RuntimeException('Type what you\'re looking for.');
+    $ids = [];
+    foreach (yt_one('search', ['part' => 'snippet', 'type' => 'video', 'q' => $q, 'maxResults' => 25, 'videoEmbeddable' => 'true'], $key)['items'] ?? [] as $it) if (!empty($it['id']['videoId'])) $ids[] = $it['id']['videoId'];
+    $meta = $ids ? video_meta($ids, $key) : [];
+    $out = [];
+    foreach ($ids as $vid) if (isset($meta[$vid]) && ok_video($meta[$vid], $s)) $out[] = $meta[$vid];
+    return array_slice($out, 0, 20);
+}
+
 /* ---------------- channels ---------------- */
 
 function resolve_channel(string $q, string $key): ?array {
@@ -298,8 +310,11 @@ function build_prompt(array $s): array {
     $L = [];
     $L[] = "You help one person use YouTube deliberately. They follow a small, hand-picked list of channels, avoid Shorts and algorithmic feeds, and get a few well-chosen picks each week from channels they don't follow yet. You maintain a lasting register of their interests: broad themes, and specific micro-genres inside them (like Spotify's micro-genres, e.g. \"vintage synth repair\" or \"alpine trail building\"). The register is refined over time, never rewritten.";
     $L[] = 'Today: ' . date('l, j F Y') . ' · round ' . ($T['round'] + 1);
-    $L[] = "\n## Current profile summary (yours from last time, possibly edited by them)";
-    $L[] = $s['persona']['text'] !== '' ? $s['persona']['text'] : '(none yet)';
+    if ($s['persona']['text'] !== '') {
+        // since 0.6 Claude no longer rewrites this; once they save it, it's their own notes
+        $L[] = !empty($s['persona']['own']) ? "\n## Their own notes (languages, formats, things to avoid; counts more than anything inferred)" : "\n## Profile summary from an earlier round (context only; the register below is what counts)";
+        $L[] = $s['persona']['text'];
+    }
     if ($s['settings']['interests'] !== '') { $L[] = "\n## In their own words (counts more than anything inferred)"; $L[] = $s['settings']['interests']; }
 
     $L[] = "\n## Register: themes";
@@ -333,7 +348,7 @@ function build_prompt(array $s): array {
 1. Refine the register. $caps Micro-genres are specific, lowercase, 2–5 words. Themes are lowercase, 2–3 words. Each micro-genre belongs to 1 or 2 themes (2 only when it genuinely bridges them).
 2. Assign every reference listed above (c… and v…) that fits to 1–2 micro-genres. Skip references that fit nothing, and anything marked not interested or disliked unless it clarifies a genre to avoid.
 3. Write 8 YouTube searches for longer videos (not Shorts) from channels they don't follow yet, each tied to one micro-genre: 5 for strong genres, 2 adjacent, 1 wildcard. Specific (3–6 words), the way a person types into YouTube, in whichever language finds the best content. Keep searches that were liked, replace disliked ones. Never search for hidden genres.
-4. Write a short profile summary (80–150 words, bullet points) and a few things to avoid.
+4. Note a few things to avoid, if the data shows any.
 
 Reply with JSON only, no other text, in exactly this shape (leave arrays empty when nothing changes):
 {"themes_new":[{"id":"t-…","label":"…"}],
@@ -342,7 +357,7 @@ Reply with JSON only, no other text, in exactly this shape (leave arrays empty w
  "merge":[{"from":"g-…","into":"g-…","reason":"…"}],
  "assign":[{"ref":"v3","genres":["g-…"]}],
  "queries":[{"genre":"g-…","q":"…","why":"one short sentence addressed to them","kind":"core|adjacent|wildcard"}],
- "summary":"…","avoid":["…"]}
+ "avoid":["…"]}
 TXT;
     return [implode("\n", $L), $refs];
 }
@@ -465,7 +480,7 @@ function taste_view(array $s): array {
         $score = max(0.5, $score);
         $item = ['id' => $g['id'], 'label' => $g['label'], 'themes' => array_values(array_filter($g['themes'], fn($t) => isset($T['themes'][$t]))), 'why' => $g['why'],
                  'score' => $score, 'since' => date('M Y', $g['first']), 'first' => $g['first'], 'born' => (int)($g['born'] ?? 1), 'last' => $g['last'], 'rounds' => $g['rounds'],
-                 'channels' => array_values(array_slice($g['ch'], 0, 8)), 'nc' => count($g['ch']), 'nv' => count($g['vids']),
+                 'channels' => array_values(array_slice($g['ch'], 0, 8)), 'cids' => array_keys($g['ch']), 'nc' => count($g['ch']), 'nv' => count($g['vids']),
                  'queries' => array_map(fn($q) => ['q' => $q, 'up' => $sc[$q][0] ?? 0, 'down' => $sc[$q][1] ?? 0], $g['queries']),
                  'trend' => $r > $p * 1.25 + 5 ? 'rising' : ($p > 5 && $r < $p * 0.6 ? 'fading' : 'steady'),
                  'locked' => !empty($g['locked']), 'hidden' => !empty($g['hidden'])];
@@ -572,7 +587,6 @@ function build_discover(array $s, array $plan): array {
 }
 
 function apply_plan(array &$s, array $plan, array $items, string $via): void {
-    if ($plan['persona'] !== '') $s['persona'] = ['text' => $plan['persona'], 'at' => time()];
     $queries = apply_taste($s, $plan);
     $s['discover'] = ['at' => time(), 'items' => $items, 'queries' => $queries, 'avoid' => $plan['avoid'], 'via' => $via];
 }

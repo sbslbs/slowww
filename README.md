@@ -2,7 +2,7 @@
 
 **A calmer video feed.**
 
-slowww shows you new long-form videos from channels you picked, and nothing else: no Shorts, no recommendations, no endless scrolling. Once a week it suggests a few videos from channels you don't follow yet, based on a taste profile that improves with your ratings. A daily watch budget and a "learn instead" list help you decide what your time is worth.
+slowww shows you new long-form videos from channels you picked, and nothing else: no Shorts, no recommendations, no endless scrolling. Once a week it suggests a few videos from channels you don't follow yet, based on a taste map that improves with your ratings. A daily watch budget and a "learn instead" list help you decide what your time is worth.
 
 It runs on any PHP web host, on its own domain or subdomain. The current video source is YouTube, through the official YouTube Data API.
 
@@ -10,8 +10,8 @@ Version 0.4.0 · early and changing.
 
 ## Features
 
-- **Discover · Channels:** new long-form uploads from your hand-picked channels, a short list that ends
-- **Discover · Picks:** a weekly round of picks from channels you don't follow yet, each with a reason, made by Claude from your taste profile (automatic with an API key, or by hand by copying a prompt into any Claude chat)
+- **Discover:** new long-form uploads from your hand-picked channels and a weekly round of picks from channels you don't follow yet, in one short list that ends. Picks come with a reason and are made by Claude from your taste map (automatic with an API key, or by hand by copying a prompt into any Claude chat). Filter by channels or picks, by theme and then by micro-genre. Saving a video to My list takes it out of Discover
+- **Search:** look up one specific video when you know what you want (longer videos only)
 - **Taste:** a map of your interests (themes as soft areas, micro-genres as bubbles inside them, genres that belong to two themes as yin-yang bubbles), the searches behind your picks, and your rating history with undo
 - **Calm cards:** watch, save for later, mark as seen (and say whether it was worth it), or hide; every rating can be undone
 - **My list:** continue videos you've started, and save links together with *why* you want to watch them
@@ -34,7 +34,7 @@ Version 0.4.0 · early and changing.
 3. **Open your domain** in a browser and choose a password. This creates the `data/` folder. If you see an error, make the folder writable for PHP (usually 755, on some hosts 775).
 4. **Get a YouTube Data API key:** in the [Google Cloud Console](https://console.cloud.google.com), create a project → APIs & Services → Library → enable *YouTube Data API v3* → Credentials → Create credentials → API key. Restrict the key to that API. Leave application restrictions at "None", because your server makes the requests. Paste the key into **Settings → Keys**.
 5. **Add channels** under **Discover → Manage channels** (the sliders icon): enter your own channel handle and check your subscriptions (they must be set to public on YouTube), import `subscriptions.csv` from [Google Takeout](https://takeout.google.com), or add channels one by one. Then remove the ones you don't really care about.
-6. **Optional, Claude:** create an API key at [console.anthropic.com](https://console.anthropic.com) and paste it into **Settings → Keys**. Then open **Discover → Picks** and tap refresh to make your first picks.
+6. **Optional, Claude:** create an API key at [console.anthropic.com](https://console.anthropic.com) and paste it into **Settings → Keys**. Then open **Taste** and tap refresh to make your first picks.
 7. **Optional, timezone:** set it in Settings if your server's timezone differs from yours.
 8. **On your phone:** open the page → Share → *Add to Home Screen*.
 
@@ -50,13 +50,15 @@ wget -q -O - "https://YOUR-DOMAIN/cron.php?key=YOUR_CRON_KEY"
 
 If your host can run PHP directly, use this instead: `php /path/to/slowww/cron.php`
 
-The cron job refreshes your channels. With a Claude key, it also makes new picks and updates the taste profile once a week. Without a cron job, both happen when you open the page.
+The cron job refreshes your channels. With a Claude key, it also makes new picks and updates the taste map once a week. Without a cron job, both happen when you open the page.
 
-## How the taste profile works
+## How the taste map works
 
-Your taste is kept as a lasting register of themes and micro-genres. Every round, the server sends Claude this register, your own description of your interests, and only what's new since the last round: channels you started following, videos you watched (minutes, the reason you chose, your rating) and your ratings on earlier picks. Claude refines the register instead of rewriting it: it may add a few themes and micro-genres, rename or merge them, and sort the new channels and videos into them. It then returns searches tied to micro-genres: mostly your strongest ones, some neighbouring ones and a wildcard. The server runs them for longer videos only, skips channels you already follow, adds channels that several of your channels feature, and builds the list.
+Your taste is kept as a lasting register of themes and micro-genres. Every round, the server sends Claude this register, your notes for Claude (languages, formats, things to avoid; from Settings), and only what's new since the last round: channels you started following, videos you watched (minutes, the reason you chose, your rating) and your ratings on earlier picks. Claude refines the register instead of rewriting it: it may add a few themes and micro-genres, rename or merge them, and sort the new channels and videos into them. It then returns searches tied to micro-genres: mostly your strongest ones, some neighbouring ones and a wildcard. The server runs them for longer videos only, skips channels you already follow, adds channels that several of your channels feature, and builds the list.
 
-How strong a micro-genre is gets calculated by the server, not by Claude: from the minutes you actually watched (older minutes count less), your ratings, saved videos and followed channels. Genres you haven't watched in a while turn dormant. You can rename, hide or merge micro-genres on the Taste tab; your changes always win over Claude's.
+How strong a micro-genre is gets calculated by the server, not by Claude: from the minutes you actually watched (older minutes count less), your ratings, saved videos and followed channels. Genres you haven't watched in a while turn dormant. Naming, merging and sorting are left to Claude.
+
+In Discover, channel videos are ordered by upload date. Picks are ordered by their round and spread over the following week, strongest first, so they mix in with new uploads instead of piling up on top.
 
 In the by-hand flow, you copy the same prompt into any Claude chat and paste the reply back.
 
