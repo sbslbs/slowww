@@ -162,10 +162,9 @@ stats() {
 },
 settings() {
   const st = S.settings;
-  const keyForm = (k, label, hint, help) => `<form class="row two" data-secret="${k}"><label><span>${label} ${has(k) ? `· saved (${esc(S.has[k + 'Hint'])})` : '· not set'}</span><input name="v" type="password" autocomplete="off" placeholder="${has(k) ? 'Paste a new key to replace' : hint}"></label><div class="acts" style="align-self:end;margin:0"><button class="primary">Save</button>${has(k) ? `<button type="button" class="ghost" data-clear="${k}">Remove</button>` : ''}</div></form>${help}`;
-  return `<h2>Settings</h2>
-  ${!has('yt') ? '<div class="note">New here? <button class="linkbtn" data-act="guide">Open the setup guide</button></div>' : ''}
-  <h4>Keys</h4>
+  const keyForm = (k, label, hint, help) => `<form class="row two" data-secret="${k}"><label><span>${label} ${has(k) ? `· saved (${esc(S.has[k + 'Hint'])})` : '· not set'}</span><input name="v" type="password" autocomplete="off" ${has(k) ? ' placeholder="Paste a new key to replace"' : ''}></label><div class="acts" style="align-self:end;margin:0"><button class="primary">Save</button>${has(k) ? `<button type="button" class="ghost" data-clear="${k}">Remove</button>` : ''}</div></form>${help}`;
+  return `<div class="headrow"><h2>Settings</h2><div class="tools"><button class="${has('yt') ? '' : 'primary'}" data-act="guide">Setup guide</button></div></div>
+  <h4 style="margin-top:18px">Keys</h4>
   ${keyForm('yt', 'YouTube Data API key', 'AIza…', '')}
   ${keyForm('claude', 'Claude API key (optional)', 'sk-ant-…', `<label style="max-width:360px;margin:-8px 0 20px"><span>Claude model</span><input data-set="model" value="${esc(st.model)}"></label>`)}
   <section class="box"><h4>Limits and lists</h4><div class="grid2">
@@ -181,12 +180,12 @@ settings() {
   <section class="box"><h4>Taste profile</h4><p class="lede">Claude rewrites this with every round of picks. Edit it if something's off; your version is the starting point next time.</p>
    <textarea id="persona" rows="8" placeholder="Empty until the first round of picks.">${esc(S.persona.text)}</textarea>
    <div class="bar" style="margin-top:8px"><button data-act="persona">Save profile</button>${S.persona.at ? `<span class="info">updated ${sinceS(S.persona.at)}</span>` : ''}</div></section>
+  ${updatesSection(keyForm)}
   <section class="box"><h4>Automatic updates</h4><p class="lede">Ask your host to call this address every few hours (a “cron job”). It refreshes your channels and, with a Claude key, makes new picks once a week. Without it, both happen when you open the page.</p>
    <code>${esc(S.cronUrl)}</code></section>
-  ${updatesSection(keyForm)}
   <section class="box"><h4>Backup</h4><p class="lede">Everything is stored on your server. Export now and then anyway. Older backups from the single-file version can be imported too.</p>
    <div class="bar"><a class="btnlink" href="api.php?a=export">Export backup</a><label class="filebtn"><input type="file" id="imp" accept=".json" hidden><span>Import backup</span></label><a href="./?logout" class="ghost" style="margin-left:auto;color:var(--mute)">Log out on this device</a></div></section>
-  <div class="bar" style="margin-top:28px"><button data-act="guide">Setup guide</button><span class="info">slowww v${esc(S.version)}</span></div>`;
+  <p class="lede" style="margin-top:28px">slowww v${esc(S.version)}</p>`;
 }};
 
 function tzSelect(cur) {
