@@ -82,19 +82,21 @@ const themeCol = hex => `oklch(.74 .13 ${hueOf(hex).toFixed(1)})`;
 const genreCol = hex => `oklch(.5 .15 ${hueOf(hex).toFixed(1)})`;
 const genreDot = (g, thById) => { const c = g.themes.map(t => genreCol(thById[t].color)); return `<i class="gdot" style="background:${c[1] ? `conic-gradient(${c[1]} 0 50%,${c[0]} 0 100%)` : c[0]}"></i>`; };
 let tmapNodes = [];
+// theme outline sits TPAD outside its bubbles; bubbles keep 2 × TPAD apart, so neighbouring outlines meet halfway
+const TPAD = 14;
 function tasteLayout(G, keys, narrow) {
-  const PAD = 16, cx = 340, cy = 240, th = {};
+  const cx = 340, cy = 240, th = {};
   keys.forEach((k, i) => { const a = -Math.PI / 2 + i * 2 * Math.PI / keys.length; th[k] = {x: cx + Math.cos(a) * (narrow ? 110 : 200), y: cy + Math.sin(a) * (narrow ? 210 : 120)}; });
   const N = G.map((g, i) => ({...g, x: g.themes.reduce((s, k) => s + th[k].x, 0) / g.themes.length + Math.cos(i * 2.4) * 18, y: g.themes.reduce((s, k) => s + th[k].y, 0) / g.themes.length + Math.sin(i * 2.4) * 18, r: 17 + g.strength * 5.5}));
-  const share = (p, q) => p.themes.some(k => q.themes.includes(k)), IT = 700;
+  const IT = 700;
   for (let it = 0; it < IT; it++) { const a = 1 - it / IT;
     keys.forEach(k => { const m = N.filter(n => n.themes.includes(k)); if (!m.length) return; th[k].x = m.reduce((s, n) => s + n.x, 0) / m.length; th[k].y = m.reduce((s, n) => s + n.y, 0) / m.length; });
     N.forEach(n => { const tx = n.themes.reduce((s, k) => s + th[k].x, 0) / n.themes.length, ty = n.themes.reduce((s, k) => s + th[k].y, 0) / n.themes.length, k2 = .05 * a * (.6 + n.strength * .12); n.x += (tx - n.x) * k2; n.y += (ty - n.y) * k2; n.x += (cx - n.x) * (narrow ? .0018 : .0025); n.y += (cy - n.y) * (narrow ? .0025 : .0018); });
-    for (let i = 0; i < N.length; i++) for (let j = i + 1; j < N.length; j++) { const p = N[i], q = N[j], dx = q.x - p.x, dy = q.y - p.y, d = Math.hypot(dx, dy) || 1, m = p.r + q.r + (share(p, q) ? 14 : 2 * PAD + 14) - d; if (m > 0) { const ux = dx / d * m / 2, uy = dy / d * m / 2; p.x -= ux; p.y -= uy; q.x += ux; q.y += uy; } } }
+    for (let i = 0; i < N.length; i++) for (let j = i + 1; j < N.length; j++) { const p = N[i], q = N[j], dx = q.x - p.x, dy = q.y - p.y, d = Math.hypot(dx, dy) || 1, m = p.r + q.r + 2 * TPAD - d; if (m > 0) { const ux = dx / d * m / 2, uy = dy / d * m / 2; p.x -= ux; p.y -= uy; q.x += ux; q.y += uy; } } }
   return N;
 }
 function tasteBlobs(N, keys, box) {
-  const PAD = 16, S2 = 4, [x0, y0, w, h] = box, nx = Math.ceil(w / S2) + 1, ny = Math.ceil(h / S2) + 1, out = {};
+  const PAD = TPAD, S2 = 4, [x0, y0, w, h] = box, nx = Math.ceil(w / S2) + 1, ny = Math.ceil(h / S2) + 1, out = {};
   for (const k of keys) {
     const m = N.filter(n => n.themes.includes(k)).map(n => ({x: n.x, y: n.y, R: n.r + PAD})), f = new Float32Array(nx * ny);
     for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const px = x0 + i * S2, py = y0 + j * S2; let v = 0; for (const c of m) { const q = ((px - c.x) ** 2 + (py - c.y) ** 2) / (c.R * c.R * 2.4); if (q < 1) v += (1 - q) ** 2; } f[j * nx + i] = v; }
@@ -125,13 +127,14 @@ function fitLabel(label, r) {
 function drawTaste() {
   const svg = document.getElementById('tmap'); if (!svg) return;
   const T = S.taste, thById = Object.fromEntries(T.themes.map(t => [t.id, t])), keys = T.themes.map(t => t.id).filter(k => T.genres.some(g => g.themes.includes(k)));
-  const narrow = svg.parentElement.clientWidth < 560, PAD = 16, N = tasteLayout(T.genres, keys, narrow);
+  const narrow = svg.parentElement.clientWidth < 560, PAD = TPAD, N = tasteLayout(T.genres, keys, narrow);
   tmapNodes = N;
   const x0 = Math.min(...N.map(n => n.x - n.r)) - PAD * 2 - (narrow ? 20 : 125), x1 = Math.max(...N.map(n => n.x + n.r)) + PAD * 2 + (narrow ? 20 : 125);
   const y0 = Math.min(...N.map(n => n.y - n.r)) - PAD * 2 - 34, y1 = Math.max(...N.map(n => n.y + n.r)) + PAD * 2 + 34;
   const box = [x0, y0, x1 - x0, y1 - y0], B = tasteBlobs(N, keys, box), gx = N.reduce((s, n) => s + n.x, 0) / N.length, gy = N.reduce((s, n) => s + n.y, 0) / N.length;
   svg.setAttribute('viewBox', box.map(v => v.toFixed(1)).join(' '));
   let o = '', tl = '';
+  const placed = [];
   for (const k of keys) { const loops = B[k]; if (!loops.length) continue; const tc = themeCol(thById[k].color);
     const d = loops.map(p => 'M' + p.map(q => q[0].toFixed(1) + ',' + q[1].toFixed(1)).join('L') + 'Z').join('');
     const pts = loops.flat(), mx = pts.reduce((s, p) => s + p[0], 0) / pts.length, my = pts.reduce((s, p) => s + p[1], 0) / pts.length, dx = mx - gx, dy = my - gy, dl = Math.hypot(dx, dy) || 1;
@@ -139,10 +142,15 @@ function drawTaste() {
     const side = !narrow && Math.abs(dx / dl) > .45;
     measCtx.font = '600 13px "Roboto Flex", system-ui, sans-serif';
     const lw = measCtx.measureText(thById[k].label).width, ax = best[0] + dx / dl * 16 + (side ? Math.sign(dx) * 6 : 0);
-    // keep the whole label inside the map, also on narrow screens
-    const left = side ? (dx > 0 ? ax : ax - lw) : ax - lw / 2, lx = Math.min(Math.max(left, x0 + 6), x1 - 6 - lw);
+    const top = pts.reduce((m, p) => p[1] < m[1] ? p : m), bot = pts.reduce((m, p) => p[1] > m[1] ? p : m);
+    // try outside, above and below the area; keep the whole label inside the map and off the bubbles
+    const cands = [[side ? (dx > 0 ? ax : ax - lw) : ax - lw / 2, best[1] + dy / dl * 18 + (dy > 0 ? 12 : -4)], [top[0] - lw / 2, top[1] - 7], [bot[0] - lw / 2, bot[1] + 17]]
+      .map(([l, y]) => [Math.min(Math.max(l, x0 + 6), x1 - 6 - lw), Math.min(Math.max(y, y0 + 16), y0 + box[3] - 6)]);
+    const free = ([l, y]) => N.every(n => { const cx = Math.max(l, Math.min(n.x, l + lw)), cy = Math.max(y - 11, Math.min(n.y, y + 3)); return Math.hypot(n.x - cx, n.y - cy) > n.r + 3; }) && placed.every(([pl, py, pw]) => l > pl + pw + 6 || pl > l + lw + 6 || Math.abs(py - y) > 16);
+    const pos = cands.find(free) || (narrow ? null : cands[0]);
     o += `<g class="th" data-t="${esc(k)}"><path d="${d}" fill="${tc}" fill-opacity=".12" stroke="${tc}" stroke-opacity=".75" stroke-width="1.3" stroke-linejoin="round"/></g>`;
-    tl += `<g class="th" data-t="${esc(k)}"><text x="${lx.toFixed(1)}" y="${(best[1] + dy / dl * 18 + (dy > 0 ? 12 : -4)).toFixed(1)}" text-anchor="start" font-size="13" font-weight="600" fill="${tc}" class="tlabel">${esc(thById[k].label)}</text></g>`; }
+    if (pos) { placed.push([pos[0], pos[1], lw]);
+    tl += `<g class="th" data-t="${esc(k)}"><text x="${pos[0].toFixed(1)}" y="${pos[1].toFixed(1)}" text-anchor="start" font-size="13" font-weight="600" fill="${tc}" class="tlabel">${esc(thById[k].label)}</text></g>`; } }
   N.forEach((n, i) => { const c1 = genreCol(thById[n.themes[0]].color), c2 = n.themes[1] ? genreCol(thById[n.themes[1]].color) : null, x = n.x, y = n.y, r = n.r, h = r / 2;
     const shape = c2 ? `<circle cx="${x}" cy="${y}" r="${r}" fill="${c2}"/><path d="M${x},${y - r}A${r},${r} 0 0 0 ${x},${y + r}A${h},${h} 0 0 0 ${x},${y}A${h},${h} 0 0 1 ${x},${y - r}Z" fill="${c1}"/>` : `<circle cx="${x}" cy="${y}" r="${r}" fill="${c1}"/>`;
     const ring = n.status === 'new' ? `<circle cx="${x}" cy="${y}" r="${r + 4}" fill="none" stroke="currentColor" stroke-opacity=".8" stroke-width="1.4" stroke-dasharray="3 3"/>` : '';
