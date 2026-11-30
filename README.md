@@ -12,13 +12,12 @@ Early and changing. See [CHANGELOG.md](CHANGELOG.md) for what's new in each vers
 
 - **Discover:** new long-form uploads from your hand-picked channels and a weekly round of picks from channels you don't follow yet, in one short list that ends. Picks come with a reason and are made by Claude from your taste map (automatic with an API key, or by hand by copying a prompt into any Claude chat). Filter by channels or picks, by theme and then by micro-genre. Saving a video to My list takes it out of Discover
 - **Search:** look up one specific video when you know what you want (longer videos only)
-- **Taste:** a map of your interests (themes as soft areas, micro-genres as bubbles inside them, genres that belong to two themes as yin-yang bubbles). Tap a bubble to see why it's there, its channels and searches. Below the map: how your picks are found, and your rating history with undo
+- **You:** your watching numbers and the last 14 days, next to a map of your interests (themes as soft areas, micro-genres as bubbles inside them, genres that belong to two themes as yin-yang bubbles). Tap a bubble to see why it's there, its channels and searches. Below: the searches behind your picks, why you watched, top channels, recently watched, and your rating history with undo
 - **Notes for Claude:** a few lines in Settings about what the map can't show (languages, formats, things to avoid); Claude reads them every round but never changes them
 - **Calm cards:** watch, save for later, mark as seen (and say whether it was worth it), or hide; every rating can be undone
 - **My list:** continue videos you've started, and save links together with *why* you want to watch them
 - **Mindful playback:** a short pause before each video showing your daily budget; the player closes when the video ends, so no end-screen suggestions appear
 - **Learn instead:** keep a list of courses, books or apps you'd rather spend the time on, and log the minutes so they show up next to your watch time
-- **Stats:** minutes watched and learned per day, your reasons for watching, top channels
 - **Works on phones:** add it to your home screen and it opens like an app
 - **One-click updates:** installs new releases from GitHub, with automatic backups and restore
 
@@ -36,7 +35,7 @@ Early and changing. See [CHANGELOG.md](CHANGELOG.md) for what's new in each vers
 3. **Open your domain** in a browser and choose a password. This creates the `data/` folder. If you see an error, make the folder writable for PHP (usually 755, on some hosts 775).
 4. **Get a YouTube Data API key:** in the [Google Cloud Console](https://console.cloud.google.com), create a project → APIs & Services → Library → enable *YouTube Data API v3* → Credentials → Create credentials → API key. Restrict the key to that API. Leave application restrictions at "None", because your server makes the requests. Paste the key into **Settings → Keys**.
 5. **Add channels** under **Settings → Manage channels**: enter your own channel handle and check your subscriptions (they must be set to public on YouTube), import `subscriptions.csv` from [Google Takeout](https://takeout.google.com), or add channels one by one. Then remove the ones you don't really care about.
-6. **Optional, Claude:** create an API key at [console.anthropic.com](https://console.anthropic.com) and paste it into **Settings → Keys**. Then open **Taste** and tap refresh to make your first picks. Picks are then renewed once a week, or anytime with the refresh button in Discover → **New picks from Claude**.
+6. **Optional, Claude:** create an API key at [console.anthropic.com](https://console.anthropic.com) and paste it into **Settings → Keys**. Then open **You** and tap refresh to make your first picks. Picks are then renewed once a week, or anytime with the refresh button in Discover → **New picks from Claude**.
 7. **Optional, timezone:** set it in Settings if your server's timezone differs from yours.
 8. **On your phone:** open the page → Share → *Add to Home Screen*.
 

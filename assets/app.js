@@ -226,22 +226,44 @@ feed() {
     || `<div class="empty"><b>${all.length ? 'Nothing for this filter' : 'Nothing new'}</b>${all.length ? 'Tap the selected filter again to see everything.' : 'No unwatched videos right now. Good moment for <a href="#learn">something else</a>.'}</div>`}</div>
   ${list.length ? '<div class="end">That\'s the whole list. No more scrolling.</div>' : ''}`;
 },
-taste() {
+you() {
   const T = S.taste, sc = {};
   Object.values(S.votes || {}).forEach(v => { if (v.q) { sc[v.q] = sc[v.q] || [0, 0]; sc[v.q][v.v > 0 ? 0 : 1]++; } });
   const kinds = {hidden: 'Not interested', seen: 'Seen', 'seen-up': 'Seen · worth it', 'seen-down': 'Seen · not worth it', up: 'Worth it', down: 'Not worth it'};
   const gById = Object.fromEntries(T.genres.map(g => [g.id, g])), thById = Object.fromEntries(T.themes.map(t => [t.id, t]));
   const qs = S.discover.queries || [];
-  return `<div class="headrow"><h2>Your taste</h2><div class="tools"><button class="iconbtn" data-act="picksDialog" title="New round" aria-label="New round">${ico(I.refresh)}</button></div></div>
+  const last = [...Array(14)].map((_, i) => { const x = new Date(); x.setDate(x.getDate() - i); return x.toLocaleDateString('sv-SE'); });
+  const sum = (ks, f) => ks.reduce((a, k) => a + (day(k)[f] || 0), 0);
+  const wk = sum(last.slice(0, 7), 'w'), wl = sum(last.slice(0, 7), 'l'), prev = sum(last.slice(7), 'w'), b = S.settings.budget * 60;
+  const max = Math.max(b, ...last.map(k => day(k).w + day(k).l));
+  const top = {}; S.history.filter(h => last.slice(0, 7).includes(h.date)).forEach(h => top[h.channel] = (top[h.channel] || 0) + h.secs);
+  const topL = Object.entries(top).sort((a, b) => b[1] - a[1]).slice(0, 5);
+  const ints = {}; S.history.filter(h => last.slice(0, 7).includes(h.date) && h.intent).forEach(h => ints[h.intent] = (ints[h.intent] || 0) + h.secs);
+  return `<div class="headrow"><h2>You</h2><div class="tools"><button class="iconbtn" data-act="picksDialog" title="New picks from Claude" aria-label="New picks from Claude">${ico(I.refresh)}</button></div></div>
+  <div class="stats">
+   <div class="stat"><b>${mins(day(today()).w)} min</b><span>watched today</span></div>
+   <div class="stat"><b>${mins(wk)} min</b><span>watched, last 7 days${prev ? ` · ${wk >= prev ? '+' : '−'}${Math.abs(mins(wk - prev))} vs week before` : ''}</span></div>
+   <div class="stat"><b>${mins(wl)} min</b><span>learned, last 7 days</span></div>
+   <div class="stat"><b>${last.slice(0, 7).filter(k => day(k).w <= b).length}/7</b><span>days within budget</span></div>
+  </div>
+  <h4 class="youhead">Your taste</h4>
   ${T.genres.length ? `<div class="tlegend">${T.themes.map(t => `<span><i style="background:${themeCol(t.color)}"></i>${esc(t.label)}</span>`).join('')}<span><i class="newkey"></i>new</span><span><i class="dormkey"></i>dormant</span></div>
    <div class="tmap"><svg id="tmap" role="img" aria-label="Map of your themes and micro-genres"></svg></div>
    <div id="tpanel" class="tpanel"><p class="lede" style="margin:0">Tap a bubble for details.</p></div>`
    : `<div class="empty"><b>Your taste map starts with the first round</b>Tap refresh to let Claude sort what you watch into themes and micro-genres.</div>`}
+  <h4>Last 14 days</h4>
+  <div class="days">${last.map(k => { const x = day(k); const lbl = new Date(k + 'T12:00').toLocaleDateString('en-GB', {weekday: 'short', day: 'numeric'});
+    return `<div class="day"><span>${lbl}</span><div class="bars" title="${mins(x.w)} min watched, ${mins(x.l)} min learned"><i class="${x.w > b ? 'over' : ''}" style="width:${x.w / max * 100}%"></i><u style="width:${x.l / max * 100}%"></u><s style="left:${b / max * 100}%"></s></div><em>${mins(x.w + x.l)} min</em></div>`; }).join('')}</div>
+  <div class="legend"><span><i style="background:var(--hl)"></i>watched</span><span><i style="background:var(--learn)"></i>learned</span><span><i class="overkey"></i>over budget</span><span><i style="border-left:1px dashed var(--mute);width:1px"></i>budget (watching only)</span></div>
   <section class="box"><h4>Your searches</h4>
    <p class="lede">Claude's weekly searches for your picks. Rating a pick counts for its search.</p>
    ${qs.length ? `<div class="queries">${qs.map(q => { const x = sc[q.q] || [0, 0], g = gById[q.g]; return `<div class="q"><b>${esc(q.q)}</b><em><span class="kind ${esc(q.kind)}">${esc(q.kind)}</span>${x[0] + x[1] ? ` · ${x[0]} up / ${x[1]} down` : ''}</em><span>${g ? `${genreDot(g, thById)} ${esc(g.label)} · ` : ''}${esc(q.why)}</span></div>`; }).join('')}</div>` : '<p class="lede">No searches yet.</p>'}</section>
+  ${Object.keys(ints).length ? `<section class="box"><h4>Why you watched, 7 days</h4>${Object.entries(ints).sort((a, b) => b[1] - a[1]).map(([k, s]) => `<div class="chan"><span>${esc(k)}</span><span>${mins(s)} min</span></div>`).join('')}</section>` : ''}
+  ${topL.length ? `<section class="box"><h4>Most watched channels, 7 days</h4>${topL.map(([c, s]) => `<div class="chan"><span>${esc(c)}</span><span>${mins(s)} min</span></div>`).join('')}</section>` : ''}
+  ${S.history.length ? `<section class="box"><h4>Recently watched</h4>${S.history.slice(0, 15).map(h => `<div class="chan"><span>${esc(h.title)}<br><small>${esc(h.channel)} · ${esc(h.date)}${h.intent ? ' · ' + esc(h.intent) : ''} · ${mins(h.secs)} min</small></span><span class="acts">${voteBtns(h)}</span></div>`).join('')}</section>` : ''}
   <section class="box"><h4>Your ratings</h4>
-   ${(S.ratings || []).slice(0, 40).map(r => `<div class="chan"><span>${esc(r.t || 'Video')}<br><small>${esc(kinds[r.kind] || r.kind)} · ${esc(r.c || '')} · ${sinceS(r.at)}</small></span><button class="ghost" data-unrate="${esc(r.vid)}">Undo</button></div>`).join('') || '<p class="lede">Nothing rated yet.</p>'}</section>`;
+   ${(S.ratings || []).slice(0, 40).map(r => `<div class="chan"><span>${esc(r.t || 'Video')}<br><small>${esc(kinds[r.kind] || r.kind)} · ${esc(r.c || '')} · ${sinceS(r.at)}</small></span><button class="ghost" data-unrate="${esc(r.vid)}">Undo</button></div>`).join('') || '<p class="lede">Nothing rated yet.</p>'}</section>
+  `;
 },
 list() {
   const cont = startedList(), saved = S.watchlist.filter(visible);
@@ -269,29 +291,6 @@ learn() {
   return `<div class="headrow"><h2>Learn instead</h2><div class="tools"><button class="iconbtn" data-act="addLearn" title="Add something to learn" aria-label="Add something to learn">${ico(I.plus)}</button></div></div>
   ${learnList(false)}
   ${recentLog()}`;
-},
-stats() {
-  const last = [...Array(14)].map((_, i) => { const x = new Date(); x.setDate(x.getDate() - i); return x.toLocaleDateString('sv-SE'); });
-  const sum = (ks, f) => ks.reduce((a, k) => a + (day(k)[f] || 0), 0);
-  const wk = sum(last.slice(0, 7), 'w'), wl = sum(last.slice(0, 7), 'l'), prev = sum(last.slice(7), 'w'), b = S.settings.budget * 60;
-  const max = Math.max(b, ...last.map(k => day(k).w + day(k).l));
-  const top = {}; S.history.filter(h => last.slice(0, 7).includes(h.date)).forEach(h => top[h.channel] = (top[h.channel] || 0) + h.secs);
-  const topL = Object.entries(top).sort((a, b) => b[1] - a[1]).slice(0, 5);
-  const ints = {}; S.history.filter(h => last.slice(0, 7).includes(h.date) && h.intent).forEach(h => ints[h.intent] = (ints[h.intent] || 0) + h.secs);
-  return `<h2>How you've been watching</h2>
-  <div class="stats">
-   <div class="stat"><b>${mins(day(today()).w)} min</b><span>watched today</span></div>
-   <div class="stat"><b>${mins(wk)} min</b><span>watched, last 7 days${prev ? ` · ${wk >= prev ? '+' : '−'}${Math.abs(mins(wk - prev))} vs week before` : ''}</span></div>
-   <div class="stat"><b>${mins(wl)} min</b><span>learned, last 7 days</span></div>
-   <div class="stat"><b>${last.slice(0, 7).filter(k => day(k).w <= b).length}/7</b><span>days within budget</span></div>
-  </div>
-  <h4>Last 14 days</h4>
-  <div class="days">${last.map(k => { const x = day(k); const lbl = new Date(k + 'T12:00').toLocaleDateString('en-GB', {weekday: 'short', day: 'numeric'});
-    return `<div class="day"><span>${lbl}</span><div class="bars" title="${mins(x.w)} min watched, ${mins(x.l)} min learned"><i class="${x.w > b ? 'over' : ''}" style="width:${x.w / max * 100}%"></i><u style="width:${x.l / max * 100}%"></u><s style="left:${b / max * 100}%"></s></div><em>${mins(x.w + x.l)} min</em></div>`; }).join('')}</div>
-  <div class="legend"><span><i style="background:var(--hl)"></i>watched</span><span><i style="background:var(--learn)"></i>learned</span><span><i class="overkey"></i>over budget</span><span><i style="border-left:1px dashed var(--mute);width:1px"></i>budget (watching only)</span></div>
-  ${Object.keys(ints).length ? `<section class="box"><h4>Why you watched, 7 days</h4>${Object.entries(ints).sort((a, b) => b[1] - a[1]).map(([k, s]) => `<div class="chan"><span>${esc(k)}</span><span>${mins(s)} min</span></div>`).join('')}</section>` : ''}
-  ${topL.length ? `<section class="box"><h4>Most watched channels, 7 days</h4>${topL.map(([c, s]) => `<div class="chan"><span>${esc(c)}</span><span>${mins(s)} min</span></div>`).join('')}</section>` : ''}
-  ${S.history.length ? `<section class="box"><h4>Recently watched</h4>${S.history.slice(0, 15).map(h => `<div class="chan"><span>${esc(h.title)}<br><small>${esc(h.channel)} · ${esc(h.date)}${h.intent ? ' · ' + esc(h.intent) : ''} · ${mins(h.secs)} min</small></span><span class="acts">${voteBtns(h)}</span></div>`).join('')}</section>` : ''}`;
 },
 settings() {
   const st = S.settings;
@@ -443,14 +442,14 @@ function meter() {
 }
 function render() {
   if (!S) return;
-  let v = location.hash.slice(1) || 'feed'; if (v === 'later') v = 'list'; if (v === 'discover' || v === 'picks') v = 'feed';
+  let v = location.hash.slice(1) || 'feed'; if (v === 'later') v = 'list'; if (v === 'discover' || v === 'picks') v = 'feed'; if (v === 'taste' || v === 'stats') v = 'you';
   const view = views[v] ? v : 'feed', tab = view === 'channels' ? 'settings' : view;
   document.querySelectorAll('#nav a').forEach(a => a.toggleAttribute('aria-current', a.hash === '#' + tab));
   const upd = $('#nav a[href="#settings"]'); if (upd) upd.classList.toggle('dot', !!(S.update.latest && S.update.latest.newer));
   // keep typed text in textareas across re-renders
   const keep = {}; ['persona'].forEach(id => { const e = document.getElementById(id); if (e && e.dataset.dirty) keep[id] = e.value; });
   $('#main').innerHTML = views[view]();
-  if (view === 'taste') drawTaste();
+  if (view === 'you') drawTaste();
   Object.entries(keep).forEach(([id, val]) => { const e = document.getElementById(id); if (e) { e.value = val; e.dataset.dirty = 1; } });
   meter();
 }
