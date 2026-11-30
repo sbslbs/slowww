@@ -2,6 +2,18 @@
 
 All notable changes to slowww. Versions follow `MAJOR.MINOR.PATCH`; while the major version is 0, anything can still change.
 
+## 0.5.0 · 2026-11-30
+
+A map of your taste.
+
+- Taste map: themes as soft areas, micro-genres as bubbles, genres in two themes as yin-yang bubbles
+- Your taste is now a lasting register of micro-genres that Claude refines each round instead of rewriting
+- Each round only sends what's new since the last one
+- Bubble size comes from what you actually watch, rate and save; quiet genres turn dormant, new ones get a dashed ring
+- Tap a bubble for why it's there, its channels and searches
+- Rename, hide or merge micro-genres; your changes always win
+- Searches are grouped by micro-genre; recent changes to your map are listed below it
+
 ## 0.4.0 · 2026-11-30
 
 Discover, Taste and quicker ratings.

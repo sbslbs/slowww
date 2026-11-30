@@ -2,7 +2,7 @@
 declare(strict_types=1);
 if (!defined('DL')) { http_response_code(404); exit; }
 
-const VERSION = '0.4.0';
+const VERSION = '0.5.0';
 const DEFAULT_REPO = '';   // e.g. 'yourname/slowww' — used when Settings → Updates is empty
 const DATA_DIR = __DIR__ . '/data';
 const STATE_FILE = DATA_DIR . '/state.php';
@@ -31,6 +31,7 @@ function defaults(): array {
         'discover' => ['at' => 0, 'items' => [], 'queries' => [], 'avoid' => [], 'via' => ''],
         'persona' => ['text' => '', 'at' => 0],
         'update' => ['checkedAt' => 0, 'latest' => null, 'log' => []],
+        'taste' => ['themes' => [], 'genres' => [], 'videos' => [], 'refs' => [], 'round' => 0, 'roundAt' => 0, 'log' => []],
     ];
 }
 
@@ -50,7 +51,7 @@ function load_state(): array {
     $s = json_decode($json, true);
     if (!is_array($s)) return $d;
     $s += $d;
-    foreach (['auth', 'secrets', 'settings', 'feed', 'discover', 'persona', 'update'] as $k) $s[$k] = (is_array($s[$k]) ? $s[$k] : []) + $d[$k];
+    foreach (['auth', 'secrets', 'settings', 'feed', 'discover', 'persona', 'update', 'taste'] as $k) $s[$k] = (is_array($s[$k]) ? $s[$k] : []) + $d[$k];
     apply_timezone($s);
     return $s;
 }
@@ -248,66 +249,102 @@ function check_subs(array $s): array {
 
 /* ---------------- taste profile + Claude ---------------- */
 
+/* ---------------- micro-genre register ----------------
+ * A lasting register of themes and micro-genres. Every round Claude only edits it
+ * (assigns new videos and channels, adds a few genres, merges duplicates); the server
+ * caps the changes and calculates strength from real watch data, so the map evolves slowly.
+ */
+
+const THEME_COLORS = ['#5470FF', '#9B7BFF', '#F06A35', '#1D9E75', '#D9A400', '#E0457B', '#2BA3D6', '#7A9A2E'];
+
+function slug(string $prefix, string $label): string {
+    $x = strtolower(trim((string)preg_replace('/[^a-z0-9]+/i', '-', iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $label) ?: $label), '-'));
+    return $prefix . substr($x !== '' ? $x : bin2hex(random_bytes(3)), 0, 40);
+}
+
+/** Short references (c1, v1 …) for channels and videos, so Claude can assign them without long ids. */
+function prompt_refs(array $s): array {
+    $refs = []; $n = 0;
+    foreach (array_slice($s['channels'], 0, 150) as $c) $refs['c' . (++$n)] = ['type' => 'c', 'id' => $c['id'], 'title' => $c['title']];
+    $seen = []; $m = 0;
+    $add = function (string $vid, string $t, string $c, string $cid, string $note) use (&$refs, &$seen, &$m) {
+        if ($vid === '' || isset($seen[$vid]) || $m >= 120) return;
+        $seen[$vid] = 1; $refs['v' . (++$m)] = ['type' => 'v', 'id' => $vid, 'title' => $t, 'channel' => $c, 'cid' => $cid, 'note' => $note];
+    };
+    foreach (array_slice($s['history'], 0, 50) as $h) {
+        $v = $s['votes'][$h['vid']]['v'] ?? 0;
+        $add($h['vid'], $h['title'], $h['channel'], '', max(1, (int)round($h['secs'] / 60)) . ' min watched' . (!empty($h['intent']) ? ', reason: ' . $h['intent'] : '') . ($v > 0 ? ', rated worth it' : ($v < 0 ? ', rated not worth it' : '')));
+    }
+    $votes = $s['votes']; uasort($votes, fn($a, $b) => ($b['at'] ?? 0) <=> ($a['at'] ?? 0));
+    foreach (array_slice($votes, 0, 40, true) as $vid => $v) $add((string)$vid, $v['t'] ?? '', $v['c'] ?? '', $v['cid'] ?? '', $v['v'] > 0 ? 'liked' . (!empty($v['q']) ? ' (found via "' . $v['q'] . '")' : '') : 'disliked' . (!empty($v['q']) ? ' (found via "' . $v['q'] . '")' : ''));
+    foreach (array_slice($s['watchlist'], 0, 15) as $w) $add($w['vid'], $w['title'] ?? '', $w['channel'] ?? '', $w['channelId'] ?? '', 'saved for later' . (!empty($w['why']) ? ': ' . $w['why'] : ''));
+    $dis = $s['dismissed']; uasort($dis, fn($a, $b) => ($b['at'] ?? 0) <=> ($a['at'] ?? 0));
+    foreach (array_slice($dis, 0, 20, true) as $vid => $d) if (!empty($d['t'])) $add((string)$vid, $d['t'], $d['c'] ?? '', '', 'marked not interested');
+    return $refs;
+}
+
 function query_scores(array $s): array {
     $sc = [];
     foreach ($s['votes'] as $v) if (!empty($v['q'])) { $sc[$v['q']] ??= [0, 0]; $sc[$v['q']][$v['v'] > 0 ? 0 : 1]++; }
     return $sc;
 }
 
-function build_prompt(array $s): string {
+/** Returns [prompt text, refs]. Save the refs before sending, so the reply can be applied later. */
+function build_prompt(array $s): array {
+    $T = $s['taste']; $refs = prompt_refs($s); $first = !$T['genres'];
+    $assignedV = $T['videos']; $assignedC = [];
+    foreach ($T['genres'] as $g) foreach ($g['ch'] as $cid => $_) $assignedC[$cid] = 1;
+    $view = taste_view($s); $sc = query_scores($s);
     $L = [];
-    $L[] = "You help one person use YouTube deliberately. They follow a small, hand-picked list of channels, avoid Shorts and algorithmic feeds, and want a few well-chosen suggestions each week that help them discover channels they don't follow yet. You keep a short taste profile of them that evolves with their viewing and feedback.";
-    $L[] = 'Today: ' . date('l, j F Y');
-    $L[] = "\n## In their own words";
-    $L[] = $s['settings']['interests'] !== '' ? $s['settings']['interests'] : '(nothing written yet)';
-    $L[] = "\n## Current taste profile (your last version, possibly edited by them)";
-    $L[] = $s['persona']['text'] !== '' ? $s['persona']['text'] : '(none yet — create the first one)';
-    $L[] = "\n## Channels they follow (" . count($s['channels']) . ')';
-    $L[] = implode(', ', array_slice(array_map(fn($c) => $c['title'] . (!empty($c['trial']) ? ' (trying out)' : ''), $s['channels']), 0, 200)) ?: '(none)';
+    $L[] = "You help one person use YouTube deliberately. They follow a small, hand-picked list of channels, avoid Shorts and algorithmic feeds, and get a few well-chosen picks each week from channels they don't follow yet. You maintain a lasting register of their interests: broad themes, and specific micro-genres inside them (like Spotify's micro-genres, e.g. \"vintage synth repair\" or \"alpine trail building\"). The register is refined over time, never rewritten.";
+    $L[] = 'Today: ' . date('l, j F Y') . ' · round ' . ($T['round'] + 1);
+    $L[] = "\n## Current profile summary (yours from last time, possibly edited by them)";
+    $L[] = $s['persona']['text'] !== '' ? $s['persona']['text'] : '(none yet)';
+    if ($s['settings']['interests'] !== '') { $L[] = "\n## In their own words (counts more than anything inferred)"; $L[] = $s['settings']['interests']; }
 
-    $L[] = "\n## Recently watched (newest first; minutes actually watched, their stated reason, their rating)";
-    $hist = array_slice($s['history'], 0, 40);
-    if (!$hist) $L[] = '(nothing yet)';
-    foreach ($hist as $h) {
-        $v = $s['votes'][$h['vid']]['v'] ?? 0;
-        $L[] = '- ' . $h['title'] . ' — ' . $h['channel'] . ' · ' . max(1, (int)round($h['secs'] / 60)) . ' min'
-            . (!empty($h['intent']) ? ' · reason: ' . $h['intent'] : '') . ($v > 0 ? ' · rated: worth it' : ($v < 0 ? ' · rated: not worth it' : ''));
+    $L[] = "\n## Register: themes";
+    if (!$T['themes']) $L[] = '(empty, create the first themes)';
+    foreach ($T['themes'] as $t) $L[] = "- {$t['id']}: {$t['label']}";
+    $L[] = "\n## Register: micro-genres (strength is calculated from their real viewing, 1–5)";
+    if (!$view['genres'] && !$view['hidden']) $L[] = '(empty, create the first micro-genres)';
+    foreach (array_merge($view['genres'], $view['hidden']) as $g) {
+        $qs = array_map(fn($q) => '"' . $q['q'] . '"' . (($q['up'] + $q['down']) ? " ({$q['up']} up/{$q['down']} down)" : ''), $g['queries']);
+        $L[] = "- {$g['id']}: {$g['label']} [" . implode(', ', $g['themes']) . "] · {$g['status']} · strength {$g['strength']} · since {$g['since']}"
+            . ($g['channels'] ? ' · channels: ' . implode(', ', array_slice($g['channels'], 0, 5)) : '') . ($qs ? ' · searches: ' . implode(', ', $qs) : '')
+            . (!empty($g['hidden']) ? ' · HIDDEN BY THEM: never suggest' : '') . (!empty($g['locked']) ? ' · name set by them, keep it' : '');
     }
 
-    $votes = $s['votes'];
-    uasort($votes, fn($a, $b) => ($b['at'] ?? 0) <=> ($a['at'] ?? 0));
-    $L[] = "\n## Ratings on suggestions and other videos (newest first)";
-    $n = 0;
-    foreach ($votes as $v) {
-        if ($n++ >= 60) break;
-        $L[] = '- ' . ($v['v'] > 0 ? 'LIKED' : 'DISLIKED') . ': ' . ($v['t'] ?? '') . ' — ' . ($v['c'] ?? '') . (!empty($v['q']) ? ' (found via search "' . $v['q'] . '")' : '');
+    $newC = []; $knownC = []; $newV = []; $knownV = 0;
+    foreach ($refs as $r => $x) {
+        if ($x['type'] === 'c') { if (isset($assignedC[$x['id']])) $knownC[] = $x['title']; else $newC[] = "$r: {$x['title']}"; }
+        else { if (isset($assignedV[$x['id']])) $knownV++; else $newV[] = "$r: {$x['title']} — {$x['channel']} · {$x['note']}"; }
     }
-    if ($n === 0) $L[] = '(no ratings yet)';
+    $L[] = "\n## " . ($first ? 'Channels they follow' : 'Channels not assigned to any micro-genre yet');
+    $L[] = $newC ? implode("\n", $newC) : '(none)';
+    $L[] = "\n## " . ($first ? 'Videos they watched, rated, saved or rejected (newest first)' : 'New videos since the last round (watched, rated, saved or rejected)');
+    $L[] = $newV ? implode("\n", $newV) : '(none)';
+    if (!$first) $L[] = "\n(" . count($knownC) . " channels and $knownV recent videos are already assigned and not repeated here.)";
+    if ($s['discover']['avoid']) $L[] = "\nPreviously noted to avoid: " . implode(', ', $s['discover']['avoid']);
 
-    $dis = $s['dismissed'];
-    uasort($dis, fn($a, $b) => ($b['at'] ?? 0) <=> ($a['at'] ?? 0));
-    $dis = array_filter(array_slice($dis, 0, 30), fn($d) => !empty($d['t']));
-    $L[] = "\n## Marked \"not interested\"";
-    $L[] = $dis ? implode("\n", array_map(fn($d) => '- ' . $d['t'] . ' — ' . ($d['c'] ?? ''), $dis)) : '(none)';
-
-    $sc = query_scores($s);
-    $L[] = "\n## Your previous search queries (likes / dislikes of what they found)";
-    $qs = $s['discover']['queries'];
-    if (!$qs) $L[] = '(none yet)';
-    foreach ($qs as $q) { $x = $sc[$q['q']] ?? [0, 0]; $L[] = '- "' . $q['q'] . '" (' . ($q['kind'] ?? '') . "): {$x[0]} liked / {$x[1]} disliked"; }
-    if ($s['discover']['avoid']) $L[] = 'Previously noted to avoid: ' . implode(', ', $s['discover']['avoid']);
-
+    $caps = $first ? 'Create 3–6 themes and 8–16 micro-genres that cover the data well.' : 'Change little: at most 3 new micro-genres (only when at least two references support one and no existing genre fits), at most 2 new themes, at most 2 merges. Never delete; keep ids; keep names they set.';
     $L[] = <<<TXT
 
 ## Your task
-1. Update the taste profile: 120–220 words as short bullet points covering core interests, adjacent curiosities, formats and lengths they enjoy, languages, and what to avoid. Ground every point in the data above. Keep what still holds, revise what the ratings contradict. Their own words take priority over your inferences.
-2. Write 8 YouTube search queries that find longer videos (not Shorts) from channels they don't follow yet: 5 close to their core interests, 2 adjacent, 1 deliberate wildcard that could widen their horizon. Make each query specific (3–6 words), the way a person would type it into YouTube search, in whichever language finds the best content (matching the languages they watch in). Don't reuse queries whose results were disliked.
-3. List a few topics or kinds of content to avoid.
+1. Refine the register. $caps Micro-genres are specific, lowercase, 2–5 words. Themes are lowercase, 2–3 words. Each micro-genre belongs to 1 or 2 themes (2 only when it genuinely bridges them).
+2. Assign every reference listed above (c… and v…) that fits to 1–2 micro-genres. Skip references that fit nothing, and anything marked not interested or disliked unless it clarifies a genre to avoid.
+3. Write 8 YouTube searches for longer videos (not Shorts) from channels they don't follow yet, each tied to one micro-genre: 5 for strong genres, 2 adjacent, 1 wildcard. Specific (3–6 words), the way a person types into YouTube, in whichever language finds the best content. Keep searches that were liked, replace disliked ones. Never search for hidden genres.
+4. Write a short profile summary (80–150 words, bullet points) and a few things to avoid.
 
-Reply with JSON only, no other text, in exactly this shape:
-{"persona": "…", "queries": [{"q": "…", "why": "one short sentence addressed to them", "kind": "core|adjacent|wildcard"}], "avoid": ["…"]}
+Reply with JSON only, no other text, in exactly this shape (leave arrays empty when nothing changes):
+{"themes_new":[{"id":"t-…","label":"…"}],
+ "genres_new":[{"id":"g-…","label":"…","themes":["t-…"],"why":"one sentence on the evidence","refs":["v3","c12"]}],
+ "genres_update":[{"id":"g-…","label":"…","themes":["t-…"],"why":"…"}],
+ "merge":[{"from":"g-…","into":"g-…","reason":"…"}],
+ "assign":[{"ref":"v3","genres":["g-…"]}],
+ "queries":[{"genre":"g-…","q":"…","why":"one short sentence addressed to them","kind":"core|adjacent|wildcard"}],
+ "summary":"…","avoid":["…"]}
 TXT;
-    return implode("\n", $L);
+    return [implode("\n", $L), $refs];
 }
 
 function parse_plan(string $text): array {
@@ -316,11 +353,136 @@ function parse_plan(string $text): array {
     if (!is_array($j) || empty($j['queries']) || !is_array($j['queries'])) throw new RuntimeException('Could not read the reply. Paste the whole JSON answer from Claude.');
     $qs = [];
     foreach (array_slice($j['queries'], 0, 12) as $q) {
-        $t = str_clean(is_array($q) ? ($q['q'] ?? '') : $q, 120);
-        if ($t !== '') $qs[] = ['q' => $t, 'why' => str_clean(is_array($q) ? ($q['why'] ?? '') : '', 300), 'kind' => str_clean(is_array($q) ? ($q['kind'] ?? '') : '', 20)];
+        if (!is_array($q)) continue;
+        $t = str_clean($q['q'] ?? '', 120);
+        if ($t !== '') $qs[] = ['q' => $t, 'why' => str_clean($q['why'] ?? '', 300), 'kind' => str_clean($q['kind'] ?? '', 20), 'g' => str_clean($q['genre'] ?? '', 60)];
     }
     if (!$qs) throw new RuntimeException('The reply contained no search queries.');
-    return ['persona' => str_clean($j['persona'] ?? '', 4000), 'queries' => $qs, 'avoid' => array_map(fn($x) => str_clean($x, 120), array_slice((array)($j['avoid'] ?? []), 0, 12))];
+    $arr = fn($k) => array_values(array_filter((array)($j[$k] ?? []), 'is_array'));
+    return ['persona' => str_clean($j['summary'] ?? ($j['persona'] ?? ''), 4000), 'queries' => $qs, 'avoid' => array_map(fn($x) => str_clean($x, 120), array_slice((array)($j['avoid'] ?? []), 0, 12)),
+            'taste' => ['themes_new' => $arr('themes_new'), 'genres_new' => $arr('genres_new'), 'genres_update' => $arr('genres_update'), 'merge' => $arr('merge'), 'assign' => $arr('assign')]];
+}
+
+/** Apply Claude's edits to the register, within limits. Returns a short summary of what changed. */
+function apply_taste(array &$s, array $plan): array {
+    $T = &$s['taste']; $refs = $T['refs'] ?? []; $now = time(); $first = !$T['genres'];
+    $cap = $first ? ['themes' => 6, 'genres' => 18, 'merge' => 0] : ['themes' => 2, 'genres' => 3, 'merge' => 2];
+    $d = $plan['taste'] ?? []; $log = ['new' => [], 'merged' => [], 'themes' => []];
+    $live = function ($id) use (&$T) { return is_string($id) && $id !== '' && isset($T['genres'][$id]['status']) && $T['genres'][$id]['status'] !== 'archived'; };
+    $validThemes = function ($ts) use (&$T) { return array_values(array_slice(array_unique(array_filter(array_map('strval', (array)$ts), function ($t) use (&$T) { return isset($T['themes'][$t]); })), 0, 2)); };
+
+    foreach ($d['themes_new'] ?? [] as $t) {
+        if (count($log['themes']) >= $cap['themes']) break;
+        $label = strtolower(str_clean($t['label'] ?? '', 40)); if ($label === '') continue;
+        foreach ($T['themes'] as $ex) if ($ex['label'] === $label) continue 2;
+        $id = str_starts_with((string)($t['id'] ?? ''), 't-') ? slug('t-', substr($t['id'], 2)) : slug('t-', $label);
+        while (isset($T['themes'][$id])) $id .= '-2';
+        $T['themes'][$id] = ['id' => $id, 'label' => $label, 'color' => THEME_COLORS[count($T['themes']) % count(THEME_COLORS)], 'since' => $now];
+        $log['themes'][] = $label;
+    }
+    $assign = function (string $ref, array $gids) use (&$T, $refs, &$live) {
+        $x = $refs[$ref] ?? null; if (!$x) return false;
+        $gids = array_values(array_slice(array_filter($gids, $live), 0, 2)); if (!$gids) return false;
+        foreach ($gids as $gid) {
+            if ($x['type'] === 'c') $T['genres'][$gid]['ch'][$x['id']] = $x['title'];
+            else { if (!in_array($x['id'], $T['genres'][$gid]['vids'], true)) $T['genres'][$gid]['vids'][] = $x['id']; $T['genres'][$gid]['vids'] = array_slice($T['genres'][$gid]['vids'], -150); }
+            $T['genres'][$gid]['touched'] = true;
+        }
+        if ($x['type'] === 'v') $T['videos'][$x['id']] = ['t' => $x['title'], 'c' => $x['channel'], 'g' => $gids];
+        return true;
+    };
+    foreach ($d['genres_new'] ?? [] as $g) {
+        if (count($log['new']) >= $cap['genres']) break;
+        $label = strtolower(str_clean($g['label'] ?? '', 60)); $themes = $validThemes($g['themes'] ?? []);
+        if ($label === '' || !$themes) continue;
+        foreach ($T['genres'] as $ex) if ($ex['label'] === $label) continue 2;
+        $evid = array_values(array_filter((array)($g['refs'] ?? []), fn($r) => isset($refs[$r])));
+        if (!$first && count($evid) < 2 && !array_filter($evid, fn($r) => $refs[$r]['type'] === 'c')) continue;
+        $id = str_starts_with((string)($g['id'] ?? ''), 'g-') ? slug('g-', substr($g['id'], 2)) : slug('g-', $label);
+        while (isset($T['genres'][$id])) $id .= '-2';
+        $T['genres'][$id] = ['id' => $id, 'label' => $label, 'themes' => $themes, 'status' => 'active', 'first' => $now, 'last' => $now, 'rounds' => 0, 'born' => $T['round'] + 1,
+                             'why' => str_clean($g['why'] ?? '', 300), 'ch' => [], 'vids' => [], 'queries' => [], 'locked' => false, 'hidden' => false];
+        foreach ($evid as $r) $assign($r, [$id]);
+        $T['genres'][$id]['touched'] = true;
+        $log['new'][] = $label;
+    }
+    foreach ($d['genres_update'] ?? [] as $u) {
+        $id = (string)($u['id'] ?? ''); if (!$live($id)) continue;
+        $g = &$T['genres'][$id];
+        if (!empty($u['label']) && empty($g['locked'])) $g['label'] = strtolower(str_clean($u['label'], 60));
+        if (!empty($u['themes']) && empty($g['locked'])) { $th = $validThemes($u['themes']); if ($th) $g['themes'] = $th; }
+        if (!empty($u['why'])) $g['why'] = str_clean($u['why'], 300);
+        unset($g);
+    }
+    foreach ($d['merge'] ?? [] as $mg) {
+        if (count($log['merged']) >= $cap['merge']) break;
+        $from = (string)($mg['from'] ?? ''); $into = (string)($mg['into'] ?? '');
+        if ($from === $into || !$live($from) || !$live($into) || !empty($T['genres'][$from]['locked'])) continue;
+        $T['genres'][$into]['ch'] += $T['genres'][$from]['ch'];
+        $T['genres'][$into]['vids'] = array_values(array_unique(array_merge($T['genres'][$into]['vids'], $T['genres'][$from]['vids'])));
+        $T['genres'][$from]['status'] = 'archived'; $T['genres'][$from]['mergedInto'] = $into;
+        foreach ($T['videos'] as &$v) $v['g'] = array_values(array_unique(array_map(fn($x) => $x === $from ? $into : $x, $v['g']))); unset($v);
+        $log['merged'][] = $T['genres'][$from]['label'] . ' → ' . $T['genres'][$into]['label'];
+    }
+    foreach ($d['assign'] ?? [] as $a) $assign((string)($a['ref'] ?? ''), array_map('strval', (array)($a['genres'] ?? [])));
+    // Searches belong to genres; keep the latest ones per genre.
+    foreach ($plan['queries'] as &$q) {
+        if (!$live($q['g'] ?? '') || !empty($T['genres'][$q['g']]['hidden'])) { $q['g'] = ''; continue; }
+        $g = &$T['genres'][$q['g']];
+        $g['queries'] = array_values(array_slice(array_unique(array_merge([$q['q']], $g['queries'])), 0, 6));
+        $g['touched'] = true; unset($g);
+    }
+    unset($q);
+    foreach ($T['genres'] as &$g) { if (!empty($g['touched'])) { $g['rounds']++; $g['last'] = $now; } unset($g['touched']); } unset($g);
+    if (count($T['videos']) > 3000) $T['videos'] = array_slice($T['videos'], -2500, null, true);
+    $T['round']++; $T['roundAt'] = $now; $T['refs'] = [];
+    array_unshift($T['log'], ['at' => $now, 'round' => $T['round']] + $log);
+    $T['log'] = array_slice($T['log'], 0, 30);
+    return $plan['queries'];
+}
+
+/** Calculated view of the register: strength, trend and status from real viewing. */
+function taste_view(array $s): array {
+    $T = $s['taste']; $now = time(); $day = 86400;
+    $mins = []; $recent = []; $prior = []; $byChannel = [];
+    foreach ($s['history'] as $h) {
+        $age = max(0, ($now - strtotime($h['date'] . ' 12:00')) / $day); $m = $h['secs'] / 60;
+        $mins[$h['vid']] = ($mins[$h['vid']] ?? 0) + $m * 0.5 ** ($age / 60);
+        $byChannel[$h['channel']] = ($byChannel[$h['channel']] ?? 0) + $m * 0.5 ** ($age / 60);
+        if ($age < 30) $recent[$h['channel']] = ($recent[$h['channel']] ?? 0) + $m; elseif ($age < 60) $prior[$h['channel']] = ($prior[$h['channel']] ?? 0) + $m;
+    }
+    $followed = array_flip(array_column($s['channels'], 'id')); $saved = array_flip(array_column($s['watchlist'], 'vid'));
+    $sc = query_scores($s); $out = []; $hidden = []; $max = 1;
+    foreach ($T['genres'] as $g) {
+        if ($g['status'] === 'archived') continue;
+        $score = 0; $r = 0; $p = 0;
+        foreach ($g['vids'] as $vid) {
+            $score += $mins[$vid] ?? 0;
+            $v = $s['votes'][$vid] ?? null; if ($v) $score += ($v['v'] > 0 ? 8 : -8) * 0.5 ** ((($now - ($v['at'] ?? $now)) / $day) / 60);
+            if (isset($saved[$vid])) $score += 3;
+        }
+        foreach ($g['ch'] as $cid => $title) { if (isset($followed[$cid])) $score += 6; $score += ($byChannel[$title] ?? 0) * 0.5; $r += $recent[$title] ?? 0; $p += $prior[$title] ?? 0; }
+        $score = max(0.5, $score);
+        $item = ['id' => $g['id'], 'label' => $g['label'], 'themes' => array_values(array_filter($g['themes'], fn($t) => isset($T['themes'][$t]))), 'why' => $g['why'],
+                 'score' => $score, 'since' => date('M Y', $g['first']), 'first' => $g['first'], 'born' => (int)($g['born'] ?? 1), 'last' => $g['last'], 'rounds' => $g['rounds'],
+                 'channels' => array_values(array_slice($g['ch'], 0, 8)), 'nc' => count($g['ch']), 'nv' => count($g['vids']),
+                 'queries' => array_map(fn($q) => ['q' => $q, 'up' => $sc[$q][0] ?? 0, 'down' => $sc[$q][1] ?? 0], $g['queries']),
+                 'trend' => $r > $p * 1.25 + 5 ? 'rising' : ($p > 5 && $r < $p * 0.6 ? 'fading' : 'steady'),
+                 'locked' => !empty($g['locked']), 'hidden' => !empty($g['hidden'])];
+        if (!$item['themes']) continue;
+        if ($item['hidden']) { $item['status'] = 'hidden'; $item['strength'] = 1; $hidden[] = $item; continue; }
+        $max = max($max, $score); $out[] = $item;
+    }
+    foreach ($out as &$g) {
+        $g['strength'] = (int)round(1 + 4 * sqrt($g['score'] / $max));
+        $g['status'] = ($g['born'] === $T['round'] && $T['round'] > 1) ? 'new' : (($g['score'] < $max * 0.08 || $now - $g['last'] > 45 * $day) ? 'dormant' : 'active');
+        if ($g['status'] === 'new') $g['trend'] = 'new'; elseif ($g['status'] === 'dormant' && $g['trend'] === 'steady') $g['trend'] = 'fading';
+        unset($g['score'], $g['born']);
+    }
+    unset($g);
+    usort($out, fn($a, $b) => strcmp($a['id'], $b['id']));
+    return ['themes' => array_values(array_map(fn($t) => ['id' => $t['id'], 'label' => $t['label'], 'color' => $t['color']], $T['themes'])), 'genres' => $out, 'hidden' => $hidden,
+            'round' => $T['round'], 'roundAt' => $T['roundAt'], 'log' => array_slice($T['log'], 0, 5)];
 }
 
 function call_claude(array $s, string $prompt): string {
@@ -388,7 +550,7 @@ function build_discover(array $s, array $plan): array {
             $v = $meta[$vid] ?? null;
             if (!$v || !ok_video($v, $s) || isset($usedCh[$v['channelId']]) || count($lists[$i]) >= 2) continue;
             $usedCh[$v['channelId']] = 1;
-            $lists[$i][] = $v + ['why' => $plan['queries'][$i]['why'], 'q' => $plan['queries'][$i]['q'], 'kind' => $plan['queries'][$i]['kind'], 'src' => 'search'];
+            $lists[$i][] = $v + ['why' => $plan['queries'][$i]['why'], 'q' => $plan['queries'][$i]['q'], 'kind' => $plan['queries'][$i]['kind'], 'g' => $plan['queries'][$i]['g'] ?? '', 'src' => 'search'];
         }
     }
     $featItems = [];
@@ -411,7 +573,24 @@ function build_discover(array $s, array $plan): array {
 
 function apply_plan(array &$s, array $plan, array $items, string $via): void {
     if ($plan['persona'] !== '') $s['persona'] = ['text' => $plan['persona'], 'at' => time()];
-    $s['discover'] = ['at' => time(), 'items' => $items, 'queries' => $plan['queries'], 'avoid' => $plan['avoid'], 'via' => $via];
+    $queries = apply_taste($s, $plan);
+    $s['discover'] = ['at' => time(), 'items' => $items, 'queries' => $queries, 'avoid' => $plan['avoid'], 'via' => $via];
+}
+
+/** One full round: prompt → Claude (or a pasted reply) → picks → register. */
+function run_round(?string $reply, string $via): int {
+    $s = load_state();
+    need_yt($s);
+    if ($reply === null) {
+        [$prompt, $refs] = build_prompt($s);
+        mutate(function (array &$x) use ($refs) { $x['taste']['refs'] = $refs; });
+        $reply = call_claude($s, $prompt);
+        $s = load_state();
+    } elseif (!$s['taste']['refs']) throw new RuntimeException('Copy the prompt first, then paste Claude\'s reply.');
+    $plan = parse_plan($reply);
+    $items = build_discover($s, $plan);
+    mutate(function (array &$x) use ($plan, $items, $via) { apply_plan($x, $plan, $items, $via); });
+    return count($items);
 }
 
 /** One entry per video in the ratings history (newest first), so every rating can be undone. */
@@ -426,6 +605,7 @@ function rate_log(array &$s, string $vid, string $kind, string $t, string $c, st
 function client_state(array $s): array {
     $c = $s;
     unset($c['auth'], $c['secrets']);
+    $c['taste'] = taste_view($s);
     $hint = fn($k) => $k === '' ? '' : '…' . substr($k, -4);
     $c['has'] = ['yt' => $s['secrets']['yt'] !== '', 'claude' => $s['secrets']['claude'] !== '', 'gh' => $s['secrets']['gh'] !== '',
                  'ytHint' => $hint($s['secrets']['yt']), 'claudeHint' => $hint($s['secrets']['claude']), 'ghHint' => $hint($s['secrets']['gh'])];

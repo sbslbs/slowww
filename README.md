@@ -12,7 +12,7 @@ Version 0.4.0 · early and changing.
 
 - **Discover · Channels:** new long-form uploads from your hand-picked channels, a short list that ends
 - **Discover · Picks:** a weekly round of picks from channels you don't follow yet, each with a reason, made by Claude from your taste profile (automatic with an API key, or by hand by copying a prompt into any Claude chat)
-- **Taste:** your taste profile, the searches behind your picks, and your rating history with undo
+- **Taste:** a map of your interests (themes as soft areas, micro-genres as bubbles inside them, genres that belong to two themes as yin-yang bubbles), the searches behind your picks, and your rating history with undo
 - **Calm cards:** watch, save for later, mark as seen (and say whether it was worth it), or hide; every rating can be undone
 - **My list:** continue videos you've started, and save links together with *why* you want to watch them
 - **Mindful playback:** a short pause before each video showing your daily budget; the player closes when the video ends, so no end-screen suggestions appear
@@ -54,7 +54,9 @@ The cron job refreshes your channels. With a Claude key, it also makes new picks
 
 ## How the taste profile works
 
-Every round, the server sends Claude your current profile, your own description of your interests, the channels you follow, what you watched recently (minutes watched, the reason you chose, your rating), your ratings on earlier picks, and how each earlier search performed. Claude rewrites the profile and returns eight searches: five close to your core interests, two adjacent, one wildcard. The server runs them for longer videos only, skips channels you already follow, adds channels that several of your channels feature, and builds the list. Your ratings shape the next round.
+Your taste is kept as a lasting register of themes and micro-genres. Every round, the server sends Claude this register, your own description of your interests, and only what's new since the last round: channels you started following, videos you watched (minutes, the reason you chose, your rating) and your ratings on earlier picks. Claude refines the register instead of rewriting it: it may add a few themes and micro-genres, rename or merge them, and sort the new channels and videos into them. It then returns searches tied to micro-genres: mostly your strongest ones, some neighbouring ones and a wildcard. The server runs them for longer videos only, skips channels you already follow, adds channels that several of your channels feature, and builds the list.
+
+How strong a micro-genre is gets calculated by the server, not by Claude: from the minutes you actually watched (older minutes count less), your ratings, saved videos and followed channels. Genres you haven't watched in a while turn dormant. You can rename, hide or merge micro-genres on the Taste tab; your changes always win over Claude's.
 
 In the by-hand flow, you copy the same prompt into any Claude chat and paste the reply back.
 

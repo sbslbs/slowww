@@ -72,6 +72,102 @@ const discoverHead = seg => `<div class="headrow"><h2>Discover</h2>
   <div class="tools">${seg === 'feed' ? `<a class="btnlink iconbtn" href="#channels" title="Manage channels" aria-label="Manage channels">${ico(I.tune)}</a><button class="iconbtn" data-act="refresh" title="Update channels" aria-label="Update channels" ${busy.refresh ? 'disabled' : ''}>${busy.refresh ? '<span class="busy"></span>' : ico(I.refresh)}</button>`
     : `<button class="iconbtn" data-act="picksDialog" title="New picks" aria-label="New picks">${(busy.discoverRun || busy.discoverManual) ? '<span class="busy"></span>' : ico(I.refresh)}</button>`}</div></div>`;
 
+/* ---------- taste map ----------
+ * Theme areas are metaball shapes around their micro-genres; genres in two themes sit in the overlap
+ * as yin-yang bubbles. Theme color is lighter, micro-genre color darker, same hue (OKLCH). */
+const hueOf = h => { const f = c => { c /= 255; return c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4; }; const r = f(parseInt(h.slice(1, 3), 16)), g = f(parseInt(h.slice(3, 5), 16)), b = f(parseInt(h.slice(5, 7), 16));
+  const l = Math.cbrt(.4122214708 * r + .5363325363 * g + .0514459929 * b), m = Math.cbrt(.2119034982 * r + .6806995451 * g + .1073969566 * b), q = Math.cbrt(.0883024619 * r + .2817188376 * g + .6299787005 * b);
+  return (Math.atan2(.0259040371 * l + .7827717662 * m - .8086757660 * q, 1.9779984951 * l - 2.4285922050 * m + .4505937099 * q) * 180 / Math.PI + 360) % 360; };
+const themeCol = hex => `oklch(.74 .13 ${hueOf(hex).toFixed(1)})`;
+const genreCol = hex => `oklch(.5 .15 ${hueOf(hex).toFixed(1)})`;
+const genreDot = (g, thById) => { const c = g.themes.map(t => genreCol(thById[t].color)); return `<i class="gdot" style="background:${c[1] ? `conic-gradient(${c[1]} 0 50%,${c[0]} 0 100%)` : c[0]}"></i>`; };
+let tmapNodes = [];
+function tasteLayout(G, keys, narrow) {
+  const PAD = 16, cx = 340, cy = 240, th = {};
+  keys.forEach((k, i) => { const a = -Math.PI / 2 + i * 2 * Math.PI / keys.length; th[k] = {x: cx + Math.cos(a) * (narrow ? 110 : 200), y: cy + Math.sin(a) * (narrow ? 210 : 120)}; });
+  const N = G.map((g, i) => ({...g, x: g.themes.reduce((s, k) => s + th[k].x, 0) / g.themes.length + Math.cos(i * 2.4) * 18, y: g.themes.reduce((s, k) => s + th[k].y, 0) / g.themes.length + Math.sin(i * 2.4) * 18, r: 17 + g.strength * 5.5}));
+  const share = (p, q) => p.themes.some(k => q.themes.includes(k)), IT = 700;
+  for (let it = 0; it < IT; it++) { const a = 1 - it / IT;
+    keys.forEach(k => { const m = N.filter(n => n.themes.includes(k)); if (!m.length) return; th[k].x = m.reduce((s, n) => s + n.x, 0) / m.length; th[k].y = m.reduce((s, n) => s + n.y, 0) / m.length; });
+    N.forEach(n => { const tx = n.themes.reduce((s, k) => s + th[k].x, 0) / n.themes.length, ty = n.themes.reduce((s, k) => s + th[k].y, 0) / n.themes.length, k2 = .05 * a * (.6 + n.strength * .12); n.x += (tx - n.x) * k2; n.y += (ty - n.y) * k2; n.x += (cx - n.x) * (narrow ? .0018 : .0025); n.y += (cy - n.y) * (narrow ? .0025 : .0018); });
+    for (let i = 0; i < N.length; i++) for (let j = i + 1; j < N.length; j++) { const p = N[i], q = N[j], dx = q.x - p.x, dy = q.y - p.y, d = Math.hypot(dx, dy) || 1, m = p.r + q.r + (share(p, q) ? 14 : 2 * PAD + 14) - d; if (m > 0) { const ux = dx / d * m / 2, uy = dy / d * m / 2; p.x -= ux; p.y -= uy; q.x += ux; q.y += uy; } } }
+  return N;
+}
+function tasteBlobs(N, keys, box) {
+  const PAD = 16, S2 = 4, [x0, y0, w, h] = box, nx = Math.ceil(w / S2) + 1, ny = Math.ceil(h / S2) + 1, out = {};
+  for (const k of keys) {
+    const m = N.filter(n => n.themes.includes(k)).map(n => ({x: n.x, y: n.y, R: n.r + PAD})), f = new Float32Array(nx * ny);
+    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const px = x0 + i * S2, py = y0 + j * S2; let v = 0; for (const c of m) { const q = ((px - c.x) ** 2 + (py - c.y) ** 2) / (c.R * c.R * 2.4); if (q < 1) v += (1 - q) ** 2; } f[j * nx + i] = v; }
+    const T0 = (1 - 1 / 2.4) ** 2, seg = [], P = (i, j) => f[j * nx + i], lerp = (a, b) => (T0 - a) / (b - a);
+    for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) { const a = P(i, j), b = P(i + 1, j), c = P(i + 1, j + 1), d = P(i, j + 1), idx = (a > T0) | (b > T0) << 1 | (c > T0) << 2 | (d > T0) << 3; if (idx === 0 || idx === 15) continue;
+      const X = x0 + i * S2, Y = y0 + j * S2, top = [X + lerp(a, b) * S2, Y], right = [X + S2, Y + lerp(b, c) * S2], bot = [X + lerp(d, c) * S2, Y + S2], left = [X, Y + lerp(a, d) * S2];
+      ({1: [[left, top]], 2: [[top, right]], 3: [[left, right]], 4: [[right, bot]], 5: [[left, top], [right, bot]], 6: [[top, bot]], 7: [[left, bot]], 8: [[bot, left]], 9: [[bot, top]], 10: [[top, right], [bot, left]], 11: [[bot, right]], 12: [[right, left]], 13: [[right, top]], 14: [[top, left]]})[idx].forEach(sg => seg.push(sg)); }
+    const key = p => Math.round(p[0] * 10) + ',' + Math.round(p[1] * 10), adj = new Map();
+    seg.forEach((sg, i) => sg.forEach(p => { const kk = key(p); if (!adj.has(kk)) adj.set(kk, []); adj.get(kk).push(i); }));
+    const used = new Set(), loops = [];
+    seg.forEach((sg, i) => { if (used.has(i)) return; used.add(i); const loop = [sg[0], sg[1]]; let ck = key(sg[1]);
+      for (;;) { const nxt = (adj.get(ck) || []).find(n => !used.has(n)); if (nxt === undefined) break; used.add(nxt); const ns = seg[nxt], np = key(ns[0]) === ck ? ns[1] : ns[0]; loop.push(np); ck = key(np); }
+      if (loop.length > 8 && key(loop[loop.length - 1]) === key(loop[0])) loops.push(loop.slice(0, -1)); });
+    out[k] = loops.map(pts => { for (let r = 0; r < 2; r++) { const q = []; for (let i = 0; i < pts.length; i++) { const p = pts[i], n = pts[(i + 1) % pts.length]; q.push([p[0] * .75 + n[0] * .25, p[1] * .75 + n[1] * .25], [p[0] * .25 + n[0] * .75, p[1] * .25 + n[1] * .75]); } pts = q; } return pts; });
+  }
+  return out;
+}
+const measCtx = document.createElement('canvas').getContext('2d');
+function fitLabel(label, r) {
+  const w = label.split(' '), splits = [[label]];
+  for (let i = 1; i < w.length; i++) splits.push([w.slice(0, i).join(' '), w.slice(i).join(' ')]);
+  for (let i = 1; i < w.length; i++) for (let j = i + 1; j < w.length; j++) splits.push([w.slice(0, i).join(' '), w.slice(i, j).join(' '), w.slice(j).join(' ')]);
+  for (let fs = 13; fs >= 7; fs -= .5) { measCtx.font = `500 ${fs}px "Roboto Flex", system-ui, sans-serif`; let best = null;
+    for (const lines of splits) { const lh = fs * 1.15; if (lines.every((ln, k) => { const y = Math.abs((k - (lines.length - 1) / 2) * lh) + fs * .5; return measCtx.measureText(ln).width <= 2 * Math.sqrt(Math.max(0, r * r - y * y)) * .86; }) && (!best || lines.length < best.length)) best = lines; }
+    if (best) return {lines: best, fs}; }
+  return {lines: [], fs: 0};
+}
+function drawTaste() {
+  const svg = document.getElementById('tmap'); if (!svg) return;
+  const T = S.taste, thById = Object.fromEntries(T.themes.map(t => [t.id, t])), keys = T.themes.map(t => t.id).filter(k => T.genres.some(g => g.themes.includes(k)));
+  const narrow = svg.parentElement.clientWidth < 560, PAD = 16, N = tasteLayout(T.genres, keys, narrow);
+  tmapNodes = N;
+  const x0 = Math.min(...N.map(n => n.x - n.r)) - PAD * 2 - (narrow ? 20 : 125), x1 = Math.max(...N.map(n => n.x + n.r)) + PAD * 2 + (narrow ? 20 : 125);
+  const y0 = Math.min(...N.map(n => n.y - n.r)) - PAD * 2 - 34, y1 = Math.max(...N.map(n => n.y + n.r)) + PAD * 2 + 34;
+  const box = [x0, y0, x1 - x0, y1 - y0], B = tasteBlobs(N, keys, box), gx = N.reduce((s, n) => s + n.x, 0) / N.length, gy = N.reduce((s, n) => s + n.y, 0) / N.length;
+  svg.setAttribute('viewBox', box.map(v => v.toFixed(1)).join(' '));
+  let o = '', tl = '';
+  for (const k of keys) { const loops = B[k]; if (!loops.length) continue; const tc = themeCol(thById[k].color);
+    const d = loops.map(p => 'M' + p.map(q => q[0].toFixed(1) + ',' + q[1].toFixed(1)).join('L') + 'Z').join('');
+    const pts = loops.flat(), mx = pts.reduce((s, p) => s + p[0], 0) / pts.length, my = pts.reduce((s, p) => s + p[1], 0) / pts.length, dx = mx - gx, dy = my - gy, dl = Math.hypot(dx, dy) || 1;
+    let best = pts[0], bv = -1e9; pts.forEach(p => { const v = (p[0] - gx) * dx / dl + (p[1] - gy) * dy / dl; if (v > bv) { bv = v; best = p; } });
+    const side = !narrow && Math.abs(dx / dl) > .45;
+    measCtx.font = '600 13px "Roboto Flex", system-ui, sans-serif';
+    const lw = measCtx.measureText(thById[k].label).width, ax = best[0] + dx / dl * 16 + (side ? Math.sign(dx) * 6 : 0);
+    // keep the whole label inside the map, also on narrow screens
+    const left = side ? (dx > 0 ? ax : ax - lw) : ax - lw / 2, lx = Math.min(Math.max(left, x0 + 6), x1 - 6 - lw);
+    o += `<g class="th" data-t="${esc(k)}"><path d="${d}" fill="${tc}" fill-opacity=".12" stroke="${tc}" stroke-opacity=".75" stroke-width="1.3" stroke-linejoin="round"/></g>`;
+    tl += `<g class="th" data-t="${esc(k)}"><text x="${lx.toFixed(1)}" y="${(best[1] + dy / dl * 18 + (dy > 0 ? 12 : -4)).toFixed(1)}" text-anchor="start" font-size="13" font-weight="600" fill="${tc}" class="tlabel">${esc(thById[k].label)}</text></g>`; }
+  N.forEach((n, i) => { const c1 = genreCol(thById[n.themes[0]].color), c2 = n.themes[1] ? genreCol(thById[n.themes[1]].color) : null, x = n.x, y = n.y, r = n.r, h = r / 2;
+    const shape = c2 ? `<circle cx="${x}" cy="${y}" r="${r}" fill="${c2}"/><path d="M${x},${y - r}A${r},${r} 0 0 0 ${x},${y + r}A${h},${h} 0 0 0 ${x},${y}A${h},${h} 0 0 1 ${x},${y - r}Z" fill="${c1}"/>` : `<circle cx="${x}" cy="${y}" r="${r}" fill="${c1}"/>`;
+    const ring = n.status === 'new' ? `<circle cx="${x}" cy="${y}" r="${r + 4}" fill="none" stroke="currentColor" stroke-opacity=".8" stroke-width="1.4" stroke-dasharray="3 3"/>` : '';
+    const {lines, fs} = fitLabel(n.label, r), lh = fs * 1.15;
+    o += `<g class="b" data-i="${i}" tabindex="0" role="button" aria-label="${esc(n.label)}" opacity="${n.status === 'dormant' ? .42 : 1}">${ring}${shape}${lines.map((ln, j) => `<text x="${x}" y="${(y + (j - (lines.length - 1) / 2) * lh + fs * .35).toFixed(1)}" text-anchor="middle" font-size="${fs}" font-weight="500" fill="#fff">${esc(ln)}</text>`).join('')}</g>`; });
+  svg.innerHTML = o + tl;
+}
+function showGenre(i) {
+  const n = tmapNodes[i], svg = document.getElementById('tmap'); if (!n || !svg) return;
+  const T = S.taste, thById = Object.fromEntries(T.themes.map(t => [t.id, t]));
+  svg.classList.add('dim'); svg.querySelectorAll('.hot').forEach(e => e.classList.remove('hot'));
+  svg.querySelector(`.b[data-i="${i}"]`).classList.add('hot');
+  n.themes.forEach(k => svg.querySelectorAll(`.th[data-t="${CSS.escape(k)}"]`).forEach(e => e.classList.add('hot')));
+  tmapNodes.forEach((m, j) => { if (j !== i && m.themes.some(k => n.themes.includes(k))) svg.querySelector(`.b[data-i="${j}"]`).classList.add('hot'); });
+  const life = n.status === 'new' ? 'new this round' : n.status === 'dormant' ? `known since ${n.since} · dormant` : `known since ${n.since} · in ${n.rounds} round${n.rounds === 1 ? '' : 's'} · ${n.trend}`;
+  const others = T.genres.filter(g => g.id !== n.id);
+  $('#tpanel').innerHTML = `<div class="crumb">${n.themes.map(k => `<span><i style="background:${themeCol(thById[k].color)}"></i>${esc(thById[k].label)}</span>`).join('<span class="sep">+</span>')}<span class="sep">›</span><span>${genreDot(n, thById)}${esc(n.label)}</span></div>
+   <p>${esc(life)} · ${n.nc} channel${n.nc === 1 ? '' : 's'}, ${n.nv} video${n.nv === 1 ? '' : 's'}</p>
+   ${n.why ? `<p>${esc(n.why)}</p>` : ''}
+   ${n.channels.length ? `<p>Channels: ${n.channels.map(esc).join(', ')}</p>` : ''}
+   ${n.queries.length ? `<p>Searches: ${n.queries.map(q => `“${esc(q.q)}”${q.up + q.down ? ` (${q.up} up / ${q.down} down)` : ''}`).join(', ')}</p>` : ''}
+   <div class="acts"><button data-grename="${esc(n.id)}">Rename</button><button data-ghide="${esc(n.id)}">Don't suggest</button>
+    ${others.length ? `<label class="mergesel"><span class="sr">Merge into</span><select data-gmerge="${esc(n.id)}"><option value="">Merge into…</option>${others.map(g => `<option value="${esc(g.id)}">${esc(g.label)}</option>`).join('')}</select></label>` : ''}</div>`;
+}
+
 const views = {
 feed() {
   if (!has('yt') || !S.channels.length) return `${discoverHead('feed')}<p class="lede">Only new long-form uploads from channels you picked. No Shorts, no recommendations.</p>
@@ -95,16 +191,25 @@ picks() {
   ${items.length ? '<div class="end">That\'s this round. New picks come weekly, or tap refresh.</div>' : ''}`;
 },
 taste() {
-  const d = S.discover, sc = {};
+  const T = S.taste, sc = {};
   Object.values(S.votes || {}).forEach(v => { if (v.q) { sc[v.q] = sc[v.q] || [0, 0]; sc[v.q][v.v > 0 ? 0 : 1]++; } });
-  const lines = (S.persona.text || '').split('\n').map(l => l.replace(/^\s*[-•*]\s*/, '').trim()).filter(Boolean);
   const kinds = {hidden: 'Not interested', seen: 'Seen', 'seen-up': 'Seen · worth it', 'seen-down': 'Seen · not worth it', up: 'Worth it', down: 'Not worth it'};
-  return `<h2>Your taste</h2><p class="lede">What Claude has learned from what you watch, follow and rate, and how that turns into your picks.</p>
-  <section class="box" style="margin-top:0;border:0;padding-top:0"><h4>Taste profile</h4>
-   ${lines.length ? `<ul class="profile">${lines.map(l => `<li>${esc(l)}</li>`).join('')}</ul><p class="lede" style="margin-top:8px">Updated ${sinceS(S.persona.at)} · <a href="#settings">edit in Settings</a></p>` : '<p class="lede">Your profile appears after the first round of picks.</p>'}</section>
+  const gById = Object.fromEntries(T.genres.map(g => [g.id, g])), thById = Object.fromEntries(T.themes.map(t => [t.id, t]));
+  const qs = S.discover.queries || [];
+  const lines = (S.persona.text || '').split('\n').map(l => l.replace(/^\s*[-•*]\s*/, '').trim()).filter(Boolean);
+  const changes = (T.log || []).filter(l => (l.new || []).length || (l.merged || []).length || (l.themes || []).length).slice(0, 3);
+  return `<div class="headrow"><h2>Your taste</h2><div class="tools"><button class="iconbtn" data-act="picksDialog" title="New round" aria-label="New round">${ico(I.refresh)}</button></div></div>
+  <p class="lede">Your interests as themes and micro-genres, built up round by round from what you watch, follow and rate.${T.round ? ` Round ${T.round} · ${sinceS(T.roundAt)}.` : ''}</p>
+  ${T.genres.length ? `<div class="tlegend">${T.themes.map(t => `<span><i style="background:${themeCol(t.color)}"></i>${esc(t.label)}</span>`).join('')}<span><i class="newkey"></i>new</span><span><i class="dormkey"></i>dormant</span></div>
+   <div class="tmap"><svg id="tmap" role="img" aria-label="Map of your themes and micro-genres"></svg></div>
+   <div id="tpanel" class="tpanel"><p class="lede" style="margin:0">Tap a bubble to see why it's there, the channels behind it and the searches it uses.</p></div>`
+   : `<div class="empty"><b>Your taste map starts with the first round</b>Tap refresh to let Claude sort what you watch into themes and micro-genres.</div>`}
+  ${changes.length ? `<section class="box"><h4>Recent changes</h4>${changes.map(l => `<p class="lede" style="margin:0 0 6px">Round ${l.round} · ${[...(l.themes || []).map(x => 'new theme ' + esc(x)), ...(l.new || []).map(x => 'new ' + esc(x)), ...(l.merged || []).map(x => 'merged ' + esc(x))].join(' · ')}</p>`).join('')}</section>` : ''}
   <section class="box"><h4>How your picks are found</h4>
-   <p class="lede">Every round, Claude turns your profile into searches: five close to your core interests, two neighbouring ones and one wildcard. slowww runs them on YouTube, keeps longer videos from channels you don't follow yet, and shows up to two per search. When you rate a pick, the rating counts toward its search. Searches that do well stay, the others get replaced.</p>
-   ${d.queries.length ? `<div class="queries">${d.queries.map(q => { const x = sc[q.q] || [0, 0]; return `<div class="q"><b>${esc(q.q)}</b><em><span class="kind ${esc(q.kind)}">${esc(q.kind)}</span>${x[0] + x[1] ? ` · ${x[0]} up / ${x[1]} down` : ''}</em><span>${esc(q.why)}</span></div>`; }).join('')}</div>${d.avoid.length ? `<p class="lede" style="margin-top:12px">Avoiding: ${d.avoid.map(esc).join(', ')}</p>` : ''}` : '<p class="lede">No searches yet.</p>'}</section>
+   <p class="lede">Every round, Claude turns your micro-genres into searches: five for your strongest ones, two neighbouring ones and one wildcard. slowww runs them on YouTube, keeps longer videos from channels you don't follow yet, and shows up to two per search. Ratings count toward the search that found a pick; searches that do well stay.</p>
+   ${qs.length ? `<div class="queries">${qs.map(q => { const x = sc[q.q] || [0, 0], g = gById[q.g]; return `<div class="q"><b>${esc(q.q)}</b><em><span class="kind ${esc(q.kind)}">${esc(q.kind)}</span>${x[0] + x[1] ? ` · ${x[0]} up / ${x[1]} down` : ''}</em><span>${g ? `${genreDot(g, thById)} ${esc(g.label)} · ` : ''}${esc(q.why)}</span></div>`; }).join('')}</div>` : '<p class="lede">No searches yet.</p>'}</section>
+  ${T.hidden.length ? `<section class="box"><h4>Hidden micro-genres</h4><p class="lede">Never used for picks.</p>${T.hidden.map(g => `<div class="chan"><span>${esc(g.label)}</span><button class="ghost" data-gunhide="${esc(g.id)}">Show again</button></div>`).join('')}</section>` : ''}
+  ${lines.length ? `<section class="box"><h4>Profile summary</h4><ul class="profile">${lines.map(l => `<li>${esc(l)}</li>`).join('')}</ul><p class="lede" style="margin-top:8px"><a href="#settings">Edit in Settings</a></p></section>` : ''}
   <section class="box"><h4>Your ratings</h4><p class="lede">Everything you've rated, newest first. Undo anything you rated by accident.</p>
    ${(S.ratings || []).slice(0, 40).map(r => `<div class="chan"><span>${esc(r.t || 'Video')}<br><small>${esc(kinds[r.kind] || r.kind)} · ${esc(r.c || '')} · ${sinceS(r.at)}</small></span><button class="ghost" data-unrate="${esc(r.vid)}">Undo</button></div>`).join('') || '<p class="lede">Nothing rated yet.</p>'}</section>`;
 },
@@ -314,6 +419,7 @@ function render() {
   // keep typed text in textareas across re-renders
   const keep = {}; ['persona'].forEach(id => { const e = document.getElementById(id); if (e && e.dataset.dirty) keep[id] = e.value; });
   $('#main').innerHTML = views[view]();
+  if (view === 'taste') drawTaste();
   Object.entries(keep).forEach(([id, val]) => { const e = document.getElementById(id); if (e) { e.value = val; e.dataset.dirty = 1; } });
   meter();
 }
@@ -390,6 +496,8 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) flush
 /* ---------- events ---------- */
 document.addEventListener('click', async e => {
   if (!e.target.closest('.more')) closeMenus();
+  const bub = e.target.closest('#tmap .b'); if (bub) { showGenre(+bub.dataset.i); return; }
+  if (e.target.closest('#tmap')) { const sv = $('#tmap'); sv.classList.remove('dim'); sv.querySelectorAll('.hot').forEach(x => x.classList.remove('hot')); return; }
   const t = e.target.closest('button,a[data-act]'); if (!t) return; const ds = t.dataset;
   if (t.closest('.menu')) closeMenus();
   if (ds.play) { e.preventDefault(); ask(ds.play); }
@@ -432,6 +540,9 @@ document.addEventListener('click', async e => {
   else if (ds.hide) rate(ds.hide, 'hidden', ds.src || '');
   else if (ds.undo) unrate(ds.undo);
   else if (ds.unrate) unrate(ds.unrate);
+  else if (ds.grename) { const g = S.taste.genres.find(x => x.id === ds.grename); const box = t.closest('.acts'); box.innerHTML = `<form class="renameform" data-gid="${esc(ds.grename)}"><input name="label" value="${esc(g ? g.label : '')}" aria-label="New name" maxlength="60"><button class="primary">Save</button></form>`; box.querySelector('input').focus(); }
+  else if (ds.ghide) act('genreEdit', {id: ds.ghide, hidden: true});
+  else if (ds.gunhide) act('genreEdit', {id: ds.gunhide, hidden: false});
   else if (ds.gotolist !== undefined) location.hash = 'list';
   else if (ds.unstart) { if (S.started) delete S.started[ds.unstart]; delete S.pos[ds.unstart]; render(); act('startedRemove', {vid: ds.unstart}, {quiet: true}); }
   else if (ds.act === 'guide') openGuide();
@@ -453,10 +564,11 @@ document.addEventListener('input', e => {
   if (e.target.id === 'chanSearch') { const q = e.target.value.trim().toLowerCase(); document.querySelectorAll('.chan[data-name]').forEach(r => { r.hidden = !!q && !r.dataset.name.includes(q); }); }
 });
 function closeMenus() { document.querySelectorAll('.more.open').forEach(m => { m.classList.remove('open'); const b = m.querySelector('[data-menu]'); if (b) b.setAttribute('aria-expanded', 'false'); }); }
-document.addEventListener('keydown', e => { if (e.key === 'Escape') closeMenus(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeMenus(); const b = e.target.closest && e.target.closest('#tmap .b'); if (b && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); showGenre(+b.dataset.i); } });
 
 document.addEventListener('submit', e => {
   e.preventDefault(); const f = e.target, fd = new FormData(f);
+  if (f.classList.contains('renameform')) { act('genreEdit', {id: f.dataset.gid, label: new FormData(f).get('label')}); return; }
   if (f.id === 'laterForm') { dlg.close(); act('laterAdd', {url: fd.get('url'), why: fd.get('why')}); }
   else if (f.id === 'learnForm') { dlg.close(); act('learnAdd', {title: fd.get('title'), url: fd.get('url')}); }
   else if (f.classList.contains('logform')) { const m = Math.round(+fd.get('min')); if (!(m >= 1 && m <= 600)) { toast('Enter between 1 and 600 minutes'); return; } logOpen = ''; act('learnLog', {min: m, d: fd.get('d'), id: f.dataset.lid}); }
@@ -465,12 +577,14 @@ document.addEventListener('submit', e => {
 });
 document.addEventListener('change', async e => {
   const el = e.target;
+  if (el.dataset.gmerge && el.value) { const into = S.taste.genres.find(g => g.id === el.value); const from = el.dataset.gmerge, to = el.value; el.value = ''; confirmBox(`Merge into “${into ? into.label : ''}”?`, 'Its channels and videos move over, and the merged micro-genre disappears from the map.', 'Merge', () => act('genreEdit', {id: from, into: to})); return; }
   if (el.dataset.set) { const k = el.dataset.set; act('settings', {settings: {[k]: el.type === 'checkbox' ? el.checked : el.value}}, {quiet: true, noRender: true}); return; }
   const file = el.files && el.files[0]; if (!file) return; const txt = await file.text();
   if (el.id === 'csv') act('csv', {text: txt});
   if (el.id === 'imp') { try { act('import', {data: JSON.parse(txt)}); } catch (err) { toast('Not a valid backup file'); } }
 });
 window.addEventListener('hashchange', render);
+let resizeT; window.addEventListener('resize', () => { clearTimeout(resizeT); resizeT = setTimeout(() => { if (document.getElementById('tmap')) drawTaste(); }, 200); });
 
 /* ---------- start ---------- */
 async function refreshState() { try { S = (await api('state')).state; render(); } catch (e) { toast(e.message); } }
