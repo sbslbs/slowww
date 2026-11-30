@@ -1,2 +1,76 @@
 # slowww
-A calmer video feed.
+
+**A calmer video feed.**
+
+slowww shows you new long-form videos from channels you picked, and nothing else: no Shorts, no recommendations, no endless scrolling. Once a week it suggests a few videos from channels you don't follow yet, based on a taste profile that improves with your ratings. A daily watch budget and a "learn instead" list help you decide what your time is worth.
+
+It runs on any PHP web host, on its own domain or subdomain. The current video source is YouTube, through the official YouTube Data API.
+
+Version 0.1.0 · early and changing.
+
+## Features
+
+- **Channels:** new long-form uploads from your hand-picked channels, a short list that ends
+- **Discover:** a weekly round of picks from channels you don't follow yet, each with a reason, made by Claude from your taste profile (automatic with an API key, or by hand by copying a prompt into any Claude chat)
+- **Taste profile:** built from what you watch, follow and rate; visible and editable
+- **Watch later:** save links together with *why* you want to watch them
+- **Mindful playback:** a short pause before each video showing your daily budget; the player closes when the video ends, so no end-screen suggestions appear
+- **Stats:** minutes watched per day, reasons, channels, learning time
+- **Works on phones:** add it to your home screen and it opens like an app
+
+## Requirements
+
+- A web host with PHP 8.1 or newer, the `curl` and `mbstring` extensions, and HTTPS
+- No database: data is stored in a protected file in `data/`
+- A free YouTube Data API key
+- Optional: a Claude API key for automatic weekly picks
+
+## Install
+
+1. **Create a domain or subdomain** for slowww in your hosting panel, point it to its own folder and turn on HTTPS (e.g. Let's Encrypt). Video embeds and the home-screen app need HTTPS.
+2. **Upload** all files from this repository into that folder. `index.php` must end up at the top level. You don't need to upload `README.md`, `LICENSE` or `.github/`.
+3. **Open your domain** in a browser and choose a password. This creates the `data/` folder. If you see an error, make the folder writable for PHP (usually 755, on some hosts 775).
+4. **Get a YouTube Data API key:** in the [Google Cloud Console](https://console.cloud.google.com), create a project → APIs & Services → Library → enable *YouTube Data API v3* → Credentials → Create credentials → API key. Restrict the key to that API. Leave application restrictions at "None", because your server makes the requests. Paste the key into **Settings → Keys**.
+5. **Add channels** in **Settings → Channels**: enter your own channel handle and check your subscriptions (they must be set to public on YouTube), import `subscriptions.csv` from [Google Takeout](https://takeout.google.com), or add channels one by one. Then remove the ones you don't really care about.
+6. **Optional, Claude:** create an API key at [console.anthropic.com](https://console.anthropic.com) and paste it into **Settings → Keys**. Then write a few lines under **Discover → In your own words** and make your first picks.
+7. **Optional, timezone:** set it in Settings if your server's timezone differs from yours.
+8. **On your phone:** open the page → Share → *Add to Home Screen*.
+
+Your keys are stored on your server only and are never sent to the browser.
+
+## Automatic updates (cron)
+
+**Settings → Automatic updates** shows a personal URL. Add a cron job in your hosting panel that calls it every few hours, for example:
+
+```
+wget -q -O - "https://YOUR-DOMAIN/cron.php?key=YOUR_CRON_KEY"
+```
+
+If your host can run PHP directly, use this instead: `php /path/to/slowww/cron.php`
+
+The cron job refreshes your channels. With a Claude key, it also makes new picks and updates the taste profile once a week. Without a cron job, both happen when you open the page.
+
+## How the taste profile works
+
+Every round, the server sends Claude your current profile, your own description of your interests, the channels you follow, what you watched recently (minutes watched, the reason you chose, your rating), your ratings on earlier picks, and how each earlier search performed. Claude rewrites the profile and returns eight searches: five close to your core interests, two adjacent, one wildcard. The server runs them for longer videos only, skips channels you already follow, adds channels that several of your channels feature, and builds the list. Your ratings shape the next round.
+
+In the by-hand flow, you copy the same prompt into any Claude chat and paste the reply back.
+
+## Updating
+
+Replace the program files with the new version. Never overwrite or delete `data/`: it holds your settings, keys, history and profile. New settings get filled in with defaults automatically.
+
+### Deploy from GitHub (optional)
+
+`.github/workflows/deploy.yml` uploads the files to your server via FTP on every push to `main`. Add the repository secrets `FTP_SERVER`, `FTP_USERNAME`, `FTP_PASSWORD` and `FTP_DIR` (the target folder on your server). `data/` is never uploaded or touched.
+
+## Files
+
+| File | Purpose |
+|---|---|
+| `index.php` | Login and app shell |
+| `api.php` | All actions (JSON) |
+| `cron.php` | Scheduled refresh and weekly picks |
+| `lib.php` | Storage, video source, Claude and discovery logic |
+| `assets/` | Interface (JS, CSS) |
+| `data/` | Your data, created on first run and blocked from web access |

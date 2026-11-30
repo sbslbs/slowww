@@ -1,0 +1,328 @@
+{
+/* ---------- basics ---------- */
+let S = null, busy = {}, subs = null, chanFilter = '', promptText = '';
+const $ = s => document.querySelector(s);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const today = () => new Date().toLocaleDateString('sv-SE');
+const day = d => (S.days && S.days[d]) || {w: 0, l: 0};
+const mins = s => Math.round(s / 60);
+const clock = s => { s = Math.round(s); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(x).padStart(2, '0'); };
+const ago = iso => { const d = (Date.now() - new Date(iso)) / 864e5; return d < 1 ? 'today' : d < 2 ? 'yesterday' : d < 60 ? Math.floor(d) + ' days ago' : Math.floor(d / 30) + ' months ago'; };
+const sinceS = at => { const h = (Date.now() / 1000 - at) / 3600; return !at ? 'never' : h < 1 ? 'just now' : h < 36 ? Math.round(h) + ' h ago' : Math.round(h / 24) + ' days ago'; };
+const thumb = v => `https://i.ytimg.com/vi/${encodeURIComponent(v)}/mqdefault.jpg`;
+const toast = t => { const e = $('#toast'); e.textContent = t; e.classList.add('on'); clearTimeout(e._t); e._t = setTimeout(() => e.classList.remove('on'), 3200); };
+const has = k => S.has && S.has[k];
+const isWatched = v => !!(S.watched && S.watched[v]);
+const isDismissed = v => !!(S.dismissed && S.dismissed[v]);
+const voteOf = v => (S.votes && S.votes[v] && S.votes[v].v) || 0;
+const following = cid => S.channels.some(c => c.id === cid);
+const lookup = v => S.discover.items.find(x => x.vid === v) || S.feed.items.find(x => x.vid === v) || S.watchlist.find(x => x.vid === v) || S.history.find(x => x.vid === v);
+
+async function api(a, data = {}) {
+  const r = await fetch('api.php', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-DL': '1'}, body: JSON.stringify({a, ...data}), credentials: 'same-origin'});
+  if (r.status === 401) { location.reload(); throw new Error('Logged out'); }
+  const j = await r.json().catch(() => ({error: 'Server error (' + r.status + ')'}));
+  if (!r.ok || j.error) throw new Error(j.error || 'Error ' + r.status);
+  return j;
+}
+async function act(a, data, {quiet = false, key = a, noRender = false} = {}) {
+  busy[key] = true; if (!quiet && !noRender) render();
+  try { const j = await api(a, data); if (j.state) S = j.state; if (j.msg && !quiet) toast(j.msg); return j; }
+  catch (e) { toast(e.message); }
+  finally { busy[key] = false; if (!noRender) render(); else meter(); }
+}
+
+/* ---------- icons ---------- */
+const thumbSvg = up => `<svg viewBox="0 0 24 24" aria-hidden="true"${up ? '' : ' style="transform:rotate(180deg)"'}><path d="M7 10v11H3V10h4zm0 0 4-8c1.7 0 3 1.3 3 3v4h5.5c1.2 0 2.1 1.1 1.9 2.3l-1.4 8A2 2 0 0 1 18 21H7"/></svg>`;
+const voteBtns = v => { const cur = voteOf(v.vid); return `<button class="vote" data-vote="1" data-vid="${esc(v.vid)}" aria-pressed="${cur > 0}" aria-label="More like this" title="More like this">${thumbSvg(true)}</button><button class="vote down" data-vote="-1" data-vid="${esc(v.vid)}" aria-pressed="${cur < 0}" aria-label="Less like this" title="Less like this">${thumbSvg(false)}</button>`; };
+
+/* ---------- views ---------- */
+const card = (v, extra = '', why = '') => `<article class="card">
+  <button class="thumb" data-play="${esc(v.vid)}" aria-label="Watch ${esc(v.title)}"><img src="${thumb(v.vid)}" alt="" loading="lazy">${v.dur ? `<span class="dur">${clock(v.dur)}</span>` : ''}</button>
+  <div><h3>${esc(v.title)}</h3><p>${esc(v.channel || '')}${v.published ? ' · ' + ago(v.published) : ''}${S.pos[v.vid] ? ' · resume at ' + clock(S.pos[v.vid]) : ''}</p>
+  ${why}<div class="acts"><button class="primary" data-play="${esc(v.vid)}">Watch</button>${extra}</div></div></article>`;
+
+const trialDue = () => S.channels.filter(c => c.trial && Date.now() / 1000 - c.trial > 21 * 86400);
+
+const views = {
+feed() {
+  if (!has('yt') || !S.channels.length) return `<h2>Your channels</h2><p class="lede">Only new long-form uploads from channels you picked. No Shorts, no recommendations.</p>
+    <div class="empty"><b>Set up first</b>Add your YouTube API key and your channels in <a href="#settings">Settings</a>. Until then, <a href="#later">Later</a> works with plain links.</div>`;
+  const pool = S.feed.items.filter(v => !isWatched(v.vid) && !isDismissed(v.vid) && voteOf(v.vid) >= 0);
+  const chans = [...new Set(pool.map(v => v.channel))].sort((a, b) => a.localeCompare(b));
+  const shown = pool.filter(v => !chanFilter || v.channel === chanFilter).slice(0, S.settings.feedSize);
+  const due = trialDue();
+  return `<h2>Your channels</h2><p class="lede">The ${S.settings.feedSize} newest unwatched videos from the last ${S.settings.maxAge} days. When you reach the end, that's it.</p>
+  ${due.map(c => `<div class="note">You've been trying <b>${esc(c.title)}</b> for three weeks. Keep it?<div class="acts"><button data-keep="${esc(c.id)}">Keep</button><button class="ghost" data-unchan="${esc(c.id)}">Remove</button></div></div>`).join('')}
+  <div class="bar"><button data-act="refresh" ${busy.refresh ? 'disabled' : ''}>${busy.refresh ? '<span class="busy"></span>Updating…' : 'Update'}</button><span class="info">updated ${sinceS(S.feed.at)}</span></div>
+  ${chans.length > 1 ? `<div class="bar"><button class="chip" aria-pressed="${!chanFilter}" data-chan="">All</button>${chans.map(c => `<button class="chip" aria-pressed="${c === chanFilter}" data-chan="${esc(c)}">${esc(c)}</button>`).join('')}</div>` : ''}
+  <div class="list">${shown.map(v => card(v, `<button data-later="${esc(v.vid)}">Later</button>${voteBtns(v)}<button class="ghost" data-dismiss="${esc(v.vid)}">Not interested</button>`)).join('') || '<div class="empty"><b>Nothing new</b>Your channels have no unwatched videos right now. Good moment for <a href="#learn">something else</a>.</div>'}</div>
+  ${shown.length ? '<div class="end">That\'s the whole list. No more scrolling.</div>' : ''}`;
+},
+discover() {
+  const d = S.discover, sc = {};
+  Object.values(S.votes || {}).forEach(v => { if (v.q) { sc[v.q] = sc[v.q] || [0, 0]; sc[v.q][v.v > 0 ? 0 : 1]++; } });
+  const items = d.items.filter(v => !isWatched(v.vid) && !isDismissed(v.vid) && voteOf(v.vid) >= 0);
+  const run = busy.discoverRun || busy.discoverManual;
+  const btn = has('claude')
+    ? `<button class="primary" data-act="discoverRun" ${run ? 'disabled' : ''}>${run ? '<span class="busy"></span>Claude is picking… (~30 s)' : 'Make new picks'}</button>`
+    : `<button class="primary" data-act="toManual">Make picks with Claude</button>`;
+  return `<h2>Discover</h2><p class="lede">A few picks a week from channels you don't follow yet, chosen from your taste profile. Rate them: the next round gets better.</p>
+  ${!has('yt') ? '<div class="note alert">Discover needs your YouTube API key (Settings).</div>' : ''}
+  <div class="bar">${btn}<span class="info">${d.at ? `last picks ${sinceS(d.at)} · ${d.via === 'api' ? 'automatic' : 'by hand'} · ${d.queries.length} searches` : 'no picks yet'}${has('claude') ? ' · renews weekly' : ''}</span></div>
+  <div class="list">${items.map(v => card(v,
+      `<button data-later="${esc(v.vid)}">Later</button>${following(v.channelId) ? '<button disabled>Following</button>' : `<button data-follow="${esc(v.vid)}">Try channel</button>`}${voteBtns(v)}`,
+      `<p class="why">${esc(v.why)}${v.q ? `<em>“${esc(v.q)}”</em>` : ''}</p>`)).join('')
+    || `<div class="empty"><b>${d.at ? 'All rated or watched' : 'No picks yet'}</b>${has('claude') ? 'Make new picks whenever you like, or wait for next week.' : 'Use “Make picks with Claude” below. Takes a minute.'}</div>`}</div>
+  <section class="box"><h4>Your taste profile</h4><p class="lede">Claude writes this from what you watch, follow and rate, and rewrites it with every round. Edit it if something's off; your version is the starting point next time.</p>
+   <textarea id="persona" rows="9" placeholder="Empty until the first round of picks.">${esc(S.persona.text)}</textarea>
+   <div class="bar" style="margin-top:8px"><button data-act="persona">Save profile</button>${S.persona.at ? `<span class="info">updated ${sinceS(S.persona.at)}</span>` : ''}</div>
+   <h4 style="margin-top:22px">In your own words</h4><p class="lede">What you're into, what you want more of, what you never want to see. This counts more than anything Claude infers.</p>
+   <textarea id="interests" rows="4" placeholder="e.g. what you're curious about, which formats you enjoy, what you never want to see.">${esc(S.settings.interests)}</textarea>
+   <div class="bar" style="margin-top:8px"><button data-act="interests">Save</button></div>
+  </section>
+  ${d.queries.length ? `<section class="box"><h4>Last round's searches</h4><div class="queries">${d.queries.map(q => { const x = sc[q.q] || [0, 0]; return `<div class="q"><b>${esc(q.q)}</b><em>${esc(q.kind)}${x[0] + x[1] ? ` · ${x[0]} up / ${x[1]} down` : ''}</em><span>${esc(q.why)}</span></div>`; }).join('')}</div>${d.avoid.length ? `<p class="lede" style="margin-top:12px">Avoiding: ${d.avoid.map(esc).join(', ')}</p>` : ''}</section>` : ''}
+  <section class="box" id="manual"><h4>${has('claude') ? 'Or do a round by hand' : 'Make picks by hand (no API key needed)'}</h4>
+   <ol style="padding-left:20px">
+    <li><button data-act="prompt">${busy.prompt ? 'Preparing…' : promptText ? 'Copy prompt again' : 'Copy prompt'}</button> It contains your profile, channels, recent views and ratings.</li>
+    <li>Paste it into a new chat with Claude.</li>
+    <li>Paste Claude's whole reply here:<textarea id="reply" rows="5" placeholder='{"persona": "…", "queries": […]}' style="margin-top:8px"></textarea>
+     <div class="bar" style="margin-top:8px"><button class="primary" data-act="discoverManual" ${run ? 'disabled' : ''}>${busy.discoverManual ? '<span class="busy"></span>Searching…' : 'Make picks'}</button></div></li>
+   </ol>
+   ${promptText ? `<details><summary>Show prompt</summary><textarea readonly rows="10" id="promptBox">${esc(promptText)}</textarea></details>` : ''}
+  </section>`;
+},
+later() {
+  return `<h2>Watch later</h2><p class="lede">Paste any video you came across and note why you want to see it. You'll see that reason again before you press play.</p>
+  <form class="row" id="laterForm"><input name="url" placeholder="YouTube link" required inputmode="url"><input name="why" placeholder="Why do I want to watch this?"><button class="primary">Add</button></form>
+  <div class="list">${S.watchlist.filter(v => !isWatched(v.vid)).map(v => card(v, `${voteBtns(v)}<button class="ghost" data-unlater="${esc(v.vid)}">Remove</button>`, v.why ? `<p class="why">“${esc(v.why)}”</p>` : '')).join('') || '<div class="empty"><b>Empty</b>Save videos here instead of watching them right away.</div>'}</div>`;
+},
+learn() {
+  return `<h2>Learn instead</h2><p class="lede">What you'd rather spend the time on: courses, a language app, a book. Links open outside this page. Log the time afterwards so it shows up next to your watch time.</p>
+  <form class="row" id="learnForm"><input name="title" placeholder="e.g. Online course, chapter 4" required><input name="url" placeholder="Link (optional)" inputmode="url"><button class="primary">Add</button></form>
+  ${learnList(false)}`;
+},
+stats() {
+  const last = [...Array(14)].map((_, i) => { const x = new Date(); x.setDate(x.getDate() - i); return x.toLocaleDateString('sv-SE'); });
+  const sum = (ks, f) => ks.reduce((a, k) => a + (day(k)[f] || 0), 0);
+  const wk = sum(last.slice(0, 7), 'w'), wl = sum(last.slice(0, 7), 'l'), prev = sum(last.slice(7), 'w'), b = S.settings.budget * 60;
+  const max = Math.max(b, ...last.map(k => Math.max(day(k).w, day(k).l)));
+  const top = {}; S.history.filter(h => last.slice(0, 7).includes(h.date)).forEach(h => top[h.channel] = (top[h.channel] || 0) + h.secs);
+  const topL = Object.entries(top).sort((a, b) => b[1] - a[1]).slice(0, 5);
+  const ints = {}; S.history.filter(h => last.slice(0, 7).includes(h.date) && h.intent).forEach(h => ints[h.intent] = (ints[h.intent] || 0) + h.secs);
+  return `<h2>How you've been watching</h2><p class="lede">Counted only while a video is actually playing here, on any of your devices.</p>
+  <div class="stats">
+   <div class="stat"><b>${mins(day(today()).w)} min</b><span>watched today</span></div>
+   <div class="stat"><b>${mins(wk)} min</b><span>last 7 days${prev ? ` · ${wk >= prev ? '+' : '−'}${Math.abs(mins(wk - prev))} vs week before` : ''}</span></div>
+   <div class="stat"><b>${mins(wl)} min</b><span>learning logged, 7 days</span></div>
+   <div class="stat"><b>${last.slice(0, 7).filter(k => day(k).w <= b).length}/7</b><span>days within budget</span></div>
+  </div>
+  <h4>Last 14 days</h4>
+  <div class="days">${last.map(k => { const x = day(k); const lbl = new Date(k + 'T12:00').toLocaleDateString('en-GB', {weekday: 'short', day: 'numeric'});
+    return `<div class="day"><span>${lbl}</span><div class="bars"><i class="${x.w > b ? 'over' : ''}" style="width:${x.w / max * 100}%"></i><u style="width:${x.l / max * 100}%"></u><s style="left:${b / max * 100}%"></s></div><em>${mins(x.w)}${x.l ? ` / ${mins(x.l)}` : ''} min</em></div>`; }).join('')}</div>
+  <div class="legend"><span><i style="background:var(--ink)"></i>watched</span><span><i style="background:var(--learn)"></i>learned</span><span><i style="border-left:1px dashed var(--mute);width:1px"></i>budget</span></div>
+  ${Object.keys(ints).length ? `<section class="box"><h4>Why you watched, 7 days</h4>${Object.entries(ints).sort((a, b) => b[1] - a[1]).map(([k, s]) => `<div class="chan"><span>${esc(k)}</span><span>${mins(s)} min</span></div>`).join('')}</section>` : ''}
+  ${topL.length ? `<section class="box"><h4>Most watched channels, 7 days</h4>${topL.map(([c, s]) => `<div class="chan"><span>${esc(c)}</span><span>${mins(s)} min</span></div>`).join('')}</section>` : ''}
+  ${S.history.length ? `<section class="box"><h4>Recently watched</h4>${S.history.slice(0, 15).map(h => `<div class="chan"><span>${esc(h.title)}<br><small>${esc(h.channel)} · ${esc(h.date)}${h.intent ? ' · ' + esc(h.intent) : ''} · ${mins(h.secs)} min</small></span><span class="acts">${voteBtns(h)}</span></div>`).join('')}</section>` : ''}`;
+},
+settings() {
+  const st = S.settings;
+  const keyForm = (k, label, hint, help) => `<form class="row two" data-secret="${k}"><label><span>${label} ${has(k) ? `· saved (${esc(S.has[k + 'Hint'])})` : '· not set'}</span><input name="v" type="password" autocomplete="off" placeholder="${has(k) ? 'Paste a new key to replace' : hint}"></label><div class="acts" style="align-self:end;margin:0"><button class="primary">Save</button>${has(k) ? `<button type="button" class="ghost" data-clear="${k}">Remove</button>` : ''}</div></form>${help}`;
+  return `<h2>Settings</h2>
+  <details class="note" ${has('yt') ? '' : 'open'}><summary>First-time setup</summary><ol>
+   <li><b>YouTube API key:</b> in the <a href="https://console.cloud.google.com/apis/library/youtube.googleapis.com" target="_blank" rel="noopener">Google Cloud Console</a>, create a project, enable “YouTube Data API v3”, then Credentials → Create API key → restrict it to that API. It stays on your server.</li>
+   <li><b>Channels:</b> either enter your own channel below and check your subscriptions (they must be set to public), or import <code>subscriptions.csv</code> from <a href="https://takeout.google.com" target="_blank" rel="noopener">Google Takeout</a>. Then remove what you don't actually care about.</li>
+   <li><b>Claude (optional):</b> with an API key from <a href="https://console.anthropic.com" target="_blank" rel="noopener">console.anthropic.com</a>, new picks and profile updates happen automatically each week. Without it, use the by-hand flow in Discover.</li>
+   <li><b>On your phone:</b> open this page in Safari → Share → Add to Home Screen.</li>
+  </ol></details>
+  <h4>Keys</h4>
+  ${keyForm('yt', 'YouTube Data API key', 'AIza…', '')}
+  ${keyForm('claude', 'Claude API key (optional)', 'sk-ant-…', `<label style="max-width:360px;margin:-8px 0 20px"><span>Claude model</span><input data-set="model" value="${esc(st.model)}"></label>`)}
+  <section class="box"><h4>Limits and lists</h4><div class="grid2">
+   <label><span>Daily budget (minutes)</span><input data-set="budget" type="number" min="5" step="5" value="${st.budget}"></label>
+   <label><span>Hide videos shorter than (minutes)</span><input data-set="minDur" type="number" min="0" value="${st.minDur}"></label>
+   <label><span>Channel videos from the last (days)</span><input data-set="maxAge" type="number" min="1" value="${st.maxAge}"></label>
+   <label><span>Videos in the channel list</span><input data-set="feedSize" type="number" min="3" max="50" value="${st.feedSize}"></label>
+   <label><span>Picks per Discover round</span><input data-set="discoverSize" type="number" min="4" max="30" value="${st.discoverSize}"></label>
+   <label><span>Timezone (empty = server default)</span><input data-set="timezone" placeholder="e.g. America/New_York" value="${esc(st.timezone || '')}"></label>
+   <label style="align-self:end;display:flex;gap:10px;align-items:center;min-height:42px"><input data-set="hardStop" type="checkbox" style="width:22px;min-height:22px" ${st.hardStop ? 'checked' : ''}> Pause video at budget</label>
+  </div></section>
+  <section class="box"><h4>Channels (${S.channels.length})</h4>
+   <form class="row two" id="chanForm"><input name="c" placeholder="@handle, channel link or UC… id" required><button class="primary" ${busy.channelAdd ? 'disabled' : ''}>Add</button></form>
+   <div class="grid2" style="margin-bottom:16px">
+    <label><span>Your own channel, to check subscriptions</span><input data-set="myChannel" placeholder="@yourhandle" value="${esc(st.myChannel)}"></label>
+    <div class="acts" style="align-self:end;margin:0"><button data-act="subsCheck" ${busy.subsCheck ? 'disabled' : ''}>${busy.subsCheck ? 'Checking…' : 'Check for new subscriptions'}</button>
+     <label style="margin:0"><input type="file" id="csv" accept=".csv,text/csv" hidden><span class="chip" style="display:inline-grid;place-items:center;border:1px solid var(--line);border-radius:8px;min-height:40px;padding:0 14px;color:var(--ink);cursor:pointer;font-size:16px;font-weight:400">Import CSV</span></label></div>
+   </div>
+   ${subs ? `<div class="note"><b>${subs.length ? `${subs.length} subscriptions not in your list` : 'No new subscriptions.'}</b>${subs.map(c => `<div class="chan"><span>${esc(c.title)}</span><span class="acts"><button data-addsub="${esc(c.id)}">Add</button><button class="ghost" data-ignoresub="${esc(c.id)}">Ignore</button></span></div>`).join('')}</div>` : ''}
+   ${S.channels.map(c => `<div class="chan"><span>${esc(c.title || c.id)}${c.trial ? `<br><small>trying since ${new Date(c.trial * 1000).toLocaleDateString('en-GB')}</small>` : ''}</span><span class="acts">${c.trial ? `<button data-keep="${esc(c.id)}">Keep</button>` : ''}<button class="ghost" data-unchan="${esc(c.id)}">Remove</button></span></div>`).join('') || '<p class="lede">No channels yet.</p>'}
+  </section>
+  <section class="box"><h4>Automatic updates</h4><p class="lede">Ask your host to call this address every few hours (a “cron job”). It refreshes your channels and, with a Claude key, makes new picks once a week. Without it, both happen when you open the page.</p>
+   <code>${esc(S.cronUrl)}</code></section>
+  <section class="box"><h4>Backup</h4><p class="lede">Everything is stored on your server. Export now and then anyway. Older backups from the single-file version can be imported too.</p>
+   <div class="bar"><a class="btnlink" href="api.php?a=export">Export backup</a><label style="margin:0"><input type="file" id="imp" accept=".json" hidden><span class="chip" style="display:inline-grid;place-items:center;border:1px solid var(--line);border-radius:8px;min-height:40px;padding:0 14px;color:var(--ink);cursor:pointer;font-size:16px;font-weight:400">Import backup</span></label><a href="./?logout" class="ghost" style="margin-left:auto;color:var(--mute)">Log out on this device</a></div></section>
+  <p class="lede" style="margin-top:28px">slowww v${esc(S.version)}</p>`;
+}};
+
+function learnList(compact) {
+  if (!S.learn.length) return '<div class="empty"><b>Nothing here yet</b>Add a course or anything else you want to do.</div>';
+  return S.learn.map(l => `<div class="learn"><div><h3>${l.url ? `<a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.title)} ↗</a>` : esc(l.title)}</h3>${l.note ? `<p>${esc(l.note)}</p>` : ''}</div>
+   <div class="acts" style="margin:0"><button data-log="15">+15 min</button><button data-log="30">+30 min</button>${compact ? '' : `<button class="ghost" data-unlearn="${esc(l.id)}">Remove</button>`}</div></div>`).join('');
+}
+
+function meter() {
+  const d = day(today()), b = S.settings.budget * 60;
+  $('#mToday').textContent = mins(d.w); $('#mBudget').textContent = S.settings.budget;
+  $('#mLearn').textContent = d.l ? `+${mins(d.l)} min learned` : '';
+  const bar = $('#mBar'); bar.style.width = Math.min(100, d.w / b * 100) + '%'; bar.classList.toggle('over', d.w > b);
+  $('#mLearnBar').style.width = Math.min(100, d.l / b * 100) + '%';
+  $('#dateline').textContent = new Date().toLocaleDateString('en-GB', {weekday: 'long', day: 'numeric', month: 'long'});
+}
+function render() {
+  if (!S) return;
+  const v = location.hash.slice(1) || 'feed', view = views[v] ? v : 'feed';
+  document.querySelectorAll('#nav a').forEach(a => a.toggleAttribute('aria-current', a.hash === '#' + view));
+  // keep typed text in textareas across re-renders
+  const keep = {}; ['persona', 'interests', 'reply'].forEach(id => { const e = document.getElementById(id); if (e && e.dataset.dirty) keep[id] = e.value; });
+  $('#main').innerHTML = views[view]();
+  Object.entries(keep).forEach(([id, val]) => { const e = document.getElementById(id); if (e) { e.value = val; e.dataset.dirty = 1; } });
+  meter();
+}
+
+/* ---------- intention dialog ---------- */
+const dlg = $('#dlg'); let intent = '';
+function ask(vid) {
+  const v = lookup(vid) || {vid, title: 'Video'}; const d = day(today()), b = S.settings.budget * 60;
+  const after = d.w + (v.dur ? Math.max(0, v.dur - (S.pos[vid] || 0)) : 0), over = d.w >= b, willOver = !over && after > b;
+  intent = '';
+  $('#dlgBody').innerHTML = `<h3>${esc(v.title)}</h3><p class="sub">${esc(v.channel || '')}${v.dur ? ' · ' + clock(v.dur) : ''}</p>
+   ${over ? `<div class="note alert">You've watched ${mins(d.w)} min today; your budget is ${S.settings.budget}. Maybe something from your learning list instead?</div>${learnList(true)}`
+     : `<p>Today so far: <b>${mins(d.w)} of ${S.settings.budget} min.</b>${v.dur ? ` After this: about ${mins(after)} min.` : ''}</p>${willOver ? '<div class="note alert">This one takes you over your budget.</div>' : ''}`}
+   ${v.why ? `<p class="why">${v.q ? 'Suggested because: ' : 'You saved it because: '}“${esc(v.why)}”</p>` : ''}
+   <p class="sub" style="margin:14px 0 0">Why are you watching this? (optional)</p>
+   <div class="intents">${['To learn', 'To relax, on purpose', 'Creator I follow', 'Curious about a pick', 'Just bored'].map(t => `<button class="chip" aria-pressed="false" data-intent="${t}">${t}</button>`).join('')}</div>
+   <div class="acts"><button class="ghost" data-act="cancel">Not now</button><button class="${over ? 'warn' : 'primary'}" data-go="${esc(vid)}">${over ? 'Watch anyway' : 'Watch'}</button></div>`;
+  dlg.showModal();
+}
+
+/* ---------- player + tracking ---------- */
+let P = null, cur = null, sess = 0, pending = 0, timer = null, apiReady, sid = '';
+const loadAPI = () => apiReady || (apiReady = new Promise(res => { window.onYouTubeIframeAPIReady = res; const s = document.createElement('script'); s.src = 'https://www.youtube.com/iframe_api'; document.head.appendChild(s); }));
+const curPos = () => { try { return Math.floor(P.getCurrentTime()); } catch (e) { return 0; } };
+function flush() {
+  if (!pending || !cur) return;
+  const secs = pending; pending = 0;
+  api('watch', {vid: cur.vid, secs, d: today(), sid, t: cur.title, c: cur.channel || '', intent, pos: curPos()}).catch(() => { pending += secs; });
+}
+async function play(vid) {
+  cur = lookup(vid) || {vid, title: 'Video', channel: ''}; sess = 0; pending = 0; sid = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  $('#pTitle').textContent = cur.title; $('#player').classList.add('on'); $('#budgetHit').style.display = 'none';
+  $('#stage').innerHTML = '<div class="frame"><div id="yt"></div></div>';
+  await loadAPI();
+  P = new YT.Player('yt', {host: 'https://www.youtube-nocookie.com', videoId: vid,
+    playerVars: {autoplay: 1, rel: 0, modestbranding: 1, iv_load_policy: 3, playsinline: 1, start: Math.floor(S.pos[vid] || 0), origin: location.origin},
+    events: {onStateChange: e => { if (e.data === 0) finish(true); }, onError: e => toast('YouTube error ' + e.data + (e.data === 150 || e.data === 101 ? ': the creator disabled embedding for this video' : ''))}});
+  clearInterval(timer); timer = setInterval(tick, 1000); info();
+}
+function tick() {
+  if (!P || !P.getPlayerState || P.getPlayerState() !== 1) return;
+  sess++; pending++;
+  S.days[today()] = S.days[today()] || {w: 0, l: 0}; const d = S.days[today()]; d.w++;
+  const b = S.settings.budget * 60;
+  if (d.w >= b) $('#budgetHit').style.display = 'block';
+  if (d.w === b && S.settings.hardStop) { P.pauseVideo(); toast('Budget reached. Video paused.'); }
+  if (pending >= 15) flush();
+  info();
+}
+function info() { $('#pInfo').textContent = `${cur.channel || ''} · this session ${clock(sess)} · today ${mins(day(today()).w)} / ${S.settings.budget} min`; }
+function finish(ended) {
+  clearInterval(timer);
+  let pct = 0; try { const D = P.getDuration(); pct = D ? P.getCurrentTime() / D : 0; } catch (e) {}
+  const done = ended || pct > .92;
+  flush();
+  api('pos', done ? {vid: cur.vid, done: 1} : {vid: cur.vid, t: curPos()}).catch(() => {});
+  if (done) S.watched[cur.vid] = true; else S.pos[cur.vid] = curPos();
+  if (sess > 5) S.history.unshift({sid, vid: cur.vid, title: cur.title, channel: cur.channel || '', date: today(), secs: sess, intent});
+  try { P.destroy(); } catch (e) {} P = null; // remove the player before YouTube's end screen can show suggestions
+  if (ended) {
+    $('#stage').innerHTML = `<div class="done"><h2>Done.</h2><p>That was ${mins(sess)} min. Today: ${mins(day(today()).w)} of ${S.settings.budget} min.</p>
+     <p style="color:#eee;margin-top:22px">Was it worth your time?</p><div class="acts">${voteBtns(cur)}</div>
+     ${S.learn.length ? `<p style="margin-top:28px">Something to do next instead of another video:</p>${learnList(true)}` : ''}
+     <div class="acts" style="margin-top:22px"><button class="primary" data-act="close">Back to the list</button></div></div>`;
+  } else closePlayer();
+}
+function closePlayer() { $('#player').classList.remove('on'); $('#stage').innerHTML = ''; render(); }
+window.addEventListener('pagehide', flush);
+document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); else if (!P) refreshState(); });
+
+/* ---------- events ---------- */
+document.addEventListener('click', async e => {
+  const t = e.target.closest('button,[data-chan]'); if (!t) return; const ds = t.dataset;
+  if (ds.play) { e.preventDefault(); ask(ds.play); }
+  else if (ds.go) { dlg.close(); play(ds.go); }
+  else if (ds.intent !== undefined) { intent = ds.intent; t.parentElement.querySelectorAll('.chip').forEach(c => c.setAttribute('aria-pressed', c === t)); }
+  else if (ds.vote) {
+    const v = lookup(ds.vid) || {vid: ds.vid}; const nv = voteOf(ds.vid) === +ds.vote ? 0 : +ds.vote;
+    S.votes = S.votes && !Array.isArray(S.votes) ? S.votes : {};
+    if (nv) S.votes[ds.vid] = {v: nv, q: v.q || ''}; else delete S.votes[ds.vid];
+    t.parentElement.querySelectorAll('.vote').forEach(b => b.setAttribute('aria-pressed', voteOf(ds.vid) === +b.dataset.vote));
+    act('vote', {vid: ds.vid, v: nv, t: v.title || '', c: v.channel || '', cid: v.channelId || '', q: v.q || ''}, {quiet: true, noRender: true});
+    if (nv < 0 && !$('#player').classList.contains('on')) toast('Noted. Fewer like this.');
+  }
+  else if (ds.act === 'cancel') dlg.close();
+  else if (ds.act === 'close') closePlayer();
+  else if (ds.act === 'refresh') act('refresh');
+  else if (ds.act === 'discoverRun') act('discoverRun');
+  else if (ds.act === 'toManual') $('#manual').scrollIntoView({behavior: 'smooth'});
+  else if (ds.act === 'prompt') {
+    busy.prompt = true; render();
+    try { promptText = (await api('prompt')).prompt; await navigator.clipboard.writeText(promptText); toast('Prompt copied. Paste it into a chat with Claude.'); }
+    catch (err) { toast('Copy failed: open “Show prompt” and copy it by hand.'); }
+    busy.prompt = false; render();
+  }
+  else if (ds.act === 'discoverManual') { const r = $('#reply').value.trim(); if (!r) { toast('Paste Claude\'s reply first'); return; } const j = await act('discoverManual', {reply: r}); if (j) { promptText = ''; } }
+  else if (ds.act === 'persona') { const j = await act('persona', {text: $('#persona').value}); }
+  else if (ds.act === 'interests') { const val = $('#interests').value; await act('settings', {settings: {interests: val}}); toast('Saved'); }
+  else if (ds.act === 'subsCheck') { busy.subsCheck = true; render(); try { subs = (await api('subsCheck')).subs; } catch (err) { toast(err.message); } busy.subsCheck = false; render(); }
+  else if (ds.addsub) { const c = subs.find(x => x.id === ds.addsub); subs = subs.filter(x => x.id !== ds.addsub); act('channelAdd', {id: c.id, title: c.title}); }
+  else if (ds.ignoresub) { subs = subs.filter(x => x.id !== ds.ignoresub); act('subsIgnore', {id: ds.ignoresub}, {quiet: true}); }
+  else if (ds.clear) act('secrets', {[ds.clear]: ''});
+  else if (ds.chan !== undefined) { chanFilter = ds.chan; render(); }
+  else if (ds.later) { const v = lookup(ds.later); if (v) act('laterAdd', {item: v}); }
+  else if (ds.follow) { const v = lookup(ds.follow); if (v) act('channelAdd', {id: v.channelId, title: v.channel, trial: 1}); }
+  else if (ds.dismiss) { const v = lookup(ds.dismiss) || {}; S.dismissed[ds.dismiss] = {t: v.title}; render(); act('dismiss', {vid: ds.dismiss, t: v.title || '', c: v.channel || ''}, {quiet: true}); }
+  else if (ds.unlater) act('laterRemove', {vid: ds.unlater});
+  else if (ds.unchan) act('channelRemove', {id: ds.unchan});
+  else if (ds.keep) act('channelKeep', {id: ds.keep});
+  else if (ds.unlearn) act('learnRemove', {id: ds.unlearn});
+  else if (ds.log) act('learnLog', {min: +ds.log, d: today()});
+});
+$('#pClose').onclick = () => P ? finish(false) : closePlayer();
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('#player').classList.contains('on') && !dlg.open) P ? finish(false) : closePlayer(); });
+document.addEventListener('input', e => { if (['persona', 'interests', 'reply'].includes(e.target.id)) e.target.dataset.dirty = 1; });
+
+document.addEventListener('submit', e => {
+  e.preventDefault(); const f = e.target, fd = new FormData(f);
+  if (f.id === 'laterForm') act('laterAdd', {url: fd.get('url'), why: fd.get('why')});
+  else if (f.id === 'learnForm') act('learnAdd', {title: fd.get('title'), url: fd.get('url')});
+  else if (f.id === 'chanForm') act('channelAdd', {q: fd.get('c')});
+  else if (f.dataset.secret) { const v = String(fd.get('v')).trim(); if (v) act('secrets', {[f.dataset.secret]: v}).then(j => j && toast('Key saved')); }
+});
+document.addEventListener('change', async e => {
+  const el = e.target;
+  if (el.dataset.set) { const k = el.dataset.set; act('settings', {settings: {[k]: el.type === 'checkbox' ? el.checked : el.value}}, {quiet: true, noRender: true}); return; }
+  const file = el.files && el.files[0]; if (!file) return; const txt = await file.text();
+  if (el.id === 'csv') act('csv', {text: txt});
+  if (el.id === 'imp') { try { act('import', {data: JSON.parse(txt)}); } catch (err) { toast('Not a valid backup file'); } }
+});
+window.addEventListener('hashchange', render);
+
+/* ---------- start ---------- */
+async function refreshState() { try { S = (await api('state')).state; render(); } catch (e) { toast(e.message); } }
+(async () => {
+  await refreshState(); if (!S) return;
+  const now = Date.now() / 1000;
+  if (has('yt') && S.channels.length && now - S.feed.at > 3 * 3600) await act('refresh', {}, {quiet: true});
+  if (has('yt') && has('claude') && now - S.discover.at > 7 * 86400) { toast('Making this week\'s picks…'); await act('discoverRun'); }
+})();
+}
