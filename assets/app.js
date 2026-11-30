@@ -82,8 +82,8 @@ const themeCol = hex => `oklch(.74 .13 ${hueOf(hex).toFixed(1)})`;
 const genreCol = hex => `oklch(.5 .15 ${hueOf(hex).toFixed(1)})`;
 const genreDot = (g, thById) => { const c = g.themes.map(t => genreCol(thById[t].color)); return `<i class="gdot" style="background:${c[1] ? `conic-gradient(${c[1]} 0 50%,${c[0]} 0 100%)` : c[0]}"></i>`; };
 let tmapNodes = [];
-// theme outline sits TPAD outside its bubbles; bubbles keep 2 × TPAD apart, so neighbouring outlines meet halfway
-const TPAD = 14;
+// theme outline sits TPAD outside its bubbles; bubbles keep 3 × TPAD apart, so between two themes bubble, outline, outline, bubble are evenly spaced
+const TPAD = 10;
 function tasteLayout(G, keys, narrow) {
   const cx = 340, cy = 240, th = {};
   keys.forEach((k, i) => { const a = -Math.PI / 2 + i * 2 * Math.PI / keys.length; th[k] = {x: cx + Math.cos(a) * (narrow ? 110 : 200), y: cy + Math.sin(a) * (narrow ? 210 : 120)}; });
@@ -92,7 +92,7 @@ function tasteLayout(G, keys, narrow) {
   for (let it = 0; it < IT; it++) { const a = 1 - it / IT;
     keys.forEach(k => { const m = N.filter(n => n.themes.includes(k)); if (!m.length) return; th[k].x = m.reduce((s, n) => s + n.x, 0) / m.length; th[k].y = m.reduce((s, n) => s + n.y, 0) / m.length; });
     N.forEach(n => { const tx = n.themes.reduce((s, k) => s + th[k].x, 0) / n.themes.length, ty = n.themes.reduce((s, k) => s + th[k].y, 0) / n.themes.length, k2 = .05 * a * (.6 + n.strength * .12); n.x += (tx - n.x) * k2; n.y += (ty - n.y) * k2; n.x += (cx - n.x) * (narrow ? .0018 : .0025); n.y += (cy - n.y) * (narrow ? .0025 : .0018); });
-    for (let i = 0; i < N.length; i++) for (let j = i + 1; j < N.length; j++) { const p = N[i], q = N[j], dx = q.x - p.x, dy = q.y - p.y, d = Math.hypot(dx, dy) || 1, m = p.r + q.r + 2 * TPAD - d; if (m > 0) { const ux = dx / d * m / 2, uy = dy / d * m / 2; p.x -= ux; p.y -= uy; q.x += ux; q.y += uy; } } }
+    for (let i = 0; i < N.length; i++) for (let j = i + 1; j < N.length; j++) { const p = N[i], q = N[j], dx = q.x - p.x, dy = q.y - p.y, d = Math.hypot(dx, dy) || 1, m = p.r + q.r + 3 * TPAD - d; if (m > 0) { const ux = dx / d * m / 2, uy = dy / d * m / 2; p.x -= ux; p.y -= uy; q.x += ux; q.y += uy; } } }
   return N;
 }
 function tasteBlobs(N, keys, box) {
@@ -110,7 +110,9 @@ function tasteBlobs(N, keys, box) {
     seg.forEach((sg, i) => { if (used.has(i)) return; used.add(i); const loop = [sg[0], sg[1]]; let ck = key(sg[1]);
       for (;;) { const nxt = (adj.get(ck) || []).find(n => !used.has(n)); if (nxt === undefined) break; used.add(nxt); const ns = seg[nxt], np = key(ns[0]) === ck ? ns[1] : ns[0]; loop.push(np); ck = key(np); }
       if (loop.length > 8 && key(loop[loop.length - 1]) === key(loop[0])) loops.push(loop.slice(0, -1)); });
-    out[k] = loops.map(pts => { for (let r = 0; r < 2; r++) { const q = []; for (let i = 0; i < pts.length; i++) { const p = pts[i], n = pts[(i + 1) % pts.length]; q.push([p[0] * .75 + n[0] * .25, p[1] * .75 + n[1] * .25], [p[0] * .25 + n[0] * .75, p[1] * .25 + n[1] * .75]); } pts = q; } return pts; });
+    // drop holes: small gaps between three bubbles would read as cut-outs
+    const inside = (pt, poly) => { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const [xi, yi] = poly[i], [xj, yj] = poly[j]; if ((yi > pt[1]) !== (yj > pt[1]) && pt[0] < (xj - xi) * (pt[1] - yi) / (yj - yi) + xi) c = !c; } return c; };
+    out[k] = loops.filter(l => !loops.some(o => o !== l && inside(l[0], o))).map(pts => { for (let r = 0; r < 2; r++) { const q = []; for (let i = 0; i < pts.length; i++) { const p = pts[i], n = pts[(i + 1) % pts.length]; q.push([p[0] * .75 + n[0] * .25, p[1] * .75 + n[1] * .25], [p[0] * .25 + n[0] * .75, p[1] * .25 + n[1] * .75]); } pts = q; } return pts; });
   }
   return out;
 }
