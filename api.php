@@ -149,8 +149,31 @@ try {
 
         'learnLog' => (function () use ($in, $state) {
             $d = (string)($in['d'] ?? ''); if (!preg_match(DAY_RE, $d)) $d = date('Y-m-d');
-            mutate(function (array &$s) use ($in, $d) { $s['days'][$d] ??= ['w' => 0, 'l' => 0]; $s['days'][$d]['l'] += max(0, min(600, (int)($in['min'] ?? 0))) * 60; });
-            return $state() + ['msg' => 'Logged ' . (int)$in['min'] . ' min of learning'];
+            $min = max(1, min(600, (int)($in['min'] ?? 0)));
+            mutate(function (array &$s) use ($in, $d, $min) {
+                $s['days'][$d] ??= ['w' => 0, 'l' => 0];
+                $s['days'][$d]['l'] += $min * 60;
+                $lid = str_clean($in['id'] ?? '', 40);
+                $title = '';
+                foreach ($s['learn'] as $l) if ($l['id'] === $lid) $title = $l['title'];
+                array_unshift($s['learnLog'], ['id' => 'e' . bin2hex(random_bytes(5)), 'lid' => $lid, 'title' => $title, 'min' => $min, 'date' => $d, 'at' => time()]);
+                $s['learnLog'] = array_slice($s['learnLog'], 0, 300);
+            });
+            return $state() + ['msg' => "Logged $min min of learning"];
+        })(),
+
+        'learnUnlog' => (function () use ($in, $state) {
+            $found = mutate(function (array &$s) use ($in) {
+                foreach ($s['learnLog'] as $i => $e) {
+                    if ($e['id'] !== ($in['id'] ?? '')) continue;
+                    if (isset($s['days'][$e['date']])) $s['days'][$e['date']]['l'] = max(0, $s['days'][$e['date']]['l'] - $e['min'] * 60);
+                    array_splice($s['learnLog'], $i, 1);
+                    return true;
+                }
+                return false;
+            });
+            if (!$found) throw new RuntimeException('That entry no longer exists.');
+            return $state() + ['msg' => 'Removed'];
         })(),
 
         'dismiss' => (function () use ($in, $state) {
@@ -174,7 +197,14 @@ try {
             mutate(function (array &$s) use ($in, $d, $secs) {
                 $s['days'][$d] ??= ['w' => 0, 'l' => 0];
                 $s['days'][$d]['w'] += $secs;
-                if (isset($in['pos'])) $s['pos'][str_clean($in['vid'] ?? '', 11)] = max(0, (int)$in['pos']);
+                $vid = str_clean($in['vid'] ?? '', 11);
+                if (isset($in['pos'])) $s['pos'][$vid] = max(0, (int)$in['pos']);
+                if ($vid !== '' && empty($s['watched'][$vid])) {
+                    $old = $s['started'][$vid] ?? [];
+                    $s['started'][$vid] = ['vid' => $vid, 'title' => str_clean($in['t'] ?? ($old['title'] ?? '')), 'channel' => str_clean($in['c'] ?? ($old['channel'] ?? ''), 200),
+                        'channelId' => str_clean($in['cid'] ?? ($old['channelId'] ?? ''), 40), 'dur' => max((int)($in['dur'] ?? 0), (int)($old['dur'] ?? 0)), 'at' => time()];
+                    if (count($s['started']) > 60) { uasort($s['started'], fn($a, $b) => $b['at'] <=> $a['at']); $s['started'] = array_slice($s['started'], 0, 50, true); }
+                }
                 $sid = str_clean($in['sid'] ?? '', 40);
                 foreach (array_slice(array_keys($s['history']), 0, 30) as $i) if (($s['history'][$i]['sid'] ?? '') === $sid) { $s['history'][$i]['secs'] += $secs; if (!empty($in['intent'])) $s['history'][$i]['intent'] = str_clean($in['intent'], 60); return; }
                 array_unshift($s['history'], ['sid' => $sid, 'vid' => str_clean($in['vid'] ?? '', 11), 'title' => str_clean($in['t'] ?? ''), 'channel' => str_clean($in['c'] ?? '', 200), 'date' => $d, 'secs' => $secs, 'intent' => str_clean($in['intent'] ?? '', 60)]);
@@ -186,10 +216,20 @@ try {
         'pos' => (function () use ($in) {
             mutate(function (array &$s) use ($in) {
                 $vid = str_clean($in['vid'] ?? '', 11);
-                if (!empty($in['done'])) { $s['watched'][$vid] = true; unset($s['pos'][$vid]); }
+                if (!empty($in['done'])) { $s['watched'][$vid] = true; unset($s['pos'][$vid], $s['started'][$vid]); }
                 else $s['pos'][$vid] = max(0, (int)($in['t'] ?? 0));
             });
             return ['ok' => 1];
+        })(),
+
+        'seen' => (function () use ($in, $state) {
+            mutate(function (array &$s) use ($in) { $vid = str_clean($in['vid'] ?? '', 11); $s['watched'][$vid] = true; unset($s['pos'][$vid], $s['started'][$vid]); });
+            return $state() + ['msg' => 'Marked as seen'];
+        })(),
+
+        'startedRemove' => (function () use ($in, $state) {
+            mutate(function (array &$s) use ($in) { $vid = str_clean($in['vid'] ?? '', 11); unset($s['pos'][$vid], $s['started'][$vid]); });
+            return $state();
         })(),
 
         'prompt' => ['prompt' => build_prompt(load_state())],
@@ -212,7 +252,7 @@ try {
             $d = (array)($in['data'] ?? []);
             if (!$d) throw new RuntimeException('Not a valid backup file.');
             mutate(function (array &$s) use ($d) {
-                foreach (['channels', 'ignoredSubs', 'watchlist', 'learn', 'watched', 'pos', 'days', 'history', 'votes', 'feed', 'discover', 'persona'] as $k) if (isset($d[$k]) && is_array($d[$k])) $s[$k] = $d[$k];
+                foreach (['channels', 'ignoredSubs', 'watchlist', 'learn', 'learnLog', 'watched', 'pos', 'started', 'days', 'history', 'votes', 'feed', 'discover', 'persona'] as $k) if (isset($d[$k]) && is_array($d[$k])) $s[$k] = $d[$k];
                 if (isset($d['dismissed']) && is_array($d['dismissed'])) foreach ($d['dismissed'] as $vid => $x) $s['dismissed'][$vid] = is_array($x) ? $x : ['t' => '', 'c' => '', 'at' => 0];
                 foreach (['budget', 'hardStop', 'minDur', 'maxAge', 'feedSize', 'discoverSize', 'model', 'myChannel', 'interests', 'timezone'] as $k) if (isset($d['settings'][$k])) $s['settings'][$k] = $d['settings'][$k];
                 foreach (['budget', 'hardStop', 'minDur', 'maxAge', 'feedSize'] as $k) if (isset($d[$k]) && !is_array($d[$k])) $s['settings'][$k] = $d[$k]; // v1 backups

@@ -2,6 +2,25 @@
 
 All notable changes to slowww. Versions follow `MAJOR.MINOR.PATCH`; while the major version is 0, anything can still change.
 
+## 0.3.0 · 2026-11-30
+
+My list and a new look.
+
+- My list: "Continue watching" shows videos you've started, with progress; "Saved for later" below
+- Progress line on every thumbnail you've started
+- Cards are calmer: Watch, Later and a ⋯ menu with Already seen, More like this, Less like this, Not interested
+- Already seen: removes a video everywhere without counting watch time
+- Manage channels: its own page with search, subscription check and CSV import (out of Settings)
+- Channel filter removed from the list
+- Timezone is now a dropdown, with your device's timezone suggested
+- Setup guide opens from a button and closes with an X
+- New look: Roboto Flex, ultramarine highlight, "slowing down" wordmark, new www app icon
+- Tab bar with icons on phones
+- Learning in signal orange: a line inside the daily meter, stacked with watch time in the stats
+- Over budget now shows as stripes
+- Log exact minutes and the day (today, yesterday, the day before); remove logged times again
+- Updates no longer copy documentation files to the server
+
 ## 0.2.0 · 2026-11-30
 
 One-click updates.
