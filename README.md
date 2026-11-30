@@ -6,17 +6,19 @@ slowww shows you new long-form videos from channels you picked, and nothing else
 
 It runs on any PHP web host, on its own domain or subdomain. The current video source is YouTube, through the official YouTube Data API.
 
-Version 0.4.0 · early and changing.
+Early and changing. See [CHANGELOG.md](CHANGELOG.md) for what's new in each version.
 
 ## Features
 
 - **Discover:** new long-form uploads from your hand-picked channels and a weekly round of picks from channels you don't follow yet, in one short list that ends. Picks come with a reason and are made by Claude from your taste map (automatic with an API key, or by hand by copying a prompt into any Claude chat). Filter by channels or picks, by theme and then by micro-genre. Saving a video to My list takes it out of Discover
 - **Search:** look up one specific video when you know what you want (longer videos only)
-- **Taste:** a map of your interests (themes as soft areas, micro-genres as bubbles inside them, genres that belong to two themes as yin-yang bubbles), the searches behind your picks, and your rating history with undo
+- **Taste:** a map of your interests (themes as soft areas, micro-genres as bubbles inside them, genres that belong to two themes as yin-yang bubbles). Tap a bubble to see why it's there, its channels and searches. Below the map: how your picks are found, and your rating history with undo
+- **Notes for Claude:** a few lines in Settings about what the map can't show (languages, formats, things to avoid); Claude reads them every round but never changes them
 - **Calm cards:** watch, save for later, mark as seen (and say whether it was worth it), or hide; every rating can be undone
 - **My list:** continue videos you've started, and save links together with *why* you want to watch them
 - **Mindful playback:** a short pause before each video showing your daily budget; the player closes when the video ends, so no end-screen suggestions appear
-- **Stats:** minutes watched per day, reasons, channels, learning time
+- **Learn instead:** keep a list of courses, books or apps you'd rather spend the time on, and log the minutes so they show up next to your watch time
+- **Stats:** minutes watched and learned per day, your reasons for watching, top channels
 - **Works on phones:** add it to your home screen and it opens like an app
 - **One-click updates:** installs new releases from GitHub, with automatic backups and restore
 
@@ -24,17 +26,17 @@ Version 0.4.0 · early and changing.
 
 - A web host with PHP 8.1 or newer, the `curl`, `mbstring` and `zip` extensions, and HTTPS
 - No database: data is stored in a protected file in `data/`
-- A free YouTube Data API key
+- A free YouTube Data API key. Its free daily quota of 10,000 units is plenty: refreshing your channels costs about one unit per channel, a weekly round of picks about 850 (eight searches), one search of your own about 100
 - Optional: a Claude API key for automatic weekly picks
 
 ## Install
 
 1. **Create a domain or subdomain** for slowww in your hosting panel, point it to its own folder and turn on HTTPS (e.g. Let's Encrypt). Video embeds and the home-screen app need HTTPS.
-2. **Upload** all files from this repository into that folder. `index.php` must end up at the top level. You don't need to upload `README.md`, `LICENSE` or `.github/`.
+2. **Upload** all files from this repository into that folder. `index.php` must end up at the top level. You don't need to upload `README.md`, `CHANGELOG.md`, `CLAUDE.md` or `LICENSE`.
 3. **Open your domain** in a browser and choose a password. This creates the `data/` folder. If you see an error, make the folder writable for PHP (usually 755, on some hosts 775).
 4. **Get a YouTube Data API key:** in the [Google Cloud Console](https://console.cloud.google.com), create a project → APIs & Services → Library → enable *YouTube Data API v3* → Credentials → Create credentials → API key. Restrict the key to that API. Leave application restrictions at "None", because your server makes the requests. Paste the key into **Settings → Keys**.
 5. **Add channels** under **Discover → Manage channels** (the sliders icon): enter your own channel handle and check your subscriptions (they must be set to public on YouTube), import `subscriptions.csv` from [Google Takeout](https://takeout.google.com), or add channels one by one. Then remove the ones you don't really care about.
-6. **Optional, Claude:** create an API key at [console.anthropic.com](https://console.anthropic.com) and paste it into **Settings → Keys**. Then open **Taste** and tap refresh to make your first picks.
+6. **Optional, Claude:** create an API key at [console.anthropic.com](https://console.anthropic.com) and paste it into **Settings → Keys**. Then open **Taste** and tap refresh to make your first picks. Picks are then renewed once a week, or anytime with **Get new picks now** at the end of Discover.
 7. **Optional, timezone:** set it in Settings if your server's timezone differs from yours.
 8. **On your phone:** open the page → Share → *Add to Home Screen*.
 
@@ -60,7 +62,7 @@ How strong a micro-genre is gets calculated by the server, not by Claude: from t
 
 In Discover, channel videos are ordered by upload date. Picks are ordered by their round and spread over the following week, strongest first, so they mix in with new uploads instead of piling up on top.
 
-In the by-hand flow, you copy the same prompt into any Claude chat and paste the reply back.
+Without a Claude API key, you use the by-hand flow: copy the same prompt into any Claude chat and paste the reply back.
 
 ## Updating
 
@@ -78,17 +80,13 @@ For this to work, PHP needs permission to overwrite the app's files, which is th
 
 ### Publishing a release (for maintainers)
 
-1. Set `VERSION` in `lib.php` to the new version, e.g. `0.3.0`.
+1. Set `VERSION` in `lib.php` to the new version, e.g. `0.7.0`, and add an entry to `CHANGELOG.md`.
 2. Commit the changes to the repository.
-3. Create a release with the tag `v0.3.0`. Don't mark it as a pre-release, because the updater only sees the latest full release.
+3. Create a release with the tag `v0.7.0`. Don't mark it as a pre-release, because the updater only sees the latest full release.
 
 slowww refuses to install a release whose tag doesn't match the `VERSION` in its `lib.php`.
 
 Versions follow `MAJOR.MINOR.PATCH`. While the major version is 0, everything can still change.
-
-### Deploy from GitHub (optional)
-
-`.github/workflows/deploy.yml` uploads the files to your server via FTP on every push to `main`. Add the repository secrets `FTP_SERVER`, `FTP_USERNAME`, `FTP_PASSWORD` and `FTP_DIR` (the target folder on your server). `data/` is never uploaded or touched.
 
 ## Files
 
@@ -99,4 +97,6 @@ Versions follow `MAJOR.MINOR.PATCH`. While the major version is 0, everything ca
 | `cron.php` | Scheduled refresh and weekly picks |
 | `lib.php` | Storage, video source, Claude, discovery and update logic |
 | `assets/` | Interface (JS, CSS) |
+| `manifest.webmanifest`, icons | Home-screen app |
+| `CHANGELOG.md` | What changed in each version |
 | `data/` | Your data and update backups, created on first run and blocked from web access |
