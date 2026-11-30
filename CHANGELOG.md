@@ -2,6 +2,21 @@
 
 All notable changes to slowww. Versions follow `MAJOR.MINOR.PATCH`; while the major version is 0, anything can still change.
 
+## 0.6.0 · 2026-11-30
+
+Discover in one list.
+
+- Discover shows channel videos and picks together; small filters narrow it to channels or picks, a theme, then a micro-genre
+- Picks are spread over the week so they mix in with new uploads
+- Saving a video to My list takes it out of Discover (with undo)
+- Search for a specific video
+- On phones, video buttons are labelled with words instead of icons
+- Videos older than a year show years and months
+- Taste map: every bubble shows its name, theme names sit right at their outlines and are never left out
+- Taste tab: no more rename, hide, merge, recent changes or profile summary; Claude takes care of the map
+- Settings: "Notes for Claude" replaces the taste profile text; Claude reads it but no longer rewrites it
+- Undo buttons in your ratings line up
+
 ## 0.5.0 · 2026-11-30
 
 A map of your taste.

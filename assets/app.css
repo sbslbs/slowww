@@ -85,6 +85,8 @@ h4{margin:0 0 10px;font-size:18px}
 .chan{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid var(--line);font-size:15px}
 .chan small{color:var(--mute)}
 .chan .acts{margin:0;flex:none}
+.chan>span:first-child{min-width:0;overflow-wrap:anywhere}
+.chan>button{flex:none}
 .chan[hidden]{display:none}
 .back{display:inline-block;color:var(--mute);text-decoration:none;font-weight:600;margin-bottom:10px}
 .back:hover{color:var(--ink)}
@@ -193,6 +195,9 @@ a.iconbtn{border:1px solid var(--line)}
 button.icon svg.i{fill:none}
 .act{display:inline-flex;align-items:center;gap:6px;padding:8px 12px}
 .act.icononly{padding:8px 10px}
+.act.icononly span{display:none}
+.filters{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 14px}
+.fchip{display:inline-flex;align-items:center;gap:0}
 .act.saved{color:var(--hl);border-color:var(--hl)}
 .ask{font-size:14px;color:var(--mute);margin-right:4px}
 /* rated cards: short countdown with undo */
@@ -215,9 +220,19 @@ button.icon svg.i{fill:none}
   .learn .acts{flex-wrap:wrap}
   .headrow .seg{order:3;width:100%}
   .seg a{flex:1;text-align:center}
-  .act span{display:none}
-  .act{padding:8px 11px}
+  /* on phones the buttons say what they do instead of showing icons */
+  .act .i{display:none}
+  .act.icononly span{display:inline}
+  .act,.act.icononly{padding:8px 12px}
+  .filters{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-right:-16px;padding-right:16px}
+  .filters::-webkit-scrollbar{display:none}
+  .fchip{flex:none}
 }
+.fchip .gdot{width:10px;height:10px;margin-right:7px}
+.fchip[aria-pressed=true] .gdot{box-shadow:0 0 0 1.5px var(--hl-ink)}
+.card .why b{font-weight:600;color:var(--hl)}
+.linkish{background:none;border:0;padding:0;min-height:0;color:var(--ink);text-decoration:underline;font:inherit;cursor:pointer}
+.searchrow{margin:4px 0 14px}
 @media(prefers-reduced-motion:reduce){.countdown{animation:none}}
 
 /* v0.5: taste map */
@@ -237,6 +252,4 @@ button.icon svg.i{fill:none}
 .tpanel .crumb{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;font-size:17px;font-weight:600;margin-bottom:6px}
 .tpanel .crumb i,.gdot{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:6px;vertical-align:-1px}
 .tpanel .crumb .sep{color:var(--mute);font-weight:400}
-.mergesel select{min-height:40px;padding:6px 10px;width:auto}
-.renameform{display:flex;gap:8px;flex-wrap:wrap}.renameform input{max-width:320px}
 .sr{position:absolute;left:-9999px}
