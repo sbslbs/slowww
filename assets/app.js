@@ -1,6 +1,6 @@
 {
 /* ---------- basics ---------- */
-let S = null, busy = {}, subs = null, chanFilter = '', promptText = '';
+let S = null, busy = {}, subs = null, chanFilter = '', promptText = '', onConfirm = null;
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const today = () => new Date().toLocaleDateString('sv-SE');
@@ -159,10 +159,40 @@ settings() {
   </section>
   <section class="box"><h4>Automatic updates</h4><p class="lede">Ask your host to call this address every few hours (a “cron job”). It refreshes your channels and, with a Claude key, makes new picks once a week. Without it, both happen when you open the page.</p>
    <code>${esc(S.cronUrl)}</code></section>
+  ${updatesSection(keyForm)}
   <section class="box"><h4>Backup</h4><p class="lede">Everything is stored on your server. Export now and then anyway. Older backups from the single-file version can be imported too.</p>
    <div class="bar"><a class="btnlink" href="api.php?a=export">Export backup</a><label style="margin:0"><input type="file" id="imp" accept=".json" hidden><span class="chip" style="display:inline-grid;place-items:center;border:1px solid var(--line);border-radius:8px;min-height:40px;padding:0 14px;color:var(--ink);cursor:pointer;font-size:16px;font-weight:400">Import backup</span></label><a href="./?logout" class="ghost" style="margin-left:auto;color:var(--mute)">Log out on this device</a></div></section>
   <p class="lede" style="margin-top:28px">slowww v${esc(S.version)}</p>`;
 }};
+
+const fmtDate = t => new Date(typeof t === 'number' ? t * 1000 : t).toLocaleDateString('en-GB', {day: 'numeric', month: 'short', year: 'numeric'});
+function updatesSection(keyForm) {
+  const u = S.update.latest, repo = S.settings.updateRepo || S.defaultRepo || '';
+  const working = busy.updateInstall || busy.updateRestore;
+  let status = '';
+  if (u && u.newer) status = `<div class="note"><b>slowww v${esc(u.version)} is available</b>${u.published ? ' · released ' + fmtDate(u.published) : ''}
+      ${u.notes ? `<div class="notes">${esc(u.notes)}</div>` : ''}
+      <div class="acts"><button class="primary" data-act="updateInstall" ${working ? 'disabled' : ''}>${busy.updateInstall ? '<span class="busy"></span>Installing…' : 'Install v' + esc(u.version)}</button>${u.url ? `<a class="btnlink" href="${esc(u.url)}" target="_blank" rel="noopener">View on GitHub</a>` : ''}</div></div>`;
+  else if (u) status = `<p class="lede">You're up to date${S.update.checkedAt ? ' · checked ' + sinceS(S.update.checkedAt) : ''}. <button class="ghost" data-act="updateInstall" ${working ? 'disabled' : ''}>${busy.updateInstall ? 'Reinstalling…' : 'Reinstall v' + esc(u.version)}</button></p>`;
+  return `<section class="box" id="updates"><h4>Updates</h4>
+   <p class="lede">You're on <b>v${esc(S.version)}</b>. New versions come from the releases of a GitHub repository. Before every update, the current version is saved as a backup. Your data stays untouched.</p>
+   <div class="grid2" style="margin-bottom:14px"><label><span>GitHub repository</span><input data-set="updateRepo" placeholder="${esc(S.defaultRepo || 'yourname/slowww')}" value="${esc(S.settings.updateRepo || '')}"></label>
+    <div class="acts" style="align-self:end;margin:0"><button data-act="updateCheck" ${busy.updateCheck || !repo ? 'disabled' : ''}>${busy.updateCheck ? '<span class="busy"></span>Checking…' : 'Check for updates'}</button></div></div>
+   ${status}
+   ${S.backups.length ? `<h4 style="margin-top:18px">Earlier versions</h4>${S.backups.map(b => `<div class="chan"><span>v${esc(b.version)}<br><small>saved ${fmtDate(b.at)}</small></span><button class="ghost" data-restore="${esc(b.name)}" data-ver="${esc(b.version)}" ${working ? 'disabled' : ''}>Restore</button></div>`).join('')}` : ''}
+   <details><summary>Private repository?</summary><p class="lede" style="margin-top:8px">Public repositories need nothing else. For a private one, create a fine-grained token on GitHub with read access to “Contents” of that repository only, and save it here.</p>${keyForm('gh', 'GitHub token', 'github_pat_…', '')}</details>
+  </section>`;
+}
+function confirmBox(title, text, ok, fn) {
+  onConfirm = fn;
+  $('#dlgBody').innerHTML = `<h3>${esc(title)}</h3><p>${text}</p><div class="acts"><button class="ghost" data-act="cancel">Cancel</button><button class="primary" data-act="confirmOk">${esc(ok)}</button></div>`;
+  dlg.showModal();
+}
+async function runUpdate(a, data) {
+  busy[a] = true; render();
+  try { const j = await api(a, data); toast(j.msg || 'Done. Reloading…'); setTimeout(() => location.reload(), 1400); }
+  catch (e) { toast(e.message); busy[a] = false; render(); }
+}
 
 function learnList(compact) {
   if (!S.learn.length) return '<div class="empty"><b>Nothing here yet</b>Add a course or anything else you want to do.</div>';
@@ -182,6 +212,7 @@ function render() {
   if (!S) return;
   const v = location.hash.slice(1) || 'feed', view = views[v] ? v : 'feed';
   document.querySelectorAll('#nav a').forEach(a => a.toggleAttribute('aria-current', a.hash === '#' + view));
+  const upd = $('#nav a[href="#settings"]'); if (upd) upd.classList.toggle('dot', !!(S.update.latest && S.update.latest.newer));
   // keep typed text in textareas across re-renders
   const keep = {}; ['persona', 'interests', 'reply'].forEach(id => { const e = document.getElementById(id); if (e && e.dataset.dirty) keep[id] = e.value; });
   $('#main').innerHTML = views[view]();
@@ -270,6 +301,10 @@ document.addEventListener('click', async e => {
     if (nv < 0 && !$('#player').classList.contains('on')) toast('Noted. Fewer like this.');
   }
   else if (ds.act === 'cancel') dlg.close();
+  else if (ds.act === 'confirmOk') { dlg.close(); const f = onConfirm; onConfirm = null; if (f) f(); }
+  else if (ds.act === 'updateCheck') act('updateCheck').then(() => { const u = S.update.latest; if (u) toast(u.newer ? `v${u.version} is available` : 'You\'re up to date'); });
+  else if (ds.act === 'updateInstall') { const u = S.update.latest; confirmBox(`Install v${u.version}?`, `A backup of v${esc(S.version)} is saved first, so you can go back anytime. Your data stays as it is. The page reloads when it's done.`, 'Install', () => runUpdate('updateInstall', {})); }
+  else if (ds.restore) confirmBox(`Go back to v${ds.ver}?`, `The current version v${esc(S.version)} is saved as a backup first. Your data stays as it is.`, 'Restore', () => runUpdate('updateRestore', {name: ds.restore}));
   else if (ds.act === 'close') closePlayer();
   else if (ds.act === 'refresh') act('refresh');
   else if (ds.act === 'discoverRun') act('discoverRun');
@@ -324,5 +359,6 @@ async function refreshState() { try { S = (await api('state')).state; render(); 
   const now = Date.now() / 1000;
   if (has('yt') && S.channels.length && now - S.feed.at > 3 * 3600) await act('refresh', {}, {quiet: true});
   if (has('yt') && has('claude') && now - S.discover.at > 7 * 86400) { toast('Making this week\'s picks…'); await act('discoverRun'); }
+  if ((S.settings.updateRepo || S.defaultRepo) && now - S.update.checkedAt > 86400) { try { S = (await api('updateCheck')).state; render(); } catch (e) { /* silent: shown when checking by hand */ } }
 })();
 }

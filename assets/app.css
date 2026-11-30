@@ -34,6 +34,7 @@ h1 small{display:block;font-stretch:100%;font-weight:400;font-size:14px;color:va
 .scale u{position:absolute;left:0;bottom:0;height:4px;background:var(--learn)}
 nav{display:flex;gap:4px;margin-top:18px;overflow-x:auto}
 nav a{flex:none;text-decoration:none;padding:10px 14px;border-radius:8px 8px 0 0;color:var(--mute);font-weight:600;white-space:nowrap}
+nav a.dot::after{content:'';display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--acc);margin-left:5px;vertical-align:2px}
 nav a[aria-current]{background:var(--ink);color:var(--bg)}
 main.wrap{padding-top:30px;padding-bottom:80px}
 h2{font-stretch:115%;font-size:26px;line-height:1.1;margin:0 0 6px}
@@ -90,6 +91,8 @@ h4{margin:0 0 10px;font-size:18px}
 .legend{display:flex;flex-wrap:wrap;gap:16px;font-size:13px;color:var(--mute);margin:10px 0 0}
 .legend i{display:inline-block;width:12px;height:8px;margin-right:6px;vertical-align:middle}
 .persona{white-space:pre-wrap}
+.notes{white-space:pre-wrap;margin:10px 0 4px;font-size:14px;max-height:240px;overflow:auto;color:var(--ink)}
+.dlg p{margin:0 0 6px}
 .queries{display:grid;gap:8px}
 .q{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;padding:8px 0;border-bottom:1px solid var(--line);font-size:15px}
 .q b{font-weight:600}.q span{color:var(--mute);font-size:14px;grid-column:1}.q em{font-style:normal;color:var(--mute);font-size:13px;white-space:nowrap;grid-row:1;grid-column:2}

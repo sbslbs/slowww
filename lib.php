@@ -2,7 +2,8 @@
 declare(strict_types=1);
 if (!defined('DL')) { http_response_code(404); exit; }
 
-const VERSION = '0.1.0';
+const VERSION = '0.2.0';
+const DEFAULT_REPO = '';   // e.g. 'yourname/slowww' — used when Settings → Updates is empty
 const DATA_DIR = __DIR__ . '/data';
 const STATE_FILE = DATA_DIR . '/state.php';
 const GUARD = "<?php http_response_code(404); exit; ?>\n";
@@ -18,10 +19,10 @@ function apply_timezone(array $s): void {
 function defaults(): array {
     return [
         'auth' => ['hash' => '', 'tokens' => [], 'cron' => bin2hex(random_bytes(16))],
-        'secrets' => ['yt' => '', 'claude' => ''],
+        'secrets' => ['yt' => '', 'claude' => '', 'gh' => ''],
         'settings' => [
             'budget' => 60, 'hardStop' => false, 'minDur' => 4, 'maxAge' => 21, 'feedSize' => 15,
-            'discoverSize' => 12, 'model' => 'claude-sonnet-5-5', 'myChannel' => '', 'interests' => '', 'timezone' => '',
+            'discoverSize' => 12, 'model' => 'claude-sonnet-5-5', 'myChannel' => '', 'interests' => '', 'timezone' => '', 'updateRepo' => '',
         ],
         'channels' => [], 'ignoredSubs' => [], 'watchlist' => [],
         'learn' => [],
@@ -29,6 +30,7 @@ function defaults(): array {
         'feed' => ['at' => 0, 'items' => [], 'fails' => 0],
         'discover' => ['at' => 0, 'items' => [], 'queries' => [], 'avoid' => [], 'via' => ''],
         'persona' => ['text' => '', 'at' => 0],
+        'update' => ['checkedAt' => 0, 'latest' => null, 'log' => []],
     ];
 }
 
@@ -48,7 +50,7 @@ function load_state(): array {
     $s = json_decode($json, true);
     if (!is_array($s)) return $d;
     $s += $d;
-    foreach (['auth', 'secrets', 'settings', 'feed', 'discover', 'persona'] as $k) $s[$k] = (is_array($s[$k]) ? $s[$k] : []) + $d[$k];
+    foreach (['auth', 'secrets', 'settings', 'feed', 'discover', 'persona', 'update'] as $k) $s[$k] = (is_array($s[$k]) ? $s[$k] : []) + $d[$k];
     apply_timezone($s);
     return $s;
 }
@@ -418,7 +420,10 @@ function client_state(array $s): array {
     $c = $s;
     unset($c['auth'], $c['secrets']);
     $hint = fn($k) => $k === '' ? '' : '…' . substr($k, -4);
-    $c['has'] = ['yt' => $s['secrets']['yt'] !== '', 'claude' => $s['secrets']['claude'] !== '', 'ytHint' => $hint($s['secrets']['yt']), 'claudeHint' => $hint($s['secrets']['claude'])];
+    $c['has'] = ['yt' => $s['secrets']['yt'] !== '', 'claude' => $s['secrets']['claude'] !== '', 'gh' => $s['secrets']['gh'] !== '',
+                 'ytHint' => $hint($s['secrets']['yt']), 'claudeHint' => $hint($s['secrets']['claude']), 'ghHint' => $hint($s['secrets']['gh'])];
+    $c['backups'] = list_backups();
+    $c['defaultRepo'] = DEFAULT_REPO;
     $c['cronUrl'] = base_url() . 'cron.php?key=' . $s['auth']['cron'];
     $c['version'] = VERSION;
     return $c;
@@ -428,4 +433,191 @@ function export_state(array $s): array {
     $c = $s;
     unset($c['auth'], $c['secrets']);
     return $c;
+}
+
+/* ---------------- updates ---------------- */
+// Program files are replaced from a GitHub release. data/ is never touched.
+// Before every install or restore, the current program files are zipped into data/backups/.
+
+const UPDATE_SKIP = ['data', '.github', '.git', '.gitignore', 'README.md', 'LICENSE', 'LICENSE.md', 'LICENSE.txt'];
+
+function update_repo(array $s): string {
+    $r = trim((string)($s['settings']['updateRepo'] ?: DEFAULT_REPO));
+    $r = trim((string)preg_replace('~^(https?://)?(www\.)?github\.com/~i', '', $r), '/');
+    $r = (string)preg_replace('~\.git$~', '', $r);
+    if (!preg_match('~^[\w.-]+/[\w.-]+$~', $r)) throw new RuntimeException('Enter your GitHub repository under Settings → Updates, e.g. yourname/slowww.');
+    return $r;
+}
+
+function gh_request(string $url, array $s, ?string $saveTo = null): array {
+    $hdr = ['User-Agent: slowww-updater', 'Accept: application/vnd.github+json', 'X-GitHub-Api-Version: 2022-11-28'];
+    if ($s['secrets']['gh'] !== '') $hdr[] = 'Authorization: Bearer ' . $s['secrets']['gh'];
+    $h = curl_init($url);
+    $o = [CURLOPT_HTTPHEADER => $hdr, CURLOPT_FOLLOWLOCATION => true, CURLOPT_MAXREDIRS => 5, CURLOPT_TIMEOUT => 120, CURLOPT_CONNECTTIMEOUT => 10, CURLOPT_PROTOCOLS => CURLPROTO_HTTPS, CURLOPT_REDIR_PROTOCOLS => CURLPROTO_HTTPS, CURLOPT_MAXFILESIZE => 30 * 1024 * 1024];
+    $fh = null;
+    if ($saveTo !== null) { $fh = fopen($saveTo, 'wb'); $o[CURLOPT_FILE] = $fh; } else $o[CURLOPT_RETURNTRANSFER] = true;
+    curl_setopt_array($h, $o);
+    $body = curl_exec($h);
+    $code = (int)curl_getinfo($h, CURLINFO_HTTP_CODE);
+    if ($fh) fclose($fh);
+    if ($body === false && $code === 0) throw new RuntimeException('Could not reach GitHub.');
+    return ['code' => $code, 'body' => is_string($body) ? $body : ''];
+}
+
+function check_update(array $s): array {
+    $repo = update_repo($s);
+    $r = gh_request("https://api.github.com/repos/$repo/releases/latest", $s);
+    if ($r['code'] === 404) throw new RuntimeException("No published release found in $repo. Check the name, that the repository is public (or add a GitHub token), and that a release exists that isn't marked as pre-release.");
+    $j = json_decode($r['body'], true);
+    if ($r['code'] === 429 || ($r['code'] === 403 && stripos((string)($j['message'] ?? ''), 'rate limit') !== false)) throw new RuntimeException('GitHub limits requests without a token. Try again in an hour, or add a GitHub token.');
+    if ($r['code'] === 401) throw new RuntimeException('GitHub rejected the token. Check or remove it under Updates.');
+    if ($r['code'] !== 200 || !is_array($j) || empty($j['tag_name'])) throw new RuntimeException('GitHub answered with HTTP ' . $r['code'] . (!empty($j['message']) ? ': ' . str_clean($j['message'], 200) : '.'));
+    $ver = ltrim((string)$j['tag_name'], 'vV');
+    return [
+        'repo' => $repo, 'tag' => (string)$j['tag_name'], 'version' => $ver, 'name' => str_clean($j['name'] ?? '', 200),
+        'notes' => str_clean($j['body'] ?? '', 6000), 'published' => (string)($j['published_at'] ?? ''), 'url' => (string)($j['html_url'] ?? ''),
+        'newer' => version_compare($ver, VERSION, '>'), 'checkedAt' => time(),
+    ];
+}
+
+/** Relative paths of all program files below $dir (skips data/, dotfiles, docs). */
+function app_files(string $dir): array {
+    $out = [];
+    $it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($dir, FilesystemIterator::SKIP_DOTS));
+    foreach ($it as $f) {
+        if (!$f->isFile()) continue;
+        $rel = str_replace('\\', '/', substr($f->getPathname(), strlen($dir) + 1));
+        $top = explode('/', $rel)[0];
+        if (in_array($top, UPDATE_SKIP, true) || str_starts_with($top, '.')) continue;
+        $out[] = $rel;
+    }
+    sort($out);
+    return $out;
+}
+
+function rrmdir(string $d): void {
+    if (!is_dir($d)) return;
+    $it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($d, FilesystemIterator::SKIP_DOTS), RecursiveIteratorIterator::CHILD_FIRST);
+    foreach ($it as $f) $f->isDir() ? rmdir($f->getPathname()) : unlink($f->getPathname());
+    rmdir($d);
+}
+
+function safe_extract(string $zipFile, string $to): void {
+    $zip = new ZipArchive();
+    if ($zip->open($zipFile) !== true) throw new RuntimeException('The download is not a valid zip file.');
+    for ($i = 0; $i < $zip->numFiles; $i++) {
+        $n = (string)$zip->getNameIndex($i);
+        if (str_contains($n, '..') || str_starts_with($n, '/') || str_contains($n, '\\') || str_contains($n, ':')) { $zip->close(); throw new RuntimeException('Unsafe path in zip: ' . $n); }
+    }
+    $zip->extractTo($to);
+    $zip->close();
+}
+
+/** The folder inside an extracted release that holds lib.php (GitHub wraps everything in "owner-repo-sha/"). */
+function release_root(string $dir): string {
+    if (is_file("$dir/lib.php")) return $dir;
+    foreach (glob("$dir/*", GLOB_ONLYDIR) ?: [] as $d) if (is_file("$d/lib.php")) return $d;
+    throw new RuntimeException('lib.php not found in the release. Is index.php at the top level of the repository?');
+}
+
+function file_version(string $lib): string {
+    return preg_match("/const VERSION = '([^']+)'/", (string)@file_get_contents($lib), $m) ? $m[1] : '';
+}
+
+/** Copy files from $root into the app folder: assets first, PHP after, lib.php last; each file written atomically. */
+function copy_into_app(string $root, array $files): void {
+    usort($files, fn($a, $b) => [str_ends_with($a, '.php'), $a === 'lib.php', $a] <=> [str_ends_with($b, '.php'), $b === 'lib.php', $b]);
+    foreach ($files as $f) {
+        $dst = __DIR__ . '/' . $f;
+        if (!is_dir(dirname($dst)) && !mkdir(dirname($dst), 0755, true)) throw new RuntimeException("Could not create folder for $f.");
+        $tmp = $dst . '.new-' . bin2hex(random_bytes(3));
+        if (!copy("$root/$f", $tmp) || !rename($tmp, $dst)) { @unlink($tmp); throw new RuntimeException("Could not write $f."); }
+        if (str_ends_with($f, '.php') && function_exists('opcache_invalidate')) @opcache_invalidate($dst, true);
+    }
+}
+
+function check_writable(array $files): void {
+    foreach ($files as $f) {
+        $t = __DIR__ . '/' . $f;
+        $d = dirname($t);
+        while (!is_dir($d)) $d = dirname($d);
+        if ((is_file($t) && !is_writable($t)) || !is_writable($d)) throw new RuntimeException("PHP isn't allowed to change $f. Make the app folder and its files writable (e.g. 755/644 owned by the web user), or update by hand.");
+    }
+}
+
+function list_backups(): array {
+    $out = [];
+    foreach (glob(DATA_DIR . '/backups/*.zip') ?: [] as $f) {
+        preg_match('/^v([\w.\-]+?)_(\d{8}-\d{6})(?:-\d+)?\.zip$/', basename($f), $m);
+        $out[] = ['name' => basename($f), 'version' => $m[1] ?? '?', 'at' => filemtime($f) ?: 0];
+    }
+    usort($out, fn($a, $b) => $b['at'] <=> $a['at']);
+    return $out;
+}
+
+function make_backup(): string {
+    ensure_dir();
+    if (!is_dir(DATA_DIR . '/backups')) mkdir(DATA_DIR . '/backups', 0750, true);
+    $ver = file_version(__DIR__ . '/lib.php') ?: VERSION;   // the files on disk, not the code in memory
+    $base = DATA_DIR . '/backups/v' . $ver . '_' . date('Ymd-His');
+    $path = $base . '.zip';
+    for ($i = 2; is_file($path); $i++) $path = $base . '-' . $i . '.zip';
+    $zip = new ZipArchive();
+    if ($zip->open($path, ZipArchive::CREATE | ZipArchive::OVERWRITE) !== true) throw new RuntimeException('Could not create a backup in data/backups.');
+    foreach (app_files(__DIR__) as $f) $zip->addFile(__DIR__ . '/' . $f, $f);
+    $zip->close();
+    foreach (array_slice(list_backups(), 5) as $old) @unlink(DATA_DIR . '/backups/' . $old['name']); // keep the newest 5
+    return basename($path);
+}
+
+/** Validate an extracted release or backup and install it. Returns the installed version. */
+function install_tree(string $root, ?string $expect): string {
+    foreach (['index.php', 'api.php', 'lib.php', 'cron.php', 'assets/app.js', 'assets/app.css'] as $f)
+        if (!is_file("$root/$f")) throw new RuntimeException("The package is missing $f.");
+    $ver = file_version("$root/lib.php");
+    if ($ver === '') throw new RuntimeException('No version number found in lib.php of the package.');
+    if ($expect !== null && $ver !== $expect) throw new RuntimeException("The release is tagged v$expect but its lib.php says $ver. Set VERSION in lib.php to $expect before publishing the release.");
+    $files = app_files($root);
+    check_writable($files);
+    make_backup();
+    copy_into_app($root, $files);
+    if (function_exists('opcache_reset')) @opcache_reset();
+    return $ver;
+}
+
+function require_zip(): void {
+    if (!class_exists('ZipArchive')) throw new RuntimeException('Your server lacks PHP\'s zip extension. Enable it in your hosting panel, or update by hand.');
+}
+
+function install_update(array $s): array {
+    require_zip();
+    $info = check_update($s);
+    ensure_dir();
+    $tmp = DATA_DIR . '/tmp-' . bin2hex(random_bytes(4));
+    mkdir($tmp, 0750, true);
+    try {
+        $zipFile = "$tmp/release.zip";
+        $r = gh_request('https://api.github.com/repos/' . $info['repo'] . '/zipball/' . rawurlencode($info['tag']), $s, $zipFile);
+        if ($r['code'] !== 200 || filesize($zipFile) < 500) throw new RuntimeException('Download from GitHub failed (HTTP ' . $r['code'] . ').');
+        safe_extract($zipFile, "$tmp/x");
+        $ver = install_tree(release_root("$tmp/x"), $info['version']);
+        return ['from' => VERSION, 'to' => $ver];
+    } finally {
+        rrmdir($tmp);
+    }
+}
+
+function restore_backup(string $name): array {
+    require_zip();
+    $names = array_column(list_backups(), 'name');
+    if (!in_array($name, $names, true)) throw new RuntimeException('Backup not found.');
+    $tmp = DATA_DIR . '/tmp-' . bin2hex(random_bytes(4));
+    mkdir($tmp, 0750, true);
+    try {
+        safe_extract(DATA_DIR . '/backups/' . $name, $tmp);
+        $ver = install_tree($tmp, null);
+        return ['from' => VERSION, 'to' => $ver];
+    } finally {
+        rrmdir($tmp);
+    }
 }

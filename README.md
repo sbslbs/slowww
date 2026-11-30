@@ -6,7 +6,7 @@ slowww shows you new long-form videos from channels you picked, and nothing else
 
 It runs on any PHP web host, on its own domain or subdomain. The current video source is YouTube, through the official YouTube Data API.
 
-Version 0.1.0 · early and changing.
+Version 0.2.0 · early and changing.
 
 ## Features
 
@@ -17,10 +17,11 @@ Version 0.1.0 · early and changing.
 - **Mindful playback:** a short pause before each video showing your daily budget; the player closes when the video ends, so no end-screen suggestions appear
 - **Stats:** minutes watched per day, reasons, channels, learning time
 - **Works on phones:** add it to your home screen and it opens like an app
+- **One-click updates:** installs new releases from GitHub, with automatic backups and restore
 
 ## Requirements
 
-- A web host with PHP 8.1 or newer, the `curl` and `mbstring` extensions, and HTTPS
+- A web host with PHP 8.1 or newer, the `curl`, `mbstring` and `zip` extensions, and HTTPS
 - No database: data is stored in a protected file in `data/`
 - A free YouTube Data API key
 - Optional: a Claude API key for automatic weekly picks
@@ -58,7 +59,27 @@ In the by-hand flow, you copy the same prompt into any Claude chat and paste the
 
 ## Updating
 
-Replace the program files with the new version. Never overwrite or delete `data/`: it holds your settings, keys, history and profile. New settings get filled in with defaults automatically.
+**In the app:** Settings → Updates. Enter the GitHub repository you want updates from (e.g. `yourname/slowww`), then tap **Check for updates**. If a newer release exists, **Install** does the rest:
+
+1. slowww saves a zip of the current program files in `data/backups/` (the newest five are kept).
+2. It downloads the release from GitHub and checks that it's complete and that its version matches the release tag.
+3. It replaces the program files. `data/` is never touched.
+
+**Restore** under *Earlier versions* brings back any saved version the same way. slowww checks for new releases once a day while you use it and puts a dot on the Settings tab when one is available. It never installs anything without you tapping Install.
+
+For this to work, PHP needs permission to overwrite the app's files, which is the default on most hosts. Public repositories need no token. For a private one, add a fine-grained GitHub token with read access to *Contents* under Settings → Updates.
+
+**By hand:** replace the program files with the new version. Never overwrite or delete `data/`.
+
+### Publishing a release (for maintainers)
+
+1. Set `VERSION` in `lib.php` to the new version, e.g. `0.3.0`.
+2. Commit the changes to the repository.
+3. Create a release with the tag `v0.3.0`. Don't mark it as a pre-release, because the updater only sees the latest full release.
+
+slowww refuses to install a release whose tag doesn't match the `VERSION` in its `lib.php`.
+
+Versions follow `MAJOR.MINOR.PATCH`. While the major version is 0, everything can still change.
 
 ### Deploy from GitHub (optional)
 
@@ -71,6 +92,6 @@ Replace the program files with the new version. Never overwrite or delete `data/
 | `index.php` | Login and app shell |
 | `api.php` | All actions (JSON) |
 | `cron.php` | Scheduled refresh and weekly picks |
-| `lib.php` | Storage, video source, Claude and discovery logic |
+| `lib.php` | Storage, video source, Claude, discovery and update logic |
 | `assets/` | Interface (JS, CSS) |
-| `data/` | Your data, created on first run and blocked from web access |
+| `data/` | Your data and update backups, created on first run and blocked from web access |

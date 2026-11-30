@@ -36,6 +36,7 @@ try {
                     if (isset($spec[$k])) $s['settings'][$k] = max($spec[$k][0], min($spec[$k][1], (int)$v));
                     elseif ($k === 'hardStop') $s['settings'][$k] = (bool)$v;
                     elseif ($k === 'model' || $k === 'myChannel') $s['settings'][$k] = str_clean($v, 100);
+                    elseif ($k === 'updateRepo') $s['settings'][$k] = str_clean($v, 150);
                     elseif ($k === 'timezone') { $tz = str_clean($v, 60); if ($tz === '' || in_array($tz, timezone_identifiers_list(), true)) $s['settings'][$k] = $tz; else throw new RuntimeException('Unknown timezone. Use a name like Europe/Paris or America/New_York.'); }
                     elseif ($k === 'interests') $s['settings'][$k] = str_clean($v, 3000);
                 }
@@ -45,7 +46,7 @@ try {
 
         'secrets' => (function () use ($in, $state) {
             mutate(function (array &$s) use ($in) {
-                foreach (['yt', 'claude'] as $k) if (array_key_exists($k, $in)) $s['secrets'][$k] = str_clean($in[$k], 300);
+                foreach (['yt', 'claude', 'gh'] as $k) if (array_key_exists($k, $in)) $s['secrets'][$k] = str_clean($in[$k], 300);
             });
             return $state();
         })(),
@@ -218,6 +219,23 @@ try {
                 if (isset($d['feed']['at']) && $d['feed']['at'] > 2e10) $s['feed']['at'] = 0; // v1 stored ms
             });
             return $state() + ['msg' => 'Backup restored'];
+        })(),
+
+        'updateCheck' => (function () use ($state) {
+            $info = check_update(load_state());
+            mutate(function (array &$s) use ($info) { $s['update']['checkedAt'] = time(); $s['update']['latest'] = $info; });
+            return $state();
+        })(),
+
+        'updateInstall', 'updateRestore' => (function () use ($a, $in) {
+            $res = $a === 'updateInstall' ? install_update(load_state()) : restore_backup((string)($in['name'] ?? ''));
+            mutate(function (array &$s) use ($res, $a) {
+                $s['update']['log'][] = ['from' => $res['from'], 'to' => $res['to'], 'at' => time(), 'how' => $a === 'updateInstall' ? 'update' : 'restore'];
+                $s['update']['log'] = array_slice($s['update']['log'], -20);
+                $s['update']['checkedAt'] = 0;
+                if (is_array($s['update']['latest'])) $s['update']['latest']['newer'] = version_compare($s['update']['latest']['version'], $res['to'], '>');
+            });
+            return ['ok' => 1, 'msg' => ($a === 'updateInstall' ? 'Installed' : 'Restored') . ' v' . $res['to'] . '. Reloading…'];
         })(),
 
         default => throw new RuntimeException('Unknown action.'),
