@@ -2,6 +2,21 @@
 
 All notable changes to slowww. Versions follow `MAJOR.MINOR.PATCH`; while the major version is 0, anything can still change.
 
+## 0.4.0 · 2026-11-30
+
+Discover, Taste and quicker ratings.
+
+- Discover: channels and picks in one tab, switch between them at the top
+- Refresh buttons top right; new picks open a short guide (automatic with a Claude key, or by hand)
+- Every video: Later, Seen and ✕ right on the card; Later shows "Saved"
+- Seen asks whether it was worth it; rated videos fade out after a few seconds with Undo
+- New Taste tab: your taste profile, how your picks are found, and your rating history with Undo
+- Taste profile is edited in Settings; the "In your own words" box is gone
+- Settings: setup guide at the top right; key fields no longer show example keys
+- My list and Learn: add new things with the + button at the top right
+- Full-width layout with a two-column list on large screens
+- Learn tab fixed on phones
+
 ## 0.3.0 · 2026-11-30
 
 My list and a new look.

@@ -6,14 +6,14 @@ slowww shows you new long-form videos from channels you picked, and nothing else
 
 It runs on any PHP web host, on its own domain or subdomain. The current video source is YouTube, through the official YouTube Data API.
 
-Version 0.3.0 · early and changing.
+Version 0.4.0 · early and changing.
 
 ## Features
 
-- **Channels:** new long-form uploads from your hand-picked channels, a short list that ends
-- **Discover:** a weekly round of picks from channels you don't follow yet, each with a reason, made by Claude from your taste profile (automatic with an API key, or by hand by copying a prompt into any Claude chat)
-- **Taste profile:** built from what you watch, follow and rate; visible and editable
-- **Calm cards:** watch, save, or use the ⋯ menu to mark as already seen, rate, or hide
+- **Discover · Channels:** new long-form uploads from your hand-picked channels, a short list that ends
+- **Discover · Picks:** a weekly round of picks from channels you don't follow yet, each with a reason, made by Claude from your taste profile (automatic with an API key, or by hand by copying a prompt into any Claude chat)
+- **Taste:** your taste profile, the searches behind your picks, and your rating history with undo
+- **Calm cards:** watch, save for later, mark as seen (and say whether it was worth it), or hide; every rating can be undone
 - **My list:** continue videos you've started, and save links together with *why* you want to watch them
 - **Mindful playback:** a short pause before each video showing your daily budget; the player closes when the video ends, so no end-screen suggestions appear
 - **Stats:** minutes watched per day, reasons, channels, learning time
@@ -33,8 +33,8 @@ Version 0.3.0 · early and changing.
 2. **Upload** all files from this repository into that folder. `index.php` must end up at the top level. You don't need to upload `README.md`, `LICENSE` or `.github/`.
 3. **Open your domain** in a browser and choose a password. This creates the `data/` folder. If you see an error, make the folder writable for PHP (usually 755, on some hosts 775).
 4. **Get a YouTube Data API key:** in the [Google Cloud Console](https://console.cloud.google.com), create a project → APIs & Services → Library → enable *YouTube Data API v3* → Credentials → Create credentials → API key. Restrict the key to that API. Leave application restrictions at "None", because your server makes the requests. Paste the key into **Settings → Keys**.
-5. **Add channels** under **Channels → Manage channels**: enter your own channel handle and check your subscriptions (they must be set to public on YouTube), import `subscriptions.csv` from [Google Takeout](https://takeout.google.com), or add channels one by one. Then remove the ones you don't really care about.
-6. **Optional, Claude:** create an API key at [console.anthropic.com](https://console.anthropic.com) and paste it into **Settings → Keys**. Then write a few lines under **Discover → In your own words** and make your first picks.
+5. **Add channels** under **Discover → Manage channels** (the sliders icon): enter your own channel handle and check your subscriptions (they must be set to public on YouTube), import `subscriptions.csv` from [Google Takeout](https://takeout.google.com), or add channels one by one. Then remove the ones you don't really care about.
+6. **Optional, Claude:** create an API key at [console.anthropic.com](https://console.anthropic.com) and paste it into **Settings → Keys**. Then open **Discover → Picks** and tap refresh to make your first picks.
 7. **Optional, timezone:** set it in Settings if your server's timezone differs from yours.
 8. **On your phone:** open the page → Share → *Add to Home Screen*.
 

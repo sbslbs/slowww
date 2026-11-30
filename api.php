@@ -184,8 +184,9 @@ try {
         'vote' => (function () use ($in, $state) {
             mutate(function (array &$s) use ($in) {
                 $vid = str_clean($in['vid'] ?? '', 11); $v = (int)($in['v'] ?? 0);
-                if ($v === 0) { unset($s['votes'][$vid]); return; }
+                if ($v === 0) { unset($s['votes'][$vid]); $s['ratings'] = array_values(array_filter($s['ratings'], fn($r) => !($r['vid'] === $vid && in_array($r['kind'], ['up', 'down'], true)))); return; }
                 $s['votes'][$vid] = ['v' => $v > 0 ? 1 : -1, 't' => str_clean($in['t'] ?? ''), 'c' => str_clean($in['c'] ?? '', 200), 'cid' => str_clean($in['cid'] ?? '', 40), 'q' => str_clean($in['q'] ?? '', 120), 'at' => time()];
+                rate_log($s, $vid, $v > 0 ? 'up' : 'down', str_clean($in['t'] ?? ''), str_clean($in['c'] ?? '', 200), 'player');
                 if (count($s['votes']) > 1500) { uasort($s['votes'], fn($a, $b) => $b['at'] <=> $a['at']); $s['votes'] = array_slice($s['votes'], 0, 1200, true); }
             });
             return $state();
@@ -222,6 +223,36 @@ try {
             return ['ok' => 1];
         })(),
 
+        'rate' => (function () use ($in, $state) {
+            $kind = (string)($in['kind'] ?? '');
+            if (!in_array($kind, ['hidden', 'seen', 'seen-up', 'seen-down'], true)) throw new RuntimeException('Unknown rating.');
+            mutate(function (array &$s) use ($in, $kind) {
+                $vid = str_clean($in['vid'] ?? '', 11);
+                $t = str_clean($in['t'] ?? ''); $c = str_clean($in['c'] ?? '', 200);
+                if ($kind === 'hidden') $s['dismissed'][$vid] = ['t' => $t, 'c' => $c, 'at' => time()];
+                else { $s['watched'][$vid] = true; unset($s['pos'][$vid], $s['started'][$vid]); }
+                if ($kind === 'seen-up' || $kind === 'seen-down')
+                    $s['votes'][$vid] = ['v' => $kind === 'seen-up' ? 1 : -1, 't' => $t, 'c' => $c, 'cid' => str_clean($in['cid'] ?? '', 40), 'q' => str_clean($in['q'] ?? '', 120), 'at' => time()];
+                rate_log($s, $vid, $kind, $t, $c, (string)($in['src'] ?? ''));
+            });
+            return $state();
+        })(),
+
+        'unrate' => (function () use ($in, $state) {
+            mutate(function (array &$s) use ($in) {
+                $vid = str_clean($in['vid'] ?? '', 11);
+                foreach ($s['ratings'] as $i => $r) {
+                    if ($r['vid'] !== $vid) continue;
+                    if ($r['kind'] === 'hidden') unset($s['dismissed'][$vid]);
+                    if (str_starts_with($r['kind'], 'seen')) unset($s['watched'][$vid]);
+                    if ($r['kind'] !== 'hidden' && $r['kind'] !== 'seen') unset($s['votes'][$vid]);
+                    array_splice($s['ratings'], $i, 1);
+                    return;
+                }
+            });
+            return $state() + ['msg' => 'Undone'];
+        })(),
+
         'seen' => (function () use ($in, $state) {
             mutate(function (array &$s) use ($in) { $vid = str_clean($in['vid'] ?? '', 11); $s['watched'][$vid] = true; unset($s['pos'][$vid], $s['started'][$vid]); });
             return $state() + ['msg' => 'Marked as seen'];
@@ -252,7 +283,7 @@ try {
             $d = (array)($in['data'] ?? []);
             if (!$d) throw new RuntimeException('Not a valid backup file.');
             mutate(function (array &$s) use ($d) {
-                foreach (['channels', 'ignoredSubs', 'watchlist', 'learn', 'learnLog', 'watched', 'pos', 'started', 'days', 'history', 'votes', 'feed', 'discover', 'persona'] as $k) if (isset($d[$k]) && is_array($d[$k])) $s[$k] = $d[$k];
+                foreach (['channels', 'ignoredSubs', 'watchlist', 'learn', 'learnLog', 'ratings', 'watched', 'pos', 'started', 'days', 'history', 'votes', 'feed', 'discover', 'persona'] as $k) if (isset($d[$k]) && is_array($d[$k])) $s[$k] = $d[$k];
                 if (isset($d['dismissed']) && is_array($d['dismissed'])) foreach ($d['dismissed'] as $vid => $x) $s['dismissed'][$vid] = is_array($x) ? $x : ['t' => '', 'c' => '', 'at' => 0];
                 foreach (['budget', 'hardStop', 'minDur', 'maxAge', 'feedSize', 'discoverSize', 'model', 'myChannel', 'interests', 'timezone'] as $k) if (isset($d['settings'][$k])) $s['settings'][$k] = $d['settings'][$k];
                 foreach (['budget', 'hardStop', 'minDur', 'maxAge', 'feedSize'] as $k) if (isset($d[$k]) && !is_array($d[$k])) $s['settings'][$k] = $d[$k]; // v1 backups
