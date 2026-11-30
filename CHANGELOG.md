@@ -2,6 +2,19 @@
 
 All notable changes to slowww. Versions follow `MAJOR.MINOR.PATCH`; while the major version is 0, anything can still change.
 
+## 0.7.0 · 2026-11-30
+
+Less on screen.
+
+- Header: today's watch time sits next to the logo, so the header is much smaller
+- Short explanation texts at the top of each tab are gone; Settings texts are shorter
+- Taste map: theme names left out of the map, the legend above already names them
+- Taste tab: "How your picks are found" is now "Your searches", with a one-line explanation
+- Discover: one refresh button with two choices, new channel videos or new picks; the channel settings button moved out (Manage channels is in Settings)
+- A pick's reason now sits under the buttons as a small note, without the search words, so every video card has the same layout
+- Phone buttons look like on desktop again, with an X to hide; "Try channel" is just "Try" on phones
+- My list: only Seen and Remove (Hide would also have counted as "not interested")
+
 ## 0.6.0 · 2026-11-30
 
 Discover in one list.

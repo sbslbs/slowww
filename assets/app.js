@@ -66,10 +66,11 @@ const card = (v, extra = '', why = '', label = 'Watch') => {
   return `<article class="card" data-vid="${esc(v.vid)}">
   <button class="thumb" data-play="${esc(v.vid)}" aria-label="${label} ${esc(v.title)}"><img src="${thumb(v.vid)}" alt="" loading="lazy">${d ? `<span class="dur">${clock(d)}</span>` : ''}${pc ? `<i class="prog" style="width:${pc.toFixed(1)}%"></i>` : ''}</button>
   <div><h3>${esc(v.title)}</h3><p>${esc(v.channel || '')}${v.published ? ' · ' + ago(v.published) : ''}${p && d ? ' · ' + Math.max(1, mins(d - p)) + ' min left' : p ? ' · resume at ' + clock(p) : ''}</p>
-  ${why}<div class="acts"><button class="primary" data-play="${esc(v.vid)}">${label}</button>${extra}</div></div></article>`;
+  <div class="acts"><button class="primary" data-play="${esc(v.vid)}">${label}</button>${extra}</div>${why ? `<p class="why">${esc(why)}</p>` : ''}</div></article>`;
 };
 const laterBtn = (v, src = '') => inList(v.vid) ? `<button class="act saved" data-gotolist aria-label="Saved in My list">${ico(I.check)}<span>Saved</span></button>` : `<button class="act" data-later="${esc(v.vid)}" data-src="${src}">${ico(I.bookmark)}<span>Later</span></button>`;
-const rateBtns = (v, src) => `<button class="act" data-seen="${esc(v.vid)}" data-src="${src}" title="I've seen this">${ico(I.eye)}<span>Seen</span></button><button class="act icononly" data-hide="${esc(v.vid)}" data-src="${src}" aria-label="Not interested" title="Not interested">${ico(I.x)}<span>Hide</span></button>`;
+const seenBtn = (v, src) => `<button class="act" data-seen="${esc(v.vid)}" data-src="${src}" title="I've seen this">${ico(I.eye)}<span>Seen</span></button>`;
+const rateBtns = (v, src) => `<button class="act" data-seen="${esc(v.vid)}" data-src="${src}" title="I've seen this">${ico(I.eye)}<span>Seen</span></button><button class="act icononly" data-hide="${esc(v.vid)}" data-src="${src}" aria-label="Not interested" title="Not interested">${ico(I.x)}</button>`;
 
 /* Discover: channel videos and picks in one list, ordered by when they arrived.
  * Channel videos arrive when they're published; picks arrive with their round and are spread over
@@ -152,41 +153,18 @@ function drawTaste() {
   const T = S.taste, thById = Object.fromEntries(T.themes.map(t => [t.id, t])), keys = T.themes.map(t => t.id).filter(k => T.genres.some(g => g.themes.includes(k)));
   const narrow = svg.parentElement.clientWidth < 560, PAD = TPAD, N = tasteLayout(T.genres, keys, narrow);
   tmapNodes = N;
-  // generous working area; the final view is cropped to what's drawn
-  const mx = narrow ? 60 : 170, my = 60;
+  // working area for the outlines; the final view is cropped to what's drawn
+  const mx = 40, my = 40;
   const x0 = Math.min(...N.map(n => n.x - n.r)) - mx, x1 = Math.max(...N.map(n => n.x + n.r)) + mx;
   const y0 = Math.min(...N.map(n => n.y - n.r)) - my, y1 = Math.max(...N.map(n => n.y + n.r)) + my;
   const box = [x0, y0, x1 - x0, y1 - y0], B = tasteBlobs(N, keys, box), gx = N.reduce((s, n) => s + n.x, 0) / N.length, gy = N.reduce((s, n) => s + n.y, 0) / N.length;
-  let o = '', tl = '';
-  const placed = [], ext = [Infinity, Infinity, -Infinity, -Infinity], grow = (a, b, c, d) => { ext[0] = Math.min(ext[0], a); ext[1] = Math.min(ext[1], b); ext[2] = Math.max(ext[2], c); ext[3] = Math.max(ext[3], d); };
-  measCtx.font = '600 13px "Roboto Flex", system-ui, sans-serif';
+  let o = '';
+  const ext = [Infinity, Infinity, -Infinity, -Infinity], grow = (a, b, c, d) => { ext[0] = Math.min(ext[0], a); ext[1] = Math.min(ext[1], b); ext[2] = Math.max(ext[2], c); ext[3] = Math.max(ext[3], d); };
   for (const k of keys) { const loops = B[k]; if (!loops.length) continue; const tc = themeCol(thById[k].color);
     const d = loops.map(p => 'M' + p.map(q => q[0].toFixed(1) + ',' + q[1].toFixed(1)).join('L') + 'Z').join('');
     o += `<g class="th" data-t="${esc(k)}"><path d="${d}" fill="${tc}" fill-opacity=".12" stroke="${tc}" stroke-opacity=".75" stroke-width="1.3" stroke-linejoin="round"/></g>`;
     loops.flat().forEach(p => grow(p[0], p[1], p[0], p[1]));
   }
-  // theme labels: try spots right outside the outline, all the way round; take the one that's free and faces outwards
-  for (const k of keys) { const loops = B[k]; if (!loops.length) continue; const tc = themeCol(thById[k].color), lw = measCtx.measureText(thById[k].label).width;
-    const others = keys.filter(o2 => o2 !== k).flatMap(o2 => B[o2] || []);
-    let best = null;
-    loops.forEach(loop => { const L = loop.length, step = Math.max(1, Math.floor(L / 72));
-      for (let i = 0; i < L; i += step) { const p = loop[i], a = loop[(i - 3 + L) % L], b = loop[(i + 3) % L];
-        let nx = b[1] - a[1], ny = a[0] - b[0]; const nl = Math.hypot(nx, ny) || 1; nx /= nl; ny /= nl;
-        if (insidePoly([p[0] + nx * 4, p[1] + ny * 4], loop)) { nx = -nx; ny = -ny; } // make the normal point outwards
-        let l, y; // y is the text baseline; the text box spans y-10 … y+3
-        if (Math.abs(nx) > .7) { l = nx > 0 ? p[0] + 7 : p[0] - 7 - lw; y = p[1] + 4; } else { l = p[0] - lw / 2; y = ny < 0 ? p[1] - 7 : p[1] + 16; }
-        const cl = Math.min(Math.max(l, x0 + 4), x1 - 4 - lw), cy = Math.min(Math.max(y, y0 + 14), y1 - 4);
-        let sc = Math.hypot(cl - l, cy - y) * 4;
-        const rect = [cl, cy - 10, cl + lw, cy + 3], cxr = (rect[0] + rect[2]) / 2, cyr = (rect[1] + rect[3]) / 2;
-        N.forEach(n => { const qx = Math.max(rect[0], Math.min(n.x, rect[2])), qy = Math.max(rect[1], Math.min(n.y, rect[3])); if (Math.hypot(n.x - qx, n.y - qy) < n.r + 4) sc += 1000; });
-        placed.forEach(r => { if (rect[0] < r[2] + 6 && r[0] < rect[2] + 6 && rect[1] < r[3] + 4 && r[1] < rect[3] + 4) sc += 1000; });
-        const probes = [[rect[0], rect[1]], [rect[2], rect[1]], [rect[0], rect[3]], [rect[2], rect[3]], [cxr, cyr]];
-        probes.forEach(q => { if (loops.some(lp => insidePoly(q, lp))) sc += 120; if (others.some(lp => insidePoly(q, lp))) sc += 60; });
-        const ox = cxr - gx, oy = cyr - gy, ol = Math.hypot(ox, oy) || 1; sc += 30 * (1 - (nx * ox + ny * oy) / ol);
-        if (!best || sc < best.sc) best = {sc, l: cl, y: cy, rect}; } });
-    if (!best) continue;
-    placed.push(best.rect); grow(...best.rect);
-    tl += `<g class="th" data-t="${esc(k)}"><text x="${best.l.toFixed(1)}" y="${best.y.toFixed(1)}" text-anchor="start" font-size="13" font-weight="600" fill="${tc}" class="tlabel">${esc(thById[k].label)}</text></g>`; }
   N.forEach((n, i) => { const c1 = genreCol(thById[n.themes[0]].color), c2 = n.themes[1] ? genreCol(thById[n.themes[1]].color) : null, x = n.x, y = n.y, r = n.r, h = r / 2;
     const shape = c2 ? `<circle cx="${x}" cy="${y}" r="${r}" fill="${c2}"/><path d="M${x},${y - r}A${r},${r} 0 0 0 ${x},${y + r}A${h},${h} 0 0 0 ${x},${y}A${h},${h} 0 0 1 ${x},${y - r}Z" fill="${c1}"/>` : `<circle cx="${x}" cy="${y}" r="${r}" fill="${c1}"/>`;
     const ring = n.status === 'new' ? `<circle cx="${x}" cy="${y}" r="${r + 4}" fill="none" stroke="currentColor" stroke-opacity=".8" stroke-width="1.4" stroke-dasharray="3 3"/>` : '';
@@ -194,7 +172,7 @@ function drawTaste() {
     o += `<g class="b" data-i="${i}" tabindex="0" role="button" aria-label="${esc(n.label)}" opacity="${n.status === 'dormant' ? .42 : 1}">${ring}${shape}${lines.map((ln, j) => `<text x="${x}" y="${(y + (j - (lines.length - 1) / 2) * lh + fs * .35).toFixed(1)}" text-anchor="middle" font-size="${fs}" font-weight="500" fill="#fff">${esc(ln)}</text>`).join('')}</g>`; });
   const m = 10;
   svg.setAttribute('viewBox', [ext[0] - m, ext[1] - m, ext[2] - ext[0] + 2 * m, ext[3] - ext[1] + 2 * m].map(v => v.toFixed(1)).join(' '));
-  svg.innerHTML = o + tl;
+  svg.innerHTML = o;
 }
 function showGenre(i) {
   const n = tmapNodes[i], svg = document.getElementById('tmap'); if (!n || !svg) return;
@@ -214,15 +192,15 @@ function showGenre(i) {
 const views = {
 feed() {
   const d = S.discover, run = busy.discoverRun || busy.discoverManual, due = trialDue();
+  const working = busy.refresh || run;
   const head = `<div class="headrow"><h2>Discover</h2><div class="tools">
     <button class="iconbtn" data-act="searchToggle" title="Search for a video" aria-label="Search for a video" aria-expanded="${searchOpen}">${ico(I.search)}</button>
-    <a class="btnlink iconbtn" href="#channels" title="Manage channels" aria-label="Manage channels">${ico(I.tune)}</a>
-    <button class="iconbtn" data-act="refresh" title="Check channels for new videos" aria-label="Check channels for new videos" ${busy.refresh ? 'disabled' : ''}>${busy.refresh ? '<span class="busy"></span>' : ico(I.refresh)}</button></div></div>`;
+    <div class="more"><button class="iconbtn" data-menu="1" aria-haspopup="true" aria-expanded="false" title="Refresh" aria-label="Refresh" ${working ? 'disabled' : ''}>${working ? '<span class="busy"></span>' : ico(I.refresh)}</button>
+     <div class="menu stack" role="menu"><button role="menuitem" data-act="refresh">Check your channels<span>checked ${sinceS(S.feed.at)}</span></button><button role="menuitem" data-act="picksDialog">New picks from Claude<span>${d.at ? 'last round ' + sinceS(d.at) : 'no picks yet'}</span></button></div></div></div></div>`;
   const search = searchOpen ? `<form id="searchForm" class="row two searchrow"><input name="q" type="search" enterkeyhint="search" placeholder="Search for a specific video" value="${esc(searchQ)}" aria-label="Search for a specific video"><button class="primary" ${busy.search ? 'disabled' : ''}>${busy.search ? '<span class="busy"></span>' : 'Search'}</button></form>` : '';
   if (found) return `${head}${search}<div class="bar" style="justify-content:space-between;margin:6px 0 10px"><h4 style="margin:0">${found.length} result${found.length === 1 ? '' : 's'} for “${esc(searchQ)}”</h4><button class="ghost" data-act="searchClose">Back to Discover</button></div>
-    <p class="lede">Longer videos only, in YouTube's order.</p>
     <div class="list">${found.filter(visible).map(v => card(v, laterBtn(v) + rateBtns(v, 'search'))).join('') || '<div class="empty"><b>Nothing found</b>Try other words.</div>'}</div>`;
-  if (!has('yt') || !S.channels.length) return `${head}<p class="lede">New long-form videos from channels you picked, plus a few picks from channels you don't follow yet. No Shorts, no recommendations.</p>
+  if (!has('yt') || !S.channels.length) return `${head}
     <div class="empty"><b>Set up first</b>Add your YouTube API key in <a href="#settings">Settings</a>, then your channels under <a href="#channels">Manage channels</a>.</div>`;
   const all = discoverItems(), T = S.taste, thById = Object.fromEntries(T.themes.map(t => [t.id, t])), gById = Object.fromEntries(T.genres.map(g => [g.id, g]));
   // filters: picking a chip hides its siblings and shows the next level, until it's picked again
@@ -238,15 +216,15 @@ feed() {
     ...(fTheme && thById[fTheme] ? [chip('theme', fTheme, thById[fTheme].label, `<i class="gdot" style="background:${themeCol(thById[fTheme].color)}"></i>`)] : themes.length > 1 ? themes.map(t => chip('theme', t.id, t.label, `<i class="gdot" style="background:${themeCol(t.color)}"></i>`)) : []),
     ...(fGenre && gById[fGenre] ? [chip('genre', fGenre, gById[fGenre].label, genreDot(gById[fGenre], thById))] : genres.length > 1 ? genres.map(g => chip('genre', g.id, g.label, genreDot(g, thById))) : []),
   ];
-  return `${head}${search}<p class="lede">New videos from your channels and a few picks from channels you don't follow yet · channels checked ${sinceS(S.feed.at)}${d.at ? ` · picks ${sinceS(d.at)}` : ''}.</p>
+  return `${head}${search}
   ${due.map(c => `<div class="note">You've been trying <b>${esc(c.title)}</b> for three weeks. Keep it?<div class="acts"><button data-keep="${esc(c.id)}">Keep</button><button class="ghost" data-unchan="${esc(c.id)}">Remove</button></div></div>`).join('')}
   ${run ? '<div class="note"><span class="busy"></span>Claude is updating your taste map and searching for new picks. This takes about 30 seconds.</div>' : ''}
   ${chips.length > 1 || fSrc || fTheme ? `<div class="filters" role="group" aria-label="Filter">${chips.join('')}</div>` : ''}
   <div class="list">${list.map(v => v._src === 'pick'
-      ? card(v, laterBtn(v, 'picks') + (following(v.channelId) ? '' : `<button class="act" data-follow="${esc(v.vid)}">${ico(I.plus)}<span>Try channel</span></button>`) + rateBtns(v, 'picks'), `<p class="why"><b>Pick</b> · ${esc(v.why)}${v.q ? `<em>“${esc(v.q)}”</em>` : ''}</p>`)
+      ? card(v, laterBtn(v, 'picks') + (following(v.channelId) ? '' : `<button class="act" data-follow="${esc(v.vid)}">${ico(I.plus)}<span class="lg">Try channel</span><span class="sm">Try</span></button>`) + rateBtns(v, 'picks'), v.why)
       : card(v, laterBtn(v, 'feed') + rateBtns(v, 'feed'))).join('')
     || `<div class="empty"><b>${all.length ? 'Nothing for this filter' : 'Nothing new'}</b>${all.length ? 'Tap the selected filter again to see everything.' : 'No unwatched videos right now. Good moment for <a href="#learn">something else</a>.'}</div>`}</div>
-  <div class="end">${list.length ? 'That\'s the whole list. No more scrolling.<br>' : ''}New picks come weekly. <button class="linkish" data-act="picksDialog">Get new picks now</button></div>`;
+  ${list.length ? '<div class="end">That\'s the whole list. No more scrolling.</div>' : ''}`;
 },
 taste() {
   const T = S.taste, sc = {};
@@ -255,29 +233,27 @@ taste() {
   const gById = Object.fromEntries(T.genres.map(g => [g.id, g])), thById = Object.fromEntries(T.themes.map(t => [t.id, t]));
   const qs = S.discover.queries || [];
   return `<div class="headrow"><h2>Your taste</h2><div class="tools"><button class="iconbtn" data-act="picksDialog" title="New round" aria-label="New round">${ico(I.refresh)}</button></div></div>
-  <p class="lede">Your interests as themes and micro-genres, built up round by round from what you watch, follow and rate.${T.round ? ` Round ${T.round} · ${sinceS(T.roundAt)}.` : ''}</p>
   ${T.genres.length ? `<div class="tlegend">${T.themes.map(t => `<span><i style="background:${themeCol(t.color)}"></i>${esc(t.label)}</span>`).join('')}<span><i class="newkey"></i>new</span><span><i class="dormkey"></i>dormant</span></div>
    <div class="tmap"><svg id="tmap" role="img" aria-label="Map of your themes and micro-genres"></svg></div>
-   <div id="tpanel" class="tpanel"><p class="lede" style="margin:0">Tap a bubble to see why it's there, the channels behind it and the searches it uses.</p></div>`
+   <div id="tpanel" class="tpanel"><p class="lede" style="margin:0">Tap a bubble for details.</p></div>`
    : `<div class="empty"><b>Your taste map starts with the first round</b>Tap refresh to let Claude sort what you watch into themes and micro-genres.</div>`}
-  <section class="box"><h4>How your picks are found</h4>
-   <p class="lede">Every round, Claude turns your micro-genres into searches: five for your strongest ones, two neighbouring ones and one wildcard. slowww runs them on YouTube, keeps longer videos from channels you don't follow yet, and shows up to two per search. Ratings count toward the search that found a pick; searches that do well stay.</p>
+  <section class="box"><h4>Your searches</h4>
+   <p class="lede">Claude's weekly searches for your picks. Rating a pick counts for its search.</p>
    ${qs.length ? `<div class="queries">${qs.map(q => { const x = sc[q.q] || [0, 0], g = gById[q.g]; return `<div class="q"><b>${esc(q.q)}</b><em><span class="kind ${esc(q.kind)}">${esc(q.kind)}</span>${x[0] + x[1] ? ` · ${x[0]} up / ${x[1]} down` : ''}</em><span>${g ? `${genreDot(g, thById)} ${esc(g.label)} · ` : ''}${esc(q.why)}</span></div>`; }).join('')}</div>` : '<p class="lede">No searches yet.</p>'}</section>
-  <section class="box"><h4>Your ratings</h4><p class="lede">Everything you've rated, newest first. Undo anything you rated by accident.</p>
+  <section class="box"><h4>Your ratings</h4>
    ${(S.ratings || []).slice(0, 40).map(r => `<div class="chan"><span>${esc(r.t || 'Video')}<br><small>${esc(kinds[r.kind] || r.kind)} · ${esc(r.c || '')} · ${sinceS(r.at)}</small></span><button class="ghost" data-unrate="${esc(r.vid)}">Undo</button></div>`).join('') || '<p class="lede">Nothing rated yet.</p>'}</section>`;
 },
 list() {
   const cont = startedList(), saved = S.watchlist.filter(visible);
   return `<div class="headrow"><h2>My list</h2><div class="tools"><button class="iconbtn" data-act="addLater" title="Add a video by link" aria-label="Add a video by link">${ico(I.plus)}</button></div></div>
-  <p class="lede">What you've started, and what you saved for later.</p>
   <h4>Continue watching</h4>
-  <div class="list">${cont.map(v => card(v, rateBtns(v, 'list') + `<button class="ghost" data-unstart="${esc(v.vid)}">Remove</button>`, '', 'Resume')).join('') || '<p class="lede">Videos you start show up here until you finish them.</p>'}</div>
+  <div class="list">${cont.map(v => card(v, seenBtn(v, 'list') + `<button class="ghost" data-unstart="${esc(v.vid)}">Remove</button>`, '', 'Resume')).join('') || '<p class="lede">Videos you start show up here until you finish them.</p>'}</div>
   <section class="box"><h4>Saved for later</h4>
-  <div class="list">${saved.map(v => card(v, rateBtns(v, 'list') + `<button class="ghost" data-unlater="${esc(v.vid)}">Remove</button>`, v.why ? `<p class="why">“${esc(v.why)}”</p>` : '')).join('') || '<p class="lede">Tap Later on any video to save it here.</p>'}</div></section>`;
+  <div class="list">${saved.map(v => card(v, seenBtn(v, 'list') + `<button class="ghost" data-unlater="${esc(v.vid)}">Remove</button>`, v.why || '')).join('') || '<p class="lede">Tap Later on any video to save it here.</p>'}</div></section>`;
 },
 channels() {
   const st = S.settings;
-  return `<a href="#feed" class="back">← Discover</a><h2>Manage channels</h2><p class="lede">The channels your list is made of. Fewer, better channels make a calmer list.</p>
+  return `<a href="#settings" class="back">← Settings</a><h2>Manage channels</h2>
    <form class="row two" id="chanForm"><input name="c" placeholder="@handle, channel link or UC… id" required><button class="primary" ${busy.channelAdd ? 'disabled' : ''}>Add channel</button></form>
    <div class="grid2" style="margin-bottom:16px">
     <label><span>Your own channel, to check your subscriptions</span><input data-set="myChannel" placeholder="@yourhandle" value="${esc(st.myChannel)}"></label>
@@ -291,7 +267,6 @@ channels() {
 },
 learn() {
   return `<div class="headrow"><h2>Learn instead</h2><div class="tools"><button class="iconbtn" data-act="addLearn" title="Add something to learn" aria-label="Add something to learn">${ico(I.plus)}</button></div></div>
-  <p class="lede">What you'd rather spend the time on: courses, a language app, a book. Links open outside this page. Log the time afterwards so it shows up next to your watch time.</p>
   ${learnList(false)}
   ${recentLog()}`;
 },
@@ -303,7 +278,7 @@ stats() {
   const top = {}; S.history.filter(h => last.slice(0, 7).includes(h.date)).forEach(h => top[h.channel] = (top[h.channel] || 0) + h.secs);
   const topL = Object.entries(top).sort((a, b) => b[1] - a[1]).slice(0, 5);
   const ints = {}; S.history.filter(h => last.slice(0, 7).includes(h.date) && h.intent).forEach(h => ints[h.intent] = (ints[h.intent] || 0) + h.secs);
-  return `<h2>How you've been watching</h2><p class="lede">Counted only while a video is actually playing here, on any of your devices.</p>
+  return `<h2>How you've been watching</h2>
   <div class="stats">
    <div class="stat"><b>${mins(day(today()).w)} min</b><span>watched today</span></div>
    <div class="stat"><b>${mins(wk)} min</b><span>watched, last 7 days${prev ? ` · ${wk >= prev ? '+' : '−'}${Math.abs(mins(wk - prev))} vs week before` : ''}</span></div>
@@ -335,14 +310,14 @@ settings() {
    <label style="align-self:end;display:flex;gap:10px;align-items:center;min-height:42px"><input data-set="hardStop" type="checkbox" style="width:22px;min-height:22px" ${st.hardStop ? 'checked' : ''}> Pause video at budget</label>
   </div></section>
   <section class="box"><h4>Channels</h4><div class="bar" style="margin:0"><span class="info" style="font-size:16px;color:var(--ink)">You follow ${S.channels.length} channels.</span><a class="btnlink" href="#channels">Manage channels</a></div></section>
-  <section class="box"><h4>Notes for Claude</h4><p class="lede">What the taste map can't show: languages you watch in, formats and lengths you like, things to avoid. Claude reads this every round but never changes it.</p>
+  <section class="box"><h4>Notes for Claude</h4><p class="lede">Languages, formats, things to avoid. Claude reads this but never changes it.</p>
    ${S.persona.text && !S.persona.own ? '<div class="note">This is still the summary Claude wrote in earlier versions. Trim it to what matters to you, or clear it. Your topics now live in the taste map.</div>' : ''}
    <textarea id="persona" rows="6" placeholder="e.g. English and German are both fine. Prefer calm, longer videos. No reaction videos.">${esc(S.persona.text)}</textarea>
    <div class="bar" style="margin-top:8px"><button data-act="persona">Save notes</button>${S.persona.own && S.persona.at ? `<span class="info">saved ${sinceS(S.persona.at)}</span>` : ''}</div></section>
   ${updatesSection(keyForm)}
-  <section class="box"><h4>Automatic updates</h4><p class="lede">Ask your host to call this address every few hours (a “cron job”). It refreshes your channels and, with a Claude key, makes new picks once a week. Without it, both happen when you open the page.</p>
+  <section class="box"><h4>Automatic updates</h4><p class="lede">Have your host call this address every few hours (a cron job). Without it, updates happen when you open the page.</p>
    <code>${esc(S.cronUrl)}</code></section>
-  <section class="box"><h4>Backup</h4><p class="lede">Everything is stored on your server. Export now and then anyway. Older backups from the single-file version can be imported too.</p>
+  <section class="box"><h4>Backup</h4><p class="lede">Everything is stored on your server. Export now and then anyway.</p>
    <div class="bar"><a class="btnlink" href="api.php?a=export">Export backup</a><label class="filebtn"><input type="file" id="imp" accept=".json" hidden><span>Import backup</span></label><a href="./?logout" class="ghost" style="margin-left:auto;color:var(--mute)">Log out on this device</a></div></section>
   <p class="lede" style="margin-top:28px">slowww v${esc(S.version)}</p>`;
 }};
@@ -422,7 +397,7 @@ function updatesSection(keyForm) {
       <div class="acts"><button class="primary" data-act="updateInstall" ${working ? 'disabled' : ''}>${busy.updateInstall ? '<span class="busy"></span>Installing…' : 'Install v' + esc(u.version)}</button>${u.url ? `<a class="btnlink" href="${esc(u.url)}" target="_blank" rel="noopener">View on GitHub</a>` : ''}</div></div>`;
   else if (u) status = `<p class="lede">You're up to date${S.update.checkedAt ? ' · checked ' + sinceS(S.update.checkedAt) : ''}. <button class="ghost" data-act="updateInstall" ${working ? 'disabled' : ''}>${busy.updateInstall ? 'Reinstalling…' : 'Reinstall v' + esc(u.version)}</button></p>`;
   return `<section class="box" id="updates"><h4>Updates</h4>
-   <p class="lede">You're on <b>v${esc(S.version)}</b>. New versions come from the releases of a GitHub repository. Before every update, the current version is saved as a backup. Your data stays untouched.</p>
+   <p class="lede">You're on <b>v${esc(S.version)}</b>. Updates come from GitHub releases; a backup is saved first, your data stays untouched.</p>
    <div class="grid2" style="margin-bottom:14px"><label><span>GitHub repository</span><input data-set="updateRepo" placeholder="${esc(S.defaultRepo || 'yourname/slowww')}" value="${esc(S.settings.updateRepo || '')}"></label>
     <div class="acts" style="align-self:end;margin:0"><button data-act="updateCheck" ${busy.updateCheck || !repo ? 'disabled' : ''}>${busy.updateCheck ? '<span class="busy"></span>Checking…' : 'Check for updates'}</button></div></div>
    ${status}
@@ -469,7 +444,7 @@ function meter() {
 function render() {
   if (!S) return;
   let v = location.hash.slice(1) || 'feed'; if (v === 'later') v = 'list'; if (v === 'discover' || v === 'picks') v = 'feed';
-  const view = views[v] ? v : 'feed', tab = view === 'channels' ? 'feed' : view;
+  const view = views[v] ? v : 'feed', tab = view === 'channels' ? 'settings' : view;
   document.querySelectorAll('#nav a').forEach(a => a.toggleAttribute('aria-current', a.hash === '#' + tab));
   const upd = $('#nav a[href="#settings"]'); if (upd) upd.classList.toggle('dot', !!(S.update.latest && S.update.latest.newer));
   // keep typed text in textareas across re-renders
