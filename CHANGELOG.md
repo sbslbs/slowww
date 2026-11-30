@@ -2,6 +2,15 @@
 
 All notable changes to slowww. Versions follow `MAJOR.MINOR.PATCH`; while the major version is 0, anything can still change.
 
+## 0.8.0 · 2026-12-01
+
+Five tabs and a floating bar.
+
+- Taste and Stats are now one tab, "You": your numbers, taste map, last 14 days, searches and history on one page
+- On phones, the tab bar floats as a rounded bar above the bottom edge instead of leaving an empty strip
+- The header keeps clear of the iPhone status bar, so the logo and watch time aren't blurred
+- Smaller number tiles on phones
+
 ## 0.7.0 · 2026-11-30
 
 Less on screen.
