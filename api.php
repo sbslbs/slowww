@@ -263,15 +263,33 @@ try {
             return $state();
         })(),
 
-        'prompt' => ['prompt' => build_prompt(load_state())],
+        'prompt' => (function () {
+            [$prompt, $refs] = build_prompt(load_state());
+            mutate(function (array &$x) use ($refs) { $x['taste']['refs'] = $refs; });
+            return ['prompt' => $prompt];
+        })(),
 
         'discoverRun', 'discoverManual' => (function () use ($a, $in, $state) {
-            $s = load_state();
-            need_yt($s);
-            $plan = parse_plan($a === 'discoverRun' ? call_claude($s, build_prompt($s)) : (string)($in['reply'] ?? ''));
-            $items = build_discover($s, $plan);
-            mutate(function (array &$s) use ($plan, $items, $a) { apply_plan($s, $plan, $items, $a === 'discoverRun' ? 'api' : 'manual'); });
-            return $state() + ['msg' => count($items) . ' new picks'];
+            $n = run_round($a === 'discoverRun' ? null : (string)($in['reply'] ?? ''), $a === 'discoverRun' ? 'api' : 'manual');
+            return $state() + ['msg' => "$n new picks"];
+        })(),
+
+        'genreEdit' => (function () use ($in, $state) {
+            mutate(function (array &$s) use ($in) {
+                $id = (string)($in['id'] ?? ''); $T = &$s['taste'];
+                if (!isset($T['genres'][$id]) || $T['genres'][$id]['status'] === 'archived') throw new RuntimeException('That micro-genre no longer exists.');
+                if (isset($in['label']) && trim((string)$in['label']) !== '') { $T['genres'][$id]['label'] = strtolower(str_clean($in['label'], 60)); $T['genres'][$id]['locked'] = true; }
+                if (isset($in['hidden'])) $T['genres'][$id]['hidden'] = (bool)$in['hidden'];
+                if (!empty($in['into'])) {
+                    $into = (string)$in['into'];
+                    if ($into === $id || !isset($T['genres'][$into]) || $T['genres'][$into]['status'] === 'archived') throw new RuntimeException('Pick another micro-genre to merge into.');
+                    $T['genres'][$into]['ch'] += $T['genres'][$id]['ch'];
+                    $T['genres'][$into]['vids'] = array_values(array_unique(array_merge($T['genres'][$into]['vids'], $T['genres'][$id]['vids'])));
+                    $T['genres'][$into]['locked'] = true;
+                    $T['genres'][$id]['status'] = 'archived'; $T['genres'][$id]['mergedInto'] = $into;
+                }
+            });
+            return $state() + ['msg' => 'Saved'];
         })(),
 
         'persona' => (function () use ($in, $state) {
@@ -283,7 +301,7 @@ try {
             $d = (array)($in['data'] ?? []);
             if (!$d) throw new RuntimeException('Not a valid backup file.');
             mutate(function (array &$s) use ($d) {
-                foreach (['channels', 'ignoredSubs', 'watchlist', 'learn', 'learnLog', 'ratings', 'watched', 'pos', 'started', 'days', 'history', 'votes', 'feed', 'discover', 'persona'] as $k) if (isset($d[$k]) && is_array($d[$k])) $s[$k] = $d[$k];
+                foreach (['channels', 'ignoredSubs', 'watchlist', 'learn', 'learnLog', 'ratings', 'watched', 'pos', 'started', 'days', 'history', 'votes', 'feed', 'discover', 'persona', 'taste'] as $k) if (isset($d[$k]) && is_array($d[$k])) $s[$k] = $d[$k];
                 if (isset($d['dismissed']) && is_array($d['dismissed'])) foreach ($d['dismissed'] as $vid => $x) $s['dismissed'][$vid] = is_array($x) ? $x : ['t' => '', 'c' => '', 'at' => 0];
                 foreach (['budget', 'hardStop', 'minDur', 'maxAge', 'feedSize', 'discoverSize', 'model', 'myChannel', 'interests', 'timezone'] as $k) if (isset($d['settings'][$k])) $s['settings'][$k] = $d['settings'][$k];
                 foreach (['budget', 'hardStop', 'minDur', 'maxAge', 'feedSize'] as $k) if (isset($d[$k]) && !is_array($d[$k])) $s['settings'][$k] = $d[$k]; // v1 backups

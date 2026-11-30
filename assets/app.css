@@ -219,3 +219,24 @@ button.icon svg.i{fill:none}
   .act{padding:8px 11px}
 }
 @media(prefers-reduced-motion:reduce){.countdown{animation:none}}
+
+/* v0.5: taste map */
+.tlegend{display:flex;flex-wrap:wrap;gap:8px 16px;font-size:14px;color:var(--mute);margin:4px 0 10px}
+.tlegend i{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:6px;vertical-align:-1px}
+.tlegend .newkey{border:1.4px dashed var(--mute)}.tlegend .dormkey{background:var(--mute);opacity:.45}
+.tmap{background:var(--soft);border-radius:14px;padding:6px;color:var(--ink)}
+.tmap svg{display:block;width:100%;height:auto;max-height:78vh}
+.tmap .b{cursor:pointer;transition:opacity .15s;outline:none}
+.tmap .b:focus-visible circle:last-of-type{stroke:var(--ink);stroke-width:2}
+.tmap .th{transition:opacity .15s}
+.tmap svg.dim .b:not(.hot){opacity:.22!important}.tmap svg.dim .th:not(.hot){opacity:.3}
+.tmap text{pointer-events:none}
+.tmap .tlabel{paint-order:stroke;stroke:var(--soft);stroke-width:4px;stroke-linejoin:round}
+.tpanel{padding:14px 2px 4px;min-height:120px}
+.tpanel p{margin:0 0 4px;color:var(--mute);font-size:15px}
+.tpanel .crumb{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;font-size:17px;font-weight:600;margin-bottom:6px}
+.tpanel .crumb i,.gdot{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:6px;vertical-align:-1px}
+.tpanel .crumb .sep{color:var(--mute);font-weight:400}
+.mergesel select{min-height:40px;padding:6px 10px;width:auto}
+.renameform{display:flex;gap:8px;flex-wrap:wrap}.renameform input{max-width:320px}
+.sr{position:absolute;left:-9999px}

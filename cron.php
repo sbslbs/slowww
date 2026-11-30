@@ -20,10 +20,7 @@ try {
 
     $s = load_state();
     if ($s['secrets']['yt'] !== '' && $s['secrets']['claude'] !== '' && time() - (int)$s['discover']['at'] > 7 * 86400) {
-        $plan = parse_plan(call_claude($s, build_prompt($s)));
-        $items = build_discover($s, $plan);
-        mutate(function (array &$x) use ($plan, $items) { apply_plan($x, $plan, $items, 'api'); });
-        $log[] = 'discover: ' . count($items) . ' picks';
+        $log[] = 'discover: ' . run_round(null, 'api') . ' picks';
     } else $log[] = 'discover: skipped';
 } catch (Throwable $e) {
     $log[] = 'error: ' . $e->getMessage();
