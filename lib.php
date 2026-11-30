@@ -2,7 +2,7 @@
 declare(strict_types=1);
 if (!defined('DL')) { http_response_code(404); exit; }
 
-const VERSION = '0.2.0';
+const VERSION = '0.3.0';
 const DEFAULT_REPO = '';   // e.g. 'yourname/slowww' — used when Settings → Updates is empty
 const DATA_DIR = __DIR__ . '/data';
 const STATE_FILE = DATA_DIR . '/state.php';
@@ -26,7 +26,7 @@ function defaults(): array {
         ],
         'channels' => [], 'ignoredSubs' => [], 'watchlist' => [],
         'learn' => [],
-        'watched' => [], 'dismissed' => [], 'pos' => [], 'days' => [], 'history' => [], 'votes' => [],
+        'watched' => [], 'dismissed' => [], 'pos' => [], 'started' => [], 'days' => [], 'history' => [], 'votes' => [],
         'feed' => ['at' => 0, 'items' => [], 'fails' => 0],
         'discover' => ['at' => 0, 'items' => [], 'queries' => [], 'avoid' => [], 'via' => ''],
         'persona' => ['text' => '', 'at' => 0],
@@ -488,7 +488,7 @@ function app_files(string $dir): array {
         if (!$f->isFile()) continue;
         $rel = str_replace('\\', '/', substr($f->getPathname(), strlen($dir) + 1));
         $top = explode('/', $rel)[0];
-        if (in_array($top, UPDATE_SKIP, true) || str_starts_with($top, '.')) continue;
+        if (in_array($top, UPDATE_SKIP, true) || str_starts_with($top, '.') || str_ends_with(strtolower($rel), '.md')) continue;
         $out[] = $rel;
     }
     sort($out);

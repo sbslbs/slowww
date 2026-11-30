@@ -1,6 +1,6 @@
 {
 /* ---------- basics ---------- */
-let S = null, busy = {}, subs = null, chanFilter = '', promptText = '', onConfirm = null;
+let S = null, busy = {}, subs = null, promptText = '', onConfirm = null;
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const today = () => new Date().toLocaleDateString('sv-SE');
@@ -16,7 +16,10 @@ const isWatched = v => !!(S.watched && S.watched[v]);
 const isDismissed = v => !!(S.dismissed && S.dismissed[v]);
 const voteOf = v => (S.votes && S.votes[v] && S.votes[v].v) || 0;
 const following = cid => S.channels.some(c => c.id === cid);
-const lookup = v => S.discover.items.find(x => x.vid === v) || S.feed.items.find(x => x.vid === v) || S.watchlist.find(x => x.vid === v) || S.history.find(x => x.vid === v);
+const lookup = v => S.discover.items.find(x => x.vid === v) || S.feed.items.find(x => x.vid === v) || S.watchlist.find(x => x.vid === v) || (S.started && S.started[v]) || S.history.find(x => x.vid === v);
+const startedList = () => Object.values(S.started || {}).filter(v => !isWatched(v.vid)).sort((a, b) => b.at - a.at);
+const durOf = v => v.dur || (S.started && S.started[v.vid] && S.started[v.vid].dur) || 0;
+const pct = v => { const d = durOf(v), p = S.pos[v.vid] || 0; return d && p ? Math.min(100, p / d * 100) : 0; };
 
 async function api(a, data = {}) {
   const r = await fetch('api.php', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-DL': '1'}, body: JSON.stringify({a, ...data}), credentials: 'same-origin'});
@@ -37,26 +40,29 @@ const thumbSvg = up => `<svg viewBox="0 0 24 24" aria-hidden="true"${up ? '' : '
 const voteBtns = v => { const cur = voteOf(v.vid); return `<button class="vote" data-vote="1" data-vid="${esc(v.vid)}" aria-pressed="${cur > 0}" aria-label="More like this" title="More like this">${thumbSvg(true)}</button><button class="vote down" data-vote="-1" data-vid="${esc(v.vid)}" aria-pressed="${cur < 0}" aria-label="Less like this" title="Less like this">${thumbSvg(false)}</button>`; };
 
 /* ---------- views ---------- */
-const card = (v, extra = '', why = '') => `<article class="card">
-  <button class="thumb" data-play="${esc(v.vid)}" aria-label="Watch ${esc(v.title)}"><img src="${thumb(v.vid)}" alt="" loading="lazy">${v.dur ? `<span class="dur">${clock(v.dur)}</span>` : ''}</button>
-  <div><h3>${esc(v.title)}</h3><p>${esc(v.channel || '')}${v.published ? ' · ' + ago(v.published) : ''}${S.pos[v.vid] ? ' · resume at ' + clock(S.pos[v.vid]) : ''}</p>
-  ${why}<div class="acts"><button class="primary" data-play="${esc(v.vid)}">Watch</button>${extra}</div></div></article>`;
+const card = (v, extra = '', why = '', label = 'Watch') => { const d = durOf(v), p = S.pos[v.vid] || 0, pc = pct(v); return `<article class="card">
+  <button class="thumb" data-play="${esc(v.vid)}" aria-label="${label} ${esc(v.title)}"><img src="${thumb(v.vid)}" alt="" loading="lazy">${d ? `<span class="dur">${clock(d)}</span>` : ''}${pc ? `<i class="prog" style="width:${pc.toFixed(1)}%"></i>` : ''}</button>
+  <div><h3>${esc(v.title)}</h3><p>${esc(v.channel || '')}${v.published ? ' · ' + ago(v.published) : ''}${p && d ? ' · ' + Math.max(1, mins(d - p)) + ' min left' : p ? ' · resume at ' + clock(p) : ''}</p>
+  ${why}<div class="acts"><button class="primary" data-play="${esc(v.vid)}">${label}</button>${extra}</div></div></article>`; };
+
+const dotsSvg = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>';
+const menuItems = (v, {votes = true, dismiss = true} = {}) => { const id = esc(v.vid), cur = voteOf(v.vid);
+  return [['Already seen', `data-seen="${id}"`], ...(votes ? [['More like this', `data-vote="1" data-vid="${id}"`, cur > 0], ['Less like this', `data-vote="-1" data-vid="${id}"`, cur < 0]] : []), ...(dismiss ? [['Not interested', `data-dismiss="${id}"`]] : [])]; };
+const more = (v, items) => `<div class="more"><button class="ghost icon" data-menu="${esc(v.vid)}" aria-label="More options" aria-haspopup="menu" aria-expanded="false">${dotsSvg}</button><div class="menu" role="menu">${items.map(([l, attrs, on]) => `<button role="menuitem" ${attrs}${on ? ' aria-checked="true"' : ''}>${l}${on ? ' <span aria-hidden="true">✓</span>' : ''}</button>`).join('')}</div></div>`;
 
 const trialDue = () => S.channels.filter(c => c.trial && Date.now() / 1000 - c.trial > 21 * 86400);
 
 const views = {
 feed() {
   if (!has('yt') || !S.channels.length) return `<h2>Your channels</h2><p class="lede">Only new long-form uploads from channels you picked. No Shorts, no recommendations.</p>
-    <div class="empty"><b>Set up first</b>Add your YouTube API key and your channels in <a href="#settings">Settings</a>. Until then, <a href="#later">Later</a> works with plain links.</div>`;
+    <div class="empty"><b>Set up first</b>Add your YouTube API key in <a href="#settings">Settings</a>, then your channels under <a href="#channels">Manage channels</a>. Until then, <a href="#list">My list</a> works with plain links.</div>`;
   const pool = S.feed.items.filter(v => !isWatched(v.vid) && !isDismissed(v.vid) && voteOf(v.vid) >= 0);
-  const chans = [...new Set(pool.map(v => v.channel))].sort((a, b) => a.localeCompare(b));
-  const shown = pool.filter(v => !chanFilter || v.channel === chanFilter).slice(0, S.settings.feedSize);
+  const shown = pool.slice(0, S.settings.feedSize);
   const due = trialDue();
   return `<h2>Your channels</h2><p class="lede">The ${S.settings.feedSize} newest unwatched videos from the last ${S.settings.maxAge} days. When you reach the end, that's it.</p>
   ${due.map(c => `<div class="note">You've been trying <b>${esc(c.title)}</b> for three weeks. Keep it?<div class="acts"><button data-keep="${esc(c.id)}">Keep</button><button class="ghost" data-unchan="${esc(c.id)}">Remove</button></div></div>`).join('')}
-  <div class="bar"><button data-act="refresh" ${busy.refresh ? 'disabled' : ''}>${busy.refresh ? '<span class="busy"></span>Updating…' : 'Update'}</button><span class="info">updated ${sinceS(S.feed.at)}</span></div>
-  ${chans.length > 1 ? `<div class="bar"><button class="chip" aria-pressed="${!chanFilter}" data-chan="">All</button>${chans.map(c => `<button class="chip" aria-pressed="${c === chanFilter}" data-chan="${esc(c)}">${esc(c)}</button>`).join('')}</div>` : ''}
-  <div class="list">${shown.map(v => card(v, `<button data-later="${esc(v.vid)}">Later</button>${voteBtns(v)}<button class="ghost" data-dismiss="${esc(v.vid)}">Not interested</button>`)).join('') || '<div class="empty"><b>Nothing new</b>Your channels have no unwatched videos right now. Good moment for <a href="#learn">something else</a>.</div>'}</div>
+  <div class="bar"><button data-act="refresh" ${busy.refresh ? 'disabled' : ''}>${busy.refresh ? '<span class="busy"></span>Updating…' : 'Update'}</button><span class="info">updated ${sinceS(S.feed.at)}</span><a class="btnlink" href="#channels" style="margin-left:auto">Manage channels</a></div>
+  <div class="list">${shown.map(v => card(v, `<button data-later="${esc(v.vid)}">Later</button>${more(v, menuItems(v))}`)).join('') || '<div class="empty"><b>Nothing new</b>Your channels have no unwatched videos right now. Good moment for <a href="#learn">something else</a>.</div>'}</div>
   ${shown.length ? '<div class="end">That\'s the whole list. No more scrolling.</div>' : ''}`;
 },
 discover() {
@@ -71,7 +77,7 @@ discover() {
   ${!has('yt') ? '<div class="note alert">Discover needs your YouTube API key (Settings).</div>' : ''}
   <div class="bar">${btn}<span class="info">${d.at ? `last picks ${sinceS(d.at)} · ${d.via === 'api' ? 'automatic' : 'by hand'} · ${d.queries.length} searches` : 'no picks yet'}${has('claude') ? ' · renews weekly' : ''}</span></div>
   <div class="list">${items.map(v => card(v,
-      `<button data-later="${esc(v.vid)}">Later</button>${following(v.channelId) ? '<button disabled>Following</button>' : `<button data-follow="${esc(v.vid)}">Try channel</button>`}${voteBtns(v)}`,
+      `<button data-later="${esc(v.vid)}">Later</button>${following(v.channelId) ? '<button disabled>Following</button>' : `<button data-follow="${esc(v.vid)}">Try channel</button>`}${voteBtns(v)}${more(v, menuItems(v, {votes: false}))}`,
       `<p class="why">${esc(v.why)}${v.q ? `<em>“${esc(v.q)}”</em>` : ''}</p>`)).join('')
     || `<div class="empty"><b>${d.at ? 'All rated or watched' : 'No picks yet'}</b>${has('claude') ? 'Make new picks whenever you like, or wait for next week.' : 'Use “Make picks with Claude” below. Takes a minute.'}</div>`}</div>
   <section class="box"><h4>Your taste profile</h4><p class="lede">Claude writes this from what you watch, follow and rate, and rewrites it with every round. Edit it if something's off; your version is the starting point next time.</p>
@@ -92,10 +98,28 @@ discover() {
    ${promptText ? `<details><summary>Show prompt</summary><textarea readonly rows="10" id="promptBox">${esc(promptText)}</textarea></details>` : ''}
   </section>`;
 },
-later() {
-  return `<h2>Watch later</h2><p class="lede">Paste any video you came across and note why you want to see it. You'll see that reason again before you press play.</p>
+list() {
+  const cont = startedList();
+  return `<h2>My list</h2><p class="lede">What you've started, and what you saved for later.</p>
+  <h4>Continue watching</h4>
+  <div class="list">${cont.map(v => card(v, `<button class="ghost" data-unstart="${esc(v.vid)}">Remove</button>${more(v, menuItems(v, {dismiss: false}))}`, '', 'Resume')).join('') || '<p class="lede">Videos you start show up here until you finish them.</p>'}</div>
+  <section class="box"><h4>Saved for later</h4><p class="lede">Paste any video you came across and note why you want to see it. You'll see that reason again before you press play.</p>
   <form class="row" id="laterForm"><input name="url" placeholder="YouTube link" required inputmode="url"><input name="why" placeholder="Why do I want to watch this?"><button class="primary">Add</button></form>
-  <div class="list">${S.watchlist.filter(v => !isWatched(v.vid)).map(v => card(v, `${voteBtns(v)}<button class="ghost" data-unlater="${esc(v.vid)}">Remove</button>`, v.why ? `<p class="why">“${esc(v.why)}”</p>` : '')).join('') || '<div class="empty"><b>Empty</b>Save videos here instead of watching them right away.</div>'}</div>`;
+  <div class="list">${S.watchlist.filter(v => !isWatched(v.vid)).map(v => card(v, `<button class="ghost" data-unlater="${esc(v.vid)}">Remove</button>${more(v, menuItems(v, {dismiss: false}))}`, v.why ? `<p class="why">“${esc(v.why)}”</p>` : '')).join('') || '<div class="empty"><b>Nothing saved</b>Save videos here instead of watching them right away.</div>'}</div></section>`;
+},
+channels() {
+  const st = S.settings;
+  return `<a href="#feed" class="back">← Channels</a><h2>Manage channels</h2><p class="lede">The channels your list is made of. Fewer, better channels make a calmer list.</p>
+   <form class="row two" id="chanForm"><input name="c" placeholder="@handle, channel link or UC… id" required><button class="primary" ${busy.channelAdd ? 'disabled' : ''}>Add channel</button></form>
+   <div class="grid2" style="margin-bottom:16px">
+    <label><span>Your own channel, to check your subscriptions</span><input data-set="myChannel" placeholder="@yourhandle" value="${esc(st.myChannel)}"></label>
+    <div class="acts" style="align-self:end;margin:0"><button data-act="subsCheck" ${busy.subsCheck ? 'disabled' : ''}>${busy.subsCheck ? 'Checking…' : 'Check subscriptions'}</button>
+     <label class="filebtn"><input type="file" id="csv" accept=".csv,text/csv" hidden><span>Import CSV</span></label></div>
+   </div>
+   ${subs ? `<div class="note"><b>${subs.length ? `${subs.length} subscriptions aren't in your list yet` : 'No new subscriptions.'}</b>${subs.map(c => `<div class="chan"><span>${esc(c.title)}</span><span class="acts"><button data-addsub="${esc(c.id)}">Add</button><button class="ghost" data-ignoresub="${esc(c.id)}">Ignore</button></span></div>`).join('')}</div>` : ''}
+   <section class="box"><div class="bar" style="justify-content:space-between"><h4 style="margin:0">Following ${S.channels.length}</h4>${S.channels.length > 8 ? '<input id="chanSearch" type="search" placeholder="Search channels" style="max-width:260px">' : ''}</div>
+   ${S.channels.map(c => `<div class="chan" data-name="${esc((c.title || '').toLowerCase())}"><span>${esc(c.title || c.id)}${c.trial ? `<br><small>trying since ${new Date(c.trial * 1000).toLocaleDateString('en-GB')}</small>` : ''}</span><span class="acts">${c.trial ? `<button data-keep="${esc(c.id)}">Keep</button>` : ''}<button class="ghost" data-unchan="${esc(c.id)}">Remove</button></span></div>`).join('') || '<p class="lede">No channels yet. Add one above, check your subscriptions, or import your subscriptions.csv from Google Takeout.</p>'}
+   </section>`;
 },
 learn() {
   return `<h2>Learn instead</h2><p class="lede">What you'd rather spend the time on: courses, a language app, a book. Links open outside this page. Log the time afterwards so it shows up next to your watch time.</p>
@@ -129,12 +153,7 @@ settings() {
   const st = S.settings;
   const keyForm = (k, label, hint, help) => `<form class="row two" data-secret="${k}"><label><span>${label} ${has(k) ? `· saved (${esc(S.has[k + 'Hint'])})` : '· not set'}</span><input name="v" type="password" autocomplete="off" placeholder="${has(k) ? 'Paste a new key to replace' : hint}"></label><div class="acts" style="align-self:end;margin:0"><button class="primary">Save</button>${has(k) ? `<button type="button" class="ghost" data-clear="${k}">Remove</button>` : ''}</div></form>${help}`;
   return `<h2>Settings</h2>
-  <details class="note" ${has('yt') ? '' : 'open'}><summary>First-time setup</summary><ol>
-   <li><b>YouTube API key:</b> in the <a href="https://console.cloud.google.com/apis/library/youtube.googleapis.com" target="_blank" rel="noopener">Google Cloud Console</a>, create a project, enable “YouTube Data API v3”, then Credentials → Create API key → restrict it to that API. It stays on your server.</li>
-   <li><b>Channels:</b> either enter your own channel below and check your subscriptions (they must be set to public), or import <code>subscriptions.csv</code> from <a href="https://takeout.google.com" target="_blank" rel="noopener">Google Takeout</a>. Then remove what you don't actually care about.</li>
-   <li><b>Claude (optional):</b> with an API key from <a href="https://console.anthropic.com" target="_blank" rel="noopener">console.anthropic.com</a>, new picks and profile updates happen automatically each week. Without it, use the by-hand flow in Discover.</li>
-   <li><b>On your phone:</b> open this page in Safari → Share → Add to Home Screen.</li>
-  </ol></details>
+  ${!has('yt') ? '<div class="note">New here? <button class="linkbtn" data-act="guide">Open the setup guide</button></div>' : ''}
   <h4>Keys</h4>
   ${keyForm('yt', 'YouTube Data API key', 'AIza…', '')}
   ${keyForm('claude', 'Claude API key (optional)', 'sk-ant-…', `<label style="max-width:360px;margin:-8px 0 20px"><span>Claude model</span><input data-set="model" value="${esc(st.model)}"></label>`)}
@@ -144,27 +163,35 @@ settings() {
    <label><span>Channel videos from the last (days)</span><input data-set="maxAge" type="number" min="1" value="${st.maxAge}"></label>
    <label><span>Videos in the channel list</span><input data-set="feedSize" type="number" min="3" max="50" value="${st.feedSize}"></label>
    <label><span>Picks per Discover round</span><input data-set="discoverSize" type="number" min="4" max="30" value="${st.discoverSize}"></label>
-   <label><span>Timezone (empty = server default)</span><input data-set="timezone" placeholder="e.g. America/New_York" value="${esc(st.timezone || '')}"></label>
+   <label><span>Timezone</span>${tzSelect(st.timezone || '')}</label>
    <label style="align-self:end;display:flex;gap:10px;align-items:center;min-height:42px"><input data-set="hardStop" type="checkbox" style="width:22px;min-height:22px" ${st.hardStop ? 'checked' : ''}> Pause video at budget</label>
   </div></section>
-  <section class="box"><h4>Channels (${S.channels.length})</h4>
-   <form class="row two" id="chanForm"><input name="c" placeholder="@handle, channel link or UC… id" required><button class="primary" ${busy.channelAdd ? 'disabled' : ''}>Add</button></form>
-   <div class="grid2" style="margin-bottom:16px">
-    <label><span>Your own channel, to check subscriptions</span><input data-set="myChannel" placeholder="@yourhandle" value="${esc(st.myChannel)}"></label>
-    <div class="acts" style="align-self:end;margin:0"><button data-act="subsCheck" ${busy.subsCheck ? 'disabled' : ''}>${busy.subsCheck ? 'Checking…' : 'Check for new subscriptions'}</button>
-     <label style="margin:0"><input type="file" id="csv" accept=".csv,text/csv" hidden><span class="chip" style="display:inline-grid;place-items:center;border:1px solid var(--line);border-radius:8px;min-height:40px;padding:0 14px;color:var(--ink);cursor:pointer;font-size:16px;font-weight:400">Import CSV</span></label></div>
-   </div>
-   ${subs ? `<div class="note"><b>${subs.length ? `${subs.length} subscriptions not in your list` : 'No new subscriptions.'}</b>${subs.map(c => `<div class="chan"><span>${esc(c.title)}</span><span class="acts"><button data-addsub="${esc(c.id)}">Add</button><button class="ghost" data-ignoresub="${esc(c.id)}">Ignore</button></span></div>`).join('')}</div>` : ''}
-   ${S.channels.map(c => `<div class="chan"><span>${esc(c.title || c.id)}${c.trial ? `<br><small>trying since ${new Date(c.trial * 1000).toLocaleDateString('en-GB')}</small>` : ''}</span><span class="acts">${c.trial ? `<button data-keep="${esc(c.id)}">Keep</button>` : ''}<button class="ghost" data-unchan="${esc(c.id)}">Remove</button></span></div>`).join('') || '<p class="lede">No channels yet.</p>'}
-  </section>
+  <section class="box"><h4>Channels</h4><div class="bar" style="margin:0"><span class="info" style="font-size:16px;color:var(--ink)">You follow ${S.channels.length} channels.</span><a class="btnlink" href="#channels">Manage channels</a></div></section>
   <section class="box"><h4>Automatic updates</h4><p class="lede">Ask your host to call this address every few hours (a “cron job”). It refreshes your channels and, with a Claude key, makes new picks once a week. Without it, both happen when you open the page.</p>
    <code>${esc(S.cronUrl)}</code></section>
   ${updatesSection(keyForm)}
   <section class="box"><h4>Backup</h4><p class="lede">Everything is stored on your server. Export now and then anyway. Older backups from the single-file version can be imported too.</p>
-   <div class="bar"><a class="btnlink" href="api.php?a=export">Export backup</a><label style="margin:0"><input type="file" id="imp" accept=".json" hidden><span class="chip" style="display:inline-grid;place-items:center;border:1px solid var(--line);border-radius:8px;min-height:40px;padding:0 14px;color:var(--ink);cursor:pointer;font-size:16px;font-weight:400">Import backup</span></label><a href="./?logout" class="ghost" style="margin-left:auto;color:var(--mute)">Log out on this device</a></div></section>
-  <p class="lede" style="margin-top:28px">slowww v${esc(S.version)}</p>`;
+   <div class="bar"><a class="btnlink" href="api.php?a=export">Export backup</a><label class="filebtn"><input type="file" id="imp" accept=".json" hidden><span>Import backup</span></label><a href="./?logout" class="ghost" style="margin-left:auto;color:var(--mute)">Log out on this device</a></div></section>
+  <div class="bar" style="margin-top:28px"><button data-act="guide">Setup guide</button><span class="info">slowww v${esc(S.version)}</span></div>`;
 }};
 
+function tzSelect(cur) {
+  let zones = []; try { zones = Intl.supportedValuesOf('timeZone'); } catch (e) {}
+  if (cur && !zones.includes(cur)) zones.push(cur);
+  const dev = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone; } catch (e) { return ''; } })();
+  const groups = {}; zones.forEach(z => { const g = z.includes('/') ? z.split('/')[0] : 'Other'; (groups[g] = groups[g] || []).push(z); });
+  return `<select data-set="timezone"><option value="">Server default</option>${dev ? `<option value="${esc(dev)}"${cur === dev ? ' selected' : ''}>This device: ${esc(dev.replace(/_/g, ' '))}</option>` : ''}${Object.keys(groups).sort().map(g => `<optgroup label="${esc(g)}">${groups[g].map(z => `<option value="${esc(z)}"${z === cur && z !== dev ? ' selected' : ''}>${esc(z.replace(/_/g, ' '))}</option>`).join('')}</optgroup>`).join('')}</select>`;
+}
+function openGuide() {
+  $('#dlgBody').innerHTML = `<div class="dlghead"><h3>Setup guide</h3><button class="ghost icon" data-act="cancel" aria-label="Close">${closeSvg}</button></div><ol class="guide">
+   <li><b>YouTube API key.</b> In the <a href="https://console.cloud.google.com/apis/library/youtube.googleapis.com" target="_blank" rel="noopener">Google Cloud Console</a>, create a project, enable “YouTube Data API v3”, then Credentials → Create API key → restrict it to that API. Paste it under Settings → Keys. It stays on your server.</li>
+   <li><b>Channels.</b> Under <a href="#channels" data-act="cancel">Manage channels</a>, enter your own channel and check your subscriptions (they must be public), or import <code>subscriptions.csv</code> from <a href="https://takeout.google.com" target="_blank" rel="noopener">Google Takeout</a>. Then remove what you don't really care about.</li>
+   <li><b>Claude (optional).</b> With an API key from <a href="https://console.anthropic.com" target="_blank" rel="noopener">console.anthropic.com</a>, picks and your taste profile update weekly on their own. Without one, use the by-hand flow in Discover.</li>
+   <li><b>Your phone.</b> Open this page in Safari → Share → Add to Home Screen.</li>
+   <li><b>Updates.</b> Enter the GitHub repository under Settings → Updates to install new versions with one tap.</li></ol>`;
+  dlg.showModal();
+}
+const closeSvg = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>';
 const fmtDate = t => new Date(typeof t === 'number' ? t * 1000 : t).toLocaleDateString('en-GB', {day: 'numeric', month: 'short', year: 'numeric'});
 function updatesSection(keyForm) {
   const u = S.update.latest, repo = S.settings.updateRepo || S.defaultRepo || '';
@@ -210,8 +237,9 @@ function meter() {
 }
 function render() {
   if (!S) return;
-  const v = location.hash.slice(1) || 'feed', view = views[v] ? v : 'feed';
-  document.querySelectorAll('#nav a').forEach(a => a.toggleAttribute('aria-current', a.hash === '#' + view));
+  let v = location.hash.slice(1) || 'feed'; if (v === 'later') v = 'list';
+  const view = views[v] ? v : 'feed', tab = view === 'channels' ? 'feed' : view;
+  document.querySelectorAll('#nav a').forEach(a => a.toggleAttribute('aria-current', a.hash === '#' + tab));
   const upd = $('#nav a[href="#settings"]'); if (upd) upd.classList.toggle('dot', !!(S.update.latest && S.update.latest.newer));
   // keep typed text in textareas across re-renders
   const keep = {}; ['persona', 'interests', 'reply'].forEach(id => { const e = document.getElementById(id); if (e && e.dataset.dirty) keep[id] = e.value; });
@@ -243,7 +271,10 @@ const curPos = () => { try { return Math.floor(P.getCurrentTime()); } catch (e) 
 function flush() {
   if (!pending || !cur) return;
   const secs = pending; pending = 0;
-  api('watch', {vid: cur.vid, secs, d: today(), sid, t: cur.title, c: cur.channel || '', intent, pos: curPos()}).catch(() => { pending += secs; });
+  let dur = 0; try { dur = Math.round(P.getDuration()) || 0; } catch (e) {}
+  if (dur && !cur.dur) cur.dur = dur;
+  api('watch', {vid: cur.vid, secs, d: today(), sid, t: cur.title, c: cur.channel || '', cid: cur.channelId || '', dur: cur.dur || dur, intent, pos: curPos()}).catch(() => { pending += secs; });
+  if (!isWatched(cur.vid)) { S.started = S.started && !Array.isArray(S.started) ? S.started : {}; S.started[cur.vid] = {vid: cur.vid, title: cur.title, channel: cur.channel || '', channelId: cur.channelId || '', dur: cur.dur || dur, at: Date.now() / 1000}; }
 }
 async function play(vid) {
   cur = lookup(vid) || {vid, title: 'Video', channel: ''}; sess = 0; pending = 0; sid = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -272,7 +303,7 @@ function finish(ended) {
   const done = ended || pct > .92;
   flush();
   api('pos', done ? {vid: cur.vid, done: 1} : {vid: cur.vid, t: curPos()}).catch(() => {});
-  if (done) S.watched[cur.vid] = true; else S.pos[cur.vid] = curPos();
+  if (done) { S.watched[cur.vid] = true; if (S.started) delete S.started[cur.vid]; } else S.pos[cur.vid] = curPos();
   if (sess > 5) S.history.unshift({sid, vid: cur.vid, title: cur.title, channel: cur.channel || '', date: today(), secs: sess, intent});
   try { P.destroy(); } catch (e) {} P = null; // remove the player before YouTube's end screen can show suggestions
   if (ended) {
@@ -288,7 +319,9 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) flush
 
 /* ---------- events ---------- */
 document.addEventListener('click', async e => {
-  const t = e.target.closest('button,[data-chan]'); if (!t) return; const ds = t.dataset;
+  if (!e.target.closest('.more')) closeMenus();
+  const t = e.target.closest('button,a[data-act]'); if (!t) return; const ds = t.dataset;
+  if (t.closest('.menu')) closeMenus();
   if (ds.play) { e.preventDefault(); ask(ds.play); }
   else if (ds.go) { dlg.close(); play(ds.go); }
   else if (ds.intent !== undefined) { intent = ds.intent; t.parentElement.querySelectorAll('.chip').forEach(c => c.setAttribute('aria-pressed', c === t)); }
@@ -299,6 +332,7 @@ document.addEventListener('click', async e => {
     t.parentElement.querySelectorAll('.vote').forEach(b => b.setAttribute('aria-pressed', voteOf(ds.vid) === +b.dataset.vote));
     act('vote', {vid: ds.vid, v: nv, t: v.title || '', c: v.channel || '', cid: v.channelId || '', q: v.q || ''}, {quiet: true, noRender: true});
     if (nv < 0 && !$('#player').classList.contains('on')) toast('Noted. Fewer like this.');
+    if (t.getAttribute('role') === 'menuitem') render();
   }
   else if (ds.act === 'cancel') dlg.close();
   else if (ds.act === 'confirmOk') { dlg.close(); const f = onConfirm; onConfirm = null; if (f) f(); }
@@ -322,7 +356,10 @@ document.addEventListener('click', async e => {
   else if (ds.addsub) { const c = subs.find(x => x.id === ds.addsub); subs = subs.filter(x => x.id !== ds.addsub); act('channelAdd', {id: c.id, title: c.title}); }
   else if (ds.ignoresub) { subs = subs.filter(x => x.id !== ds.ignoresub); act('subsIgnore', {id: ds.ignoresub}, {quiet: true}); }
   else if (ds.clear) act('secrets', {[ds.clear]: ''});
-  else if (ds.chan !== undefined) { chanFilter = ds.chan; render(); }
+  else if (ds.menu) { const m = t.parentElement, open = !m.classList.contains('open'); closeMenus(); m.classList.toggle('open', open); t.setAttribute('aria-expanded', open); }
+  else if (ds.seen) { S.watched[ds.seen] = true; render(); act('seen', {vid: ds.seen}, {quiet: true}); toast('Marked as seen'); }
+  else if (ds.unstart) { if (S.started) delete S.started[ds.unstart]; delete S.pos[ds.unstart]; render(); act('startedRemove', {vid: ds.unstart}, {quiet: true}); }
+  else if (ds.act === 'guide') openGuide();
   else if (ds.later) { const v = lookup(ds.later); if (v) act('laterAdd', {item: v}); }
   else if (ds.follow) { const v = lookup(ds.follow); if (v) act('channelAdd', {id: v.channelId, title: v.channel, trial: 1}); }
   else if (ds.dismiss) { const v = lookup(ds.dismiss) || {}; S.dismissed[ds.dismiss] = {t: v.title}; render(); act('dismiss', {vid: ds.dismiss, t: v.title || '', c: v.channel || ''}, {quiet: true}); }
@@ -334,7 +371,12 @@ document.addEventListener('click', async e => {
 });
 $('#pClose').onclick = () => P ? finish(false) : closePlayer();
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('#player').classList.contains('on') && !dlg.open) P ? finish(false) : closePlayer(); });
-document.addEventListener('input', e => { if (['persona', 'interests', 'reply'].includes(e.target.id)) e.target.dataset.dirty = 1; });
+document.addEventListener('input', e => {
+  if (['persona', 'interests', 'reply'].includes(e.target.id)) e.target.dataset.dirty = 1;
+  if (e.target.id === 'chanSearch') { const q = e.target.value.trim().toLowerCase(); document.querySelectorAll('.chan[data-name]').forEach(r => { r.hidden = !!q && !r.dataset.name.includes(q); }); }
+});
+function closeMenus() { document.querySelectorAll('.more.open').forEach(m => { m.classList.remove('open'); const b = m.querySelector('[data-menu]'); if (b) b.setAttribute('aria-expanded', 'false'); }); }
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeMenus(); });
 
 document.addEventListener('submit', e => {
   e.preventDefault(); const f = e.target, fd = new FormData(f);
