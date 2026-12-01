@@ -2,7 +2,7 @@
 declare(strict_types=1);
 if (!defined('DL')) { http_response_code(404); exit; }
 
-const VERSION = '0.10.2';
+const VERSION = '0.11.0';
 const DEFAULT_REPO = '';   // e.g. 'yourname/slowww' — used when Settings → Updates is empty
 const DATA_DIR = __DIR__ . '/data';
 const STATE_FILE = DATA_DIR . '/state.php';
@@ -26,7 +26,7 @@ function defaults(): array {
         ],
         'channels' => [], 'ignoredSubs' => [], 'watchlist' => [],
         'learn' => [],
-        'watched' => [], 'dismissed' => [], 'pos' => [], 'started' => [], 'learnLog' => [], 'ratings' => [], 'days' => [], 'history' => [], 'votes' => [],
+        'watched' => [], 'dismissed' => [], 'pos' => [], 'started' => [], 'learnLog' => [], 'ratings' => [], 'days' => [], 'history' => [], 'votes' => [], 'chanSeen' => [],
         'feed' => ['at' => 0, 'items' => [], 'fails' => 0],
         'discover' => ['at' => 0, 'items' => [], 'queries' => [], 'avoid' => [], 'via' => ''],
         // words on the "why are you watching" field, one list per corner; Claude freshens them each round
@@ -307,10 +307,10 @@ function prompt_refs(array $s): array {
     };
     foreach (array_slice($s['history'], 0, 50) as $h) {
         $v = $s['votes'][$h['vid']]['v'] ?? 0;
-        $add($h['vid'], $h['title'], $h['channel'], '', max(1, (int)round($h['secs'] / 60)) . ' min watched' . (!empty($h['intent']) ? ', reason: ' . $h['intent'] : '') . ($v > 0 ? ', rated worth it' : ($v < 0 ? ', rated not worth it' : '')));
+        $add($h['vid'], $h['title'], $h['channel'], '', max(1, (int)round($h['secs'] / 60)) . ' min watched' . (!empty($h['intent']) ? ', reason: ' . $h['intent'] : '') . ($v > 1 ? ', rated really good' : ($v > 0 ? ', rated worth it' : ($v < 0 ? ', rated not worth it' : ''))));
     }
     $votes = $s['votes']; uasort($votes, fn($a, $b) => ($b['at'] ?? 0) <=> ($a['at'] ?? 0));
-    foreach (array_slice($votes, 0, 40, true) as $vid => $v) $add((string)$vid, $v['t'] ?? '', $v['c'] ?? '', $v['cid'] ?? '', $v['v'] > 0 ? 'liked' . (!empty($v['q']) ? ' (found via "' . $v['q'] . '")' : '') : 'disliked' . (!empty($v['q']) ? ' (found via "' . $v['q'] . '")' : ''));
+    foreach (array_slice($votes, 0, 40, true) as $vid => $v) $add((string)$vid, $v['t'] ?? '', $v['c'] ?? '', $v['cid'] ?? '', $v['v'] > 0 ? ($v['v'] > 1 ? 'loved' : 'liked') . (!empty($v['q']) ? ' (found via "' . $v['q'] . '")' : '') : 'disliked' . (!empty($v['q']) ? ' (found via "' . $v['q'] . '")' : ''));
     foreach (array_slice($s['watchlist'], 0, 15) as $w) $add($w['vid'], $w['title'] ?? '', $w['channel'] ?? '', $w['channelId'] ?? '', 'saved for later' . (!empty($w['why']) ? ': ' . $w['why'] : ''));
     $dis = $s['dismissed']; uasort($dis, fn($a, $b) => ($b['at'] ?? 0) <=> ($a['at'] ?? 0));
     foreach (array_slice($dis, 0, 20, true) as $vid => $d) if (!empty($d['t'])) $add((string)$vid, $d['t'], $d['c'] ?? '', '', 'marked not interested');
@@ -495,7 +495,7 @@ function taste_view(array $s): array {
         $score = 0; $r = 0; $p = 0;
         foreach ($g['vids'] as $vid) {
             $score += $mins[$vid] ?? 0;
-            $v = $s['votes'][$vid] ?? null; if ($v) $score += ($v['v'] > 0 ? 8 : -8) * 0.5 ** ((($now - ($v['at'] ?? $now)) / $day) / 60);
+            $v = $s['votes'][$vid] ?? null; if ($v) $score += ($v['v'] > 1 ? 14 : ($v['v'] > 0 ? 8 : -8)) * 0.5 ** ((($now - ($v['at'] ?? $now)) / $day) / 60);
             if (isset($saved[$vid])) $score += 3;
         }
         foreach ($g['ch'] as $cid => $title) { if (isset($followed[$cid])) $score += 6; $score += ($byChannel[$title] ?? 0) * 0.5; $r += $recent[$title] ?? 0; $p += $prior[$title] ?? 0; }
@@ -750,6 +750,15 @@ function app_files(string $dir): array {
     }
     sort($out);
     return $out;
+}
+
+// Channels carry the time they were added, so "quiet lately" can tell new channels from forgotten ones.
+// Channels from before 0.11.0 (or from an import) get the time this first runs.
+function stamp_channels(array $s): void {
+    foreach ($s['channels'] as $c) if (empty($c['added'])) {
+        mutate(function (array &$s) { foreach ($s['channels'] as &$c) if (empty($c['added'])) $c['added'] = time(); });
+        return;
+    }
 }
 
 // Files and folders earlier versions shipped that are no longer used. The updater only adds and
