@@ -96,7 +96,7 @@ Versions follow `MAJOR.MINOR.PATCH`. While the major version is 0, everything ca
 | `cron.php` | Scheduled refresh and weekly picks |
 | `lib.php` | Storage, video source, Claude, discovery and update logic |
 | `assets/` | Interface (JS, CSS) |
-| `manifest.webmanifest`, icons | Home-screen app |
-| `icons/` | App icon in each colorway |
+| `manifest.php`, icons | Home-screen app |
+| `assets/icons/` | App icon in each colorway |
 | `CHANGELOG.md` | What changed in each version |
 | `data/` | Your data and update backups, created on first run and blocked from web access |

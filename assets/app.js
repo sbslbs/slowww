@@ -513,7 +513,7 @@ window.addEventListener('resize', () => requestAnimationFrame(placeTails));
 function applyPalette() {
   const id = S.settings.palette in S.palettes ? S.settings.palette : 'ultramarine', p = S.palettes[id];
   $('#palette').textContent = `:root{--hl:light-dark(${p.hl[0]},${p.hl[1]});--hl-ink:light-dark(${p.ink[0]},${p.ink[1]})}`;
-  $('#favicon').href = `icons/${id}.svg`; $('#touchicon').href = `icons/${id}-180.png`;
+  $('#favicon').href = `assets/icons/${id}.svg`; $('#touchicon').href = `assets/icons/${id}-180.png`;
 }
 function render() {
   if (!S) return;
