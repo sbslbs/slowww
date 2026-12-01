@@ -44,9 +44,9 @@ $pid = isset(PALETTES[$s['settings']['palette'] ?? '']) ? $s['settings']['palett
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="apple-mobile-web-app-title" content="slowww">
 <title>slowww</title>
-<link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" id="favicon" href="<?= $v("icons/$pid.svg") ?>" type="image/svg+xml">
-<link rel="apple-touch-icon" id="touchicon" href="<?= $v("icons/$pid-180.png") ?>">
+<link rel="manifest" href="manifest.php">
+<link rel="icon" id="favicon" href="<?= $v("assets/icons/$pid.svg") ?>" type="image/svg+xml">
+<link rel="apple-touch-icon" id="touchicon" href="<?= $v("assets/icons/$pid-180.png") ?>">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Roboto+Flex:opsz,wdth,wght@8..144,25..151,100..1000&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="<?= $v('assets/app.css') ?>">
