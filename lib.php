@@ -2,7 +2,7 @@
 declare(strict_types=1);
 if (!defined('DL')) { http_response_code(404); exit; }
 
-const VERSION = '0.8.0';
+const VERSION = '0.9.0';
 const DEFAULT_REPO = '';   // e.g. 'yourname/slowww' — used when Settings → Updates is empty
 const DATA_DIR = __DIR__ . '/data';
 const STATE_FILE = DATA_DIR . '/state.php';
@@ -310,11 +310,6 @@ function build_prompt(array $s): array {
     $L = [];
     $L[] = "You help one person use YouTube deliberately. They follow a small, hand-picked list of channels, avoid Shorts and algorithmic feeds, and get a few well-chosen picks each week from channels they don't follow yet. You maintain a lasting register of their interests: broad themes, and specific micro-genres inside them (like Spotify's micro-genres, e.g. \"vintage synth repair\" or \"alpine trail building\"). The register is refined over time, never rewritten.";
     $L[] = 'Today: ' . date('l, j F Y') . ' · round ' . ($T['round'] + 1);
-    if ($s['persona']['text'] !== '') {
-        // since 0.6 Claude no longer rewrites this; once they save it, it's their own notes
-        $L[] = !empty($s['persona']['own']) ? "\n## Their own notes (languages, formats, things to avoid; counts more than anything inferred)" : "\n## Profile summary from an earlier round (context only; the register below is what counts)";
-        $L[] = $s['persona']['text'];
-    }
     if ($s['settings']['interests'] !== '') { $L[] = "\n## In their own words (counts more than anything inferred)"; $L[] = $s['settings']['interests']; }
 
     $L[] = "\n## Register: themes";
@@ -616,9 +611,28 @@ function rate_log(array &$s, string $vid, string $kind, string $t, string $c, st
 
 /* ---------------- client view ---------------- */
 
+/** Seconds watched per day and theme over the last 15 days, worked out from the history and the register. */
+function watch_by_theme(array $s): array {
+    $byVid = $byCid = $byName = [];
+    foreach ($s['taste']['genres'] ?? [] as $g) {
+        if (!empty($g['hidden']) || !empty($g['archived']) || empty($g['themes'])) continue;
+        $t = $g['themes'][0];
+        foreach ($g['vids'] ?? [] as $v) $byVid[$v] ??= $t;
+        foreach ($g['ch'] ?? [] as $cid => $name) { $byCid[$cid] ??= $t; $byName[mb_strtolower((string)$name)] ??= $t; }
+    }
+    $since = date('Y-m-d', time() - 15 * 86400); $out = [];
+    foreach ($s['history'] as $h) {
+        if (($h['date'] ?? '') < $since) continue;
+        $t = $byVid[$h['vid'] ?? ''] ?? $byCid[$h['cid'] ?? ''] ?? $byName[mb_strtolower($h['channel'] ?? '')] ?? '';
+        $out[$h['date']][$t] = ($out[$h['date']][$t] ?? 0) + (int)$h['secs'];
+    }
+    return $out;
+}
+
 function client_state(array $s): array {
     $c = $s;
-    unset($c['auth'], $c['secrets']);
+    unset($c['auth'], $c['secrets'], $c['learn'], $c['learnLog'], $c['persona']);
+    $c['byTheme'] = watch_by_theme($s);
     $c['taste'] = taste_view($s);
     $hint = fn($k) => $k === '' ? '' : '…' . substr($k, -4);
     $c['has'] = ['yt' => $s['secrets']['yt'] !== '', 'claude' => $s['secrets']['claude'] !== '', 'gh' => $s['secrets']['gh'] !== '',
@@ -750,10 +764,15 @@ function list_backups(): array {
     $out = [];
     foreach (glob(DATA_DIR . '/backups/*.zip') ?: [] as $f) {
         preg_match('/^v([\w.\-]+?)_(\d{8}-\d{6})(?:-\d+)?\.zip$/', basename($f), $m);
-        $out[] = ['name' => basename($f), 'version' => $m[1] ?? '?', 'at' => filemtime($f) ?: 0];
+        $out[] = ['name' => basename($f), 'version' => $m[1] ?? '?', 'at' => filemtime($f) ?: 0, 'size' => filesize($f) ?: 0];
     }
     usort($out, fn($a, $b) => $b['at'] <=> $a['at']);
     return $out;
+}
+
+function delete_backup(string $name): void {
+    if (!in_array($name, array_column(list_backups(), 'name'), true)) throw new RuntimeException('Backup not found.');
+    if (!@unlink(DATA_DIR . '/backups/' . $name)) throw new RuntimeException('Could not delete the backup.');
 }
 
 function make_backup(): string {

@@ -66,12 +66,12 @@ $v = fn($f) => $f . '?v=' . @filemtime(__DIR__ . '/' . $f);
   <div class="top">
     <h1><span class="wm" aria-label="slowww"><i>s</i><i>l</i><i>o</i><i>w</i><i>w</i><i>w</i></span><small id="dateline"></small></h1>
     <div class="meter" aria-live="polite">
-      <div class="read"><span><b id="mToday">0</b> of <span id="mBudget">60</span> min today</span><span id="mLearn"></span></div>
-      <div class="scale"><i id="mBar"></i><u id="mLearnBar"></u></div>
+      <div class="read"><span><b id="mToday">0</b> of <span id="mBudget">60</span> min today</span></div>
+      <div class="scale" id="mScale" role="img" aria-label="Today's watch time by theme"></div>
     </div>
   </div>
   <nav id="nav">
-    <a href="#feed"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m15.6 8.4-2.1 5.1-5.1 2.1 2.1-5.1z"/></svg><span>Discover</span></a><a href="#list"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3.5h10a1 1 0 0 1 1 1v16l-6-4-6 4v-16a1 1 0 0 1 1-1z"/></svg><span>My list</span></a><a href="#you"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="9" r="4.5"/><circle cx="16.5" cy="8" r="2.8"/><circle cx="15" cy="16.5" r="3.8"/></svg><span>You</span></a><a href="#learn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5.5h5.5A3.5 3.5 0 0 1 12 9v11a2.5 2.5 0 0 0-2.5-2.5H3z"/><path d="M21 5.5h-5.5A3.5 3.5 0 0 0 12 9v11a2.5 2.5 0 0 1 2.5-2.5H21z"/></svg><span>Learn</span></a><a href="#settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg><span>Settings</span></a>
+    <a href="#feed"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m15.6 8.4-2.1 5.1-5.1 2.1 2.1-5.1z"/></svg><span>Discover</span></a><a href="#list"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3.5h10a1 1 0 0 1 1 1v16l-6-4-6 4v-16a1 1 0 0 1 1-1z"/></svg><span>My list</span></a><a href="#taste"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.2 6.5A8 8 0 0 1 20 12v1.5"/><path d="M4 12a8 8 0 0 1 .6-3"/><path d="M8.5 19.5c.9-1.9 1.5-4.2 1.5-7.5a2 2 0 0 1 4 0c0 2.4-.3 4.6-1 6.6"/><path d="M5 16.5c.7-1.4 1-2.9 1-4.5a6 6 0 0 1 12 0c0 1.8-.1 3.4-.4 5"/><path d="M11.8 21.2c1-2.6 1.2-5.4 1.2-9.2"/></svg><span>Taste</span></a><a href="#stats"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V11M12 20V4.5M19 20v-6"/></svg><span>Stats</span></a><a href="#settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg><span>Settings</span></a>
   </nav>
 </div></header>
 <main class="wrap" id="main"><p class="lede">Loading…</p></main>

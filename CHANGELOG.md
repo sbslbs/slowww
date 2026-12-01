@@ -2,6 +2,19 @@
 
 All notable changes to slowww. Versions follow `MAJOR.MINOR.PATCH`; while the major version is 0, anything can still change.
 
+## 0.9.0 · 2026-12-01
+
+About the videos only.
+
+- Learn instead is gone, along with learned time in the header and stats
+- Today's progress bar is split by theme, so you see what you've been watching
+- Stats is its own tab again, with each theme's share of the last week and colored day bars; Taste is its own tab with a new icon
+- Settings is a short list: Channels, Limits and lists, Keys, Updates, Backups and Scheduled refresh each open their own page
+- "Automatic updates" is now "Scheduled refresh", so it isn't confused with app updates
+- Backups: your data and earlier versions in one place; earlier versions can be deleted one by one or all at once
+- Notes for Claude is gone; Claude works from your taste map and history
+- The header sits a little lower on iPhones, clear of the status bar
+
 ## 0.8.0 · 2026-12-01
 
 Five tabs and a floating bar.

@@ -135,47 +135,6 @@ try {
             return $state();
         })(),
 
-        'learnAdd' => (function () use ($in, $state) {
-            $url = str_clean($in['url'] ?? '', 500);
-            if ($url !== '' && !preg_match('~^https?://~', $url)) $url = 'https://' . $url;
-            mutate(function (array &$s) use ($in, $url) { $s['learn'][] = ['id' => 'l' . bin2hex(random_bytes(4)), 'title' => str_clean($in['title'] ?? '', 200), 'url' => $url, 'note' => str_clean($in['note'] ?? '', 300)]; });
-            return $state();
-        })(),
-
-        'learnRemove' => (function () use ($in, $state) {
-            mutate(function (array &$s) use ($in) { $s['learn'] = array_values(array_filter($s['learn'], fn($l) => $l['id'] !== ($in['id'] ?? ''))); });
-            return $state();
-        })(),
-
-        'learnLog' => (function () use ($in, $state) {
-            $d = (string)($in['d'] ?? ''); if (!preg_match(DAY_RE, $d)) $d = date('Y-m-d');
-            $min = max(1, min(600, (int)($in['min'] ?? 0)));
-            mutate(function (array &$s) use ($in, $d, $min) {
-                $s['days'][$d] ??= ['w' => 0, 'l' => 0];
-                $s['days'][$d]['l'] += $min * 60;
-                $lid = str_clean($in['id'] ?? '', 40);
-                $title = '';
-                foreach ($s['learn'] as $l) if ($l['id'] === $lid) $title = $l['title'];
-                array_unshift($s['learnLog'], ['id' => 'e' . bin2hex(random_bytes(5)), 'lid' => $lid, 'title' => $title, 'min' => $min, 'date' => $d, 'at' => time()]);
-                $s['learnLog'] = array_slice($s['learnLog'], 0, 300);
-            });
-            return $state() + ['msg' => "Logged $min min of learning"];
-        })(),
-
-        'learnUnlog' => (function () use ($in, $state) {
-            $found = mutate(function (array &$s) use ($in) {
-                foreach ($s['learnLog'] as $i => $e) {
-                    if ($e['id'] !== ($in['id'] ?? '')) continue;
-                    if (isset($s['days'][$e['date']])) $s['days'][$e['date']]['l'] = max(0, $s['days'][$e['date']]['l'] - $e['min'] * 60);
-                    array_splice($s['learnLog'], $i, 1);
-                    return true;
-                }
-                return false;
-            });
-            if (!$found) throw new RuntimeException('That entry no longer exists.');
-            return $state() + ['msg' => 'Removed'];
-        })(),
-
         'dismiss' => (function () use ($in, $state) {
             mutate(function (array &$s) use ($in) { $s['dismissed'][str_clean($in['vid'] ?? '', 11)] = ['t' => str_clean($in['t'] ?? ''), 'c' => str_clean($in['c'] ?? '', 200), 'at' => time()]; });
             return $state();
@@ -208,7 +167,7 @@ try {
                 }
                 $sid = str_clean($in['sid'] ?? '', 40);
                 foreach (array_slice(array_keys($s['history']), 0, 30) as $i) if (($s['history'][$i]['sid'] ?? '') === $sid) { $s['history'][$i]['secs'] += $secs; if (!empty($in['intent'])) $s['history'][$i]['intent'] = str_clean($in['intent'], 60); return; }
-                array_unshift($s['history'], ['sid' => $sid, 'vid' => str_clean($in['vid'] ?? '', 11), 'title' => str_clean($in['t'] ?? ''), 'channel' => str_clean($in['c'] ?? '', 200), 'date' => $d, 'secs' => $secs, 'intent' => str_clean($in['intent'] ?? '', 60)]);
+                array_unshift($s['history'], ['sid' => $sid, 'vid' => str_clean($in['vid'] ?? '', 11), 'title' => str_clean($in['t'] ?? ''), 'channel' => str_clean($in['c'] ?? '', 200), 'cid' => str_clean($in['cid'] ?? '', 40), 'date' => $d, 'secs' => $secs, 'intent' => str_clean($in['intent'] ?? '', 60)]);
                 $s['history'] = array_slice($s['history'], 0, 400);
             });
             return ['ok' => 1];
@@ -274,12 +233,12 @@ try {
             return $state() + ['msg' => "$n new picks"];
         })(),
 
-        'search' => ['items' => search_videos($s, (string)($in['q'] ?? ''))],
-
-        'persona' => (function () use ($in, $state) {
-            mutate(function (array &$s) use ($in) { $s['persona'] = ['text' => str_clean($in['text'] ?? '', 4000), 'at' => time(), 'own' => true]; });
-            return $state() + ['msg' => 'Notes saved'];
+        'backupDelete' => (function () use ($in, $state) {
+            if (!empty($in['all'])) foreach (list_backups() as $b) delete_backup($b['name']); else delete_backup((string)($in['name'] ?? ''));
+            return $state() + ['msg' => !empty($in['all']) ? 'All earlier versions deleted' : 'Deleted'];
         })(),
+
+        'search' => ['items' => search_videos($s, (string)($in['q'] ?? ''))],
 
         'import' => (function () use ($in, $state) {
             $d = (array)($in['data'] ?? []);

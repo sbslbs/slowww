@@ -1,6 +1,6 @@
 {
 /* ---------- basics ---------- */
-let S = null, busy = {}, subs = null, promptText = '', onConfirm = null, logOpen = '';
+let S = null, busy = {}, subs = null, promptText = '', onConfirm = null;
 let fSrc = '', fTheme = '', fGenre = '', searchOpen = false, searchQ = '', found = null; // Discover filters and search
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -49,6 +49,7 @@ const I = {
   bookmark: '<path d="M7 3.5h10a1 1 0 0 1 1 1v16l-6-4-6 4v-16a1 1 0 0 1 1-1z"/>',
   check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
   search: '<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/>',
+  chev: '<path d="m9 6 6 6-6 6"/>',
   tune: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
 };
 const thumbSvg = up => `<svg viewBox="0 0 24 24" aria-hidden="true"${up ? '' : ' style="transform:rotate(180deg)"'}><path d="M7 10v11H3V10h4zm0 0 4-8c1.7 0 3 1.3 3 3v4h5.5c1.2 0 2.1 1.1 1.9 2.3l-1.4 8A2 2 0 0 1 18 21H7"/></svg>`;
@@ -223,47 +224,50 @@ feed() {
   <div class="list">${list.map(v => v._src === 'pick'
       ? card(v, laterBtn(v, 'picks') + (following(v.channelId) ? '' : `<button class="act" data-follow="${esc(v.vid)}">${ico(I.plus)}<span class="lg">Try channel</span><span class="sm">Try</span></button>`) + rateBtns(v, 'picks'), v.why)
       : card(v, laterBtn(v, 'feed') + rateBtns(v, 'feed'))).join('')
-    || `<div class="empty"><b>${all.length ? 'Nothing for this filter' : 'Nothing new'}</b>${all.length ? 'Tap the selected filter again to see everything.' : 'No unwatched videos right now. Good moment for <a href="#learn">something else</a>.'}</div>`}</div>
+    || `<div class="empty"><b>${all.length ? 'Nothing for this filter' : 'Nothing new'}</b>${all.length ? 'Tap the selected filter again to see everything.' : 'No unwatched videos right now. Good moment for something else.'}</div>`}</div>
   ${list.length ? '<div class="end">That\'s the whole list. No more scrolling.</div>' : ''}`;
 },
-you() {
+taste() {
   const T = S.taste, sc = {};
   Object.values(S.votes || {}).forEach(v => { if (v.q) { sc[v.q] = sc[v.q] || [0, 0]; sc[v.q][v.v > 0 ? 0 : 1]++; } });
   const kinds = {hidden: 'Not interested', seen: 'Seen', 'seen-up': 'Seen · worth it', 'seen-down': 'Seen · not worth it', up: 'Worth it', down: 'Not worth it'};
   const gById = Object.fromEntries(T.genres.map(g => [g.id, g])), thById = Object.fromEntries(T.themes.map(t => [t.id, t]));
   const qs = S.discover.queries || [];
-  const last = [...Array(14)].map((_, i) => { const x = new Date(); x.setDate(x.getDate() - i); return x.toLocaleDateString('sv-SE'); });
-  const sum = (ks, f) => ks.reduce((a, k) => a + (day(k)[f] || 0), 0);
-  const wk = sum(last.slice(0, 7), 'w'), wl = sum(last.slice(0, 7), 'l'), prev = sum(last.slice(7), 'w'), b = S.settings.budget * 60;
-  const max = Math.max(b, ...last.map(k => day(k).w + day(k).l));
-  const top = {}; S.history.filter(h => last.slice(0, 7).includes(h.date)).forEach(h => top[h.channel] = (top[h.channel] || 0) + h.secs);
-  const topL = Object.entries(top).sort((a, b) => b[1] - a[1]).slice(0, 5);
-  const ints = {}; S.history.filter(h => last.slice(0, 7).includes(h.date) && h.intent).forEach(h => ints[h.intent] = (ints[h.intent] || 0) + h.secs);
-  return `<div class="headrow"><h2>You</h2><div class="tools"><button class="iconbtn" data-act="picksDialog" title="New picks from Claude" aria-label="New picks from Claude">${ico(I.refresh)}</button></div></div>
-  <div class="stats">
-   <div class="stat"><b>${mins(day(today()).w)} min</b><span>watched today</span></div>
-   <div class="stat"><b>${mins(wk)} min</b><span>watched, last 7 days${prev ? ` · ${wk >= prev ? '+' : '−'}${Math.abs(mins(wk - prev))} vs week before` : ''}</span></div>
-   <div class="stat"><b>${mins(wl)} min</b><span>learned, last 7 days</span></div>
-   <div class="stat"><b>${last.slice(0, 7).filter(k => day(k).w <= b).length}/7</b><span>days within budget</span></div>
-  </div>
-  <h4 class="youhead">Your taste</h4>
+  return `<div class="headrow"><h2>Taste</h2><div class="tools"><button class="iconbtn" data-act="picksDialog" title="New picks from Claude" aria-label="New picks from Claude">${ico(I.refresh)}</button></div></div>
   ${T.genres.length ? `<div class="tlegend">${T.themes.map(t => `<span><i style="background:${themeCol(t.color)}"></i>${esc(t.label)}</span>`).join('')}<span><i class="newkey"></i>new</span><span><i class="dormkey"></i>dormant</span></div>
    <div class="tmap"><svg id="tmap" role="img" aria-label="Map of your themes and micro-genres"></svg></div>
    <div id="tpanel" class="tpanel"><p class="lede" style="margin:0">Tap a bubble for details.</p></div>`
    : `<div class="empty"><b>Your taste map starts with the first round</b>Tap refresh to let Claude sort what you watch into themes and micro-genres.</div>`}
-  <h4>Last 14 days</h4>
-  <div class="days">${last.map(k => { const x = day(k); const lbl = new Date(k + 'T12:00').toLocaleDateString('en-GB', {weekday: 'short', day: 'numeric'});
-    return `<div class="day"><span>${lbl}</span><div class="bars" title="${mins(x.w)} min watched, ${mins(x.l)} min learned"><i class="${x.w > b ? 'over' : ''}" style="width:${x.w / max * 100}%"></i><u style="width:${x.l / max * 100}%"></u><s style="left:${b / max * 100}%"></s></div><em>${mins(x.w + x.l)} min</em></div>`; }).join('')}</div>
-  <div class="legend"><span><i style="background:var(--hl)"></i>watched</span><span><i style="background:var(--learn)"></i>learned</span><span><i class="overkey"></i>over budget</span><span><i style="border-left:1px dashed var(--mute);width:1px"></i>budget (watching only)</span></div>
   <section class="box"><h4>Your searches</h4>
    <p class="lede">Claude's weekly searches for your picks. Rating a pick counts for its search.</p>
    ${qs.length ? `<div class="queries">${qs.map(q => { const x = sc[q.q] || [0, 0], g = gById[q.g]; return `<div class="q"><b>${esc(q.q)}</b><em><span class="kind ${esc(q.kind)}">${esc(q.kind)}</span>${x[0] + x[1] ? ` · ${x[0]} up / ${x[1]} down` : ''}</em><span>${g ? `${genreDot(g, thById)} ${esc(g.label)} · ` : ''}${esc(q.why)}</span></div>`; }).join('')}</div>` : '<p class="lede">No searches yet.</p>'}</section>
-  ${Object.keys(ints).length ? `<section class="box"><h4>Why you watched, 7 days</h4>${Object.entries(ints).sort((a, b) => b[1] - a[1]).map(([k, s]) => `<div class="chan"><span>${esc(k)}</span><span>${mins(s)} min</span></div>`).join('')}</section>` : ''}
-  ${topL.length ? `<section class="box"><h4>Most watched channels, 7 days</h4>${topL.map(([c, s]) => `<div class="chan"><span>${esc(c)}</span><span>${mins(s)} min</span></div>`).join('')}</section>` : ''}
-  ${S.history.length ? `<section class="box"><h4>Recently watched</h4>${S.history.slice(0, 15).map(h => `<div class="chan"><span>${esc(h.title)}<br><small>${esc(h.channel)} · ${esc(h.date)}${h.intent ? ' · ' + esc(h.intent) : ''} · ${mins(h.secs)} min</small></span><span class="acts">${voteBtns(h)}</span></div>`).join('')}</section>` : ''}
   <section class="box"><h4>Your ratings</h4>
-   ${(S.ratings || []).slice(0, 40).map(r => `<div class="chan"><span>${esc(r.t || 'Video')}<br><small>${esc(kinds[r.kind] || r.kind)} · ${esc(r.c || '')} · ${sinceS(r.at)}</small></span><button class="ghost" data-unrate="${esc(r.vid)}">Undo</button></div>`).join('') || '<p class="lede">Nothing rated yet.</p>'}</section>
-  `;
+   ${(S.ratings || []).slice(0, 40).map(r => `<div class="chan"><span>${esc(r.t || 'Video')}<br><small>${esc(kinds[r.kind] || r.kind)} · ${esc(r.c || '')} · ${sinceS(r.at)}</small></span><button class="ghost" data-unrate="${esc(r.vid)}">Undo</button></div>`).join('') || '<p class="lede">Nothing rated yet.</p>'}</section>`;
+},
+stats() {
+  const last = [...Array(14)].map((_, i) => dayOffset(i)), b = S.settings.budget * 60;
+  const wk = last.slice(0, 7).reduce((a, k) => a + day(k).w, 0), prev = last.slice(7).reduce((a, k) => a + day(k).w, 0);
+  const max = Math.max(b, ...last.map(k => day(k).w));
+  const top = {}; S.history.filter(h => last.slice(0, 7).includes(h.date)).forEach(h => top[h.channel] = (top[h.channel] || 0) + h.secs);
+  const topL = Object.entries(top).sort((a, c) => c[1] - a[1]).slice(0, 5);
+  const ints = {}; S.history.filter(h => last.slice(0, 7).includes(h.date) && h.intent).forEach(h => ints[h.intent] = (ints[h.intent] || 0) + h.secs);
+  const tw = {}; last.slice(0, 7).forEach(k => themeSplit(k).forEach(([t, secs]) => tw[t] = (tw[t] || 0) + secs));
+  const twL = Object.entries(tw).filter(([, v]) => v >= 30).sort((a, c) => c[1] - a[1]), twSum = twL.reduce((a, [, v]) => a + v, 0) || 1;
+  return `<div class="headrow"><h2>Stats</h2></div>
+  <div class="stats">
+   <div class="stat"><b>${mins(day(today()).w)} min</b><span>watched today</span></div>
+   <div class="stat"><b>${mins(wk)} min</b><span>last 7 days${prev ? ` · ${wk >= prev ? '+' : '−'}${Math.abs(Math.round((wk - prev) / Math.max(prev, 1) * 100))}%` : ''}</span></div>
+   <div class="stat"><b>${mins(wk / 7)} min</b><span>a day on average</span></div>
+   <div class="stat"><b>${last.slice(0, 7).filter(k => day(k).w <= b).length}/7</b><span>days within budget</span></div>
+  </div>
+  ${twL.length ? `<h4>By theme, last 7 days</h4><div class="shares">${twL.map(([t, v]) => `<div class="share"><span><i style="background:${themeColor(t)}"></i>${esc(themeName(t))}</span><div class="sbar"><i style="width:${v / twL[0][1] * 100}%;background:${themeColor(t)}"></i></div><em>${mins(v)} min · ${Math.round(v / twSum * 100)}%</em></div>`).join('')}</div>` : ''}
+  <h4>Last 14 days</h4>
+  <div class="days">${last.map(k => { const x = day(k), lbl = new Date(k + 'T12:00').toLocaleDateString('en-GB', {weekday: 'short', day: 'numeric'});
+    return `<div class="day"><span>${lbl}</span><div class="bars" title="${mins(x.w)} min watched">${themeSplit(k).map(([t, secs]) => `<i style="width:${secs / max * 100}%;background:${themeColor(t)}"></i>`).join('')}${x.w > b ? `<b class="ov" style="left:${b / max * 100}%;width:${(x.w - b) / max * 100}%"></b>` : ''}<s style="left:${b / max * 100}%"></s></div><em>${mins(x.w)} min</em></div>`; }).join('')}</div>
+  <div class="legend"><span><i class="overkey"></i>over budget</span><span><i style="border-left:1px dashed var(--mute);width:1px"></i>budget</span></div>
+  ${Object.keys(ints).length ? `<section class="box"><h4>Why you watched, 7 days</h4>${Object.entries(ints).sort((a, c) => c[1] - a[1]).map(([k, v]) => `<div class="chan"><span>${esc(k)}</span><span class="info">${mins(v)} min</span></div>`).join('')}</section>` : ''}
+  ${topL.length ? `<section class="box"><h4>Most watched channels, 7 days</h4>${topL.map(([c, v]) => `<div class="chan"><span>${esc(c)}</span><span class="info">${mins(v)} min</span></div>`).join('')}</section>` : ''}
+  ${S.history.length ? `<section class="box"><h4>Recently watched</h4>${S.history.slice(0, 15).map(h => `<div class="chan"><span>${esc(h.title)}<br><small>${esc(h.channel)} · ${esc(h.date)}${h.intent ? ' · ' + esc(h.intent) : ''}</small></span><span class="acts" style="margin:0">${voteBtns(h)}</span></div>`).join('')}</section>` : ''}`;
 },
 list() {
   const cont = startedList(), saved = S.watchlist.filter(visible);
@@ -287,19 +291,31 @@ channels() {
    ${S.channels.map(c => `<div class="chan" data-name="${esc((c.title || '').toLowerCase())}"><span>${esc(c.title || c.id)}${c.trial ? `<br><small>trying since ${new Date(c.trial * 1000).toLocaleDateString('en-GB')}</small>` : ''}</span><span class="acts">${c.trial ? `<button data-keep="${esc(c.id)}">Keep</button>` : ''}<button class="ghost" data-unchan="${esc(c.id)}">Remove</button></span></div>`).join('') || '<p class="lede">No channels yet. Add one above, check your subscriptions, or import your subscriptions.csv from Google Takeout.</p>'}
    </section>`;
 },
-learn() {
-  return `<div class="headrow"><h2>Learn instead</h2><div class="tools"><button class="iconbtn" data-act="addLearn" title="Add something to learn" aria-label="Add something to learn">${ico(I.plus)}</button></div></div>
-  ${learnList(false)}
-  ${recentLog()}`;
-},
 settings() {
-  const st = S.settings;
-  const keyForm = (k, label, hint, help) => `<form class="row two" data-secret="${k}"><label><span>${label} ${has(k) ? `· saved (${esc(S.has[k + 'Hint'])})` : '· not set'}</span><input name="v" type="password" autocomplete="off" ${has(k) ? ' placeholder="Paste a new key to replace"' : ''}></label><div class="acts" style="align-self:end;margin:0"><button class="primary">Save</button>${has(k) ? `<button type="button" class="ghost" data-clear="${k}">Remove</button>` : ''}</div></form>${help}`;
+  const st = S.settings, u = S.update.latest, nb = S.backups.length;
+  const row = (href, title, sub, hot = false) => `<a class="srow" href="#${href}"><span><b>${title}</b><small${hot ? ' class="hot"' : ''}>${sub}</small></span>${ico(I.chev)}</a>`;
   return `<div class="headrow"><h2>Settings</h2><div class="tools"><button class="${has('yt') ? '' : 'primary'}" data-act="guide">Setup guide</button></div></div>
-  <h4 style="margin-top:18px">Keys</h4>
-  ${keyForm('yt', 'YouTube Data API key', 'AIza…', '')}
-  ${keyForm('claude', 'Claude API key (optional)', 'sk-ant-…', `<label style="max-width:360px;margin:-8px 0 20px"><span>Claude model</span><input data-set="model" value="${esc(st.model)}"></label>`)}
-  <section class="box"><h4>Limits and lists</h4><div class="grid2">
+  <div class="srows">
+   ${row('channels', 'Channels', `You follow ${S.channels.length} channel${S.channels.length === 1 ? '' : 's'}`)}
+   ${row('limits', 'Limits and lists', `${st.budget} min a day · ${st.feedSize} channel videos · ${st.discoverSize} picks`)}
+   ${row('keys', 'Keys', `YouTube ${has('yt') ? 'saved' : 'missing'} · Claude ${has('claude') ? 'saved' : 'not set'}`, !has('yt'))}
+  </div>
+  <div class="srows">
+   ${row('updates', 'Updates', u && u.newer ? `v${esc(u.version)} is available` : `You're on v${esc(S.version)}`, !!(u && u.newer))}
+   ${row('backups', 'Backups', `Your data${nb ? ` · ${nb} earlier version${nb === 1 ? '' : 's'}` : ''}`)}
+   ${row('schedule', 'Scheduled refresh', 'Checks your channels in the background')}
+  </div>
+  <p class="lede" style="margin-top:22px">slowww v${esc(S.version)} · <a href="./?logout" style="color:var(--mute)">Log out on this device</a></p>`;
+},
+keys() {
+  return `${subHead('Keys')}
+  ${keyForm('yt', 'YouTube Data API key', '')}
+  ${keyForm('claude', 'Claude API key (optional)', `<label style="max-width:360px;margin:-8px 0 20px"><span>Claude model</span><input data-set="model" value="${esc(S.settings.model)}"></label>`)}
+  ${keyForm('gh', 'GitHub token (only for a private repository)', '<p class="lede" style="margin:-8px 0 0">A fine-grained token with read access to “Contents” of that repository only.</p>')}`;
+},
+limits() {
+  const st = S.settings;
+  return `${subHead('Limits and lists')}<div class="grid2">
    <label><span>Daily budget (minutes)</span><input data-set="budget" type="number" min="5" step="5" value="${st.budget}"></label>
    <label><span>Hide videos shorter than (minutes)</span><input data-set="minDur" type="number" min="0" value="${st.minDur}"></label>
    <label><span>Channel videos from the last (days)</span><input data-set="maxAge" type="number" min="1" value="${st.maxAge}"></label>
@@ -307,20 +323,30 @@ settings() {
    <label><span>Picks per Discover round</span><input data-set="discoverSize" type="number" min="4" max="30" value="${st.discoverSize}"></label>
    <label><span>Timezone</span>${tzSelect(st.timezone || '')}</label>
    <label style="align-self:end;display:flex;gap:10px;align-items:center;min-height:42px"><input data-set="hardStop" type="checkbox" style="width:22px;min-height:22px" ${st.hardStop ? 'checked' : ''}> Pause video at budget</label>
-  </div></section>
-  <section class="box"><h4>Channels</h4><div class="bar" style="margin:0"><span class="info" style="font-size:16px;color:var(--ink)">You follow ${S.channels.length} channels.</span><a class="btnlink" href="#channels">Manage channels</a></div></section>
-  <section class="box"><h4>Notes for Claude</h4><p class="lede">Languages, formats, things to avoid. Claude reads this but never changes it.</p>
-   ${S.persona.text && !S.persona.own ? '<div class="note">This is still the summary Claude wrote in earlier versions. Trim it to what matters to you, or clear it. Your topics now live in the taste map.</div>' : ''}
-   <textarea id="persona" rows="6" placeholder="e.g. English and German are both fine. Prefer calm, longer videos. No reaction videos.">${esc(S.persona.text)}</textarea>
-   <div class="bar" style="margin-top:8px"><button data-act="persona">Save notes</button>${S.persona.own && S.persona.at ? `<span class="info">saved ${sinceS(S.persona.at)}</span>` : ''}</div></section>
-  ${updatesSection(keyForm)}
-  <section class="box"><h4>Automatic updates</h4><p class="lede">Have your host call this address every few hours (a cron job). Without it, updates happen when you open the page.</p>
-   <code>${esc(S.cronUrl)}</code></section>
-  <section class="box"><h4>Backup</h4><p class="lede">Everything is stored on your server. Export now and then anyway.</p>
-   <div class="bar"><a class="btnlink" href="api.php?a=export">Export backup</a><label class="filebtn"><input type="file" id="imp" accept=".json" hidden><span>Import backup</span></label><a href="./?logout" class="ghost" style="margin-left:auto;color:var(--mute)">Log out on this device</a></div></section>
-  <p class="lede" style="margin-top:28px">slowww v${esc(S.version)}</p>`;
-}};
+  </div>`;
+},
+updates() { return `${subHead('Updates')}${updatesSection()}`; },
+backups() {
+  const working = busy.updateInstall || busy.updateRestore;
+  return `${subHead('Backups')}
+  <section class="box"><h4>Your data</h4><p class="lede">Channels, lists, ratings, history and your taste map in one file. Everything lives on your server; download a copy now and then anyway.</p>
+   <div class="bar"><a class="btnlink" href="api.php?a=export">Download data</a><label class="filebtn"><input type="file" id="imp" accept=".json" hidden><span>Restore from a file</span></label></div></section>
+  <section class="box"><h4>Earlier versions</h4><p class="lede">Before every update, the version you had is saved here (the newest five), so you can go back. Your data isn't part of these.</p>
+   ${nbList(working)}</section>`;
+},
+schedule() {
+  return `${subHead('Scheduled refresh')}<p class="lede">Have your host call this address every few hours (a cron job). It checks your channels and, with a Claude key, makes new picks once a week. Without it, this happens when you open the page.</p>
+   <code>${esc(S.cronUrl)}</code>`;
+}
+};
 
+const subHead = t => `<a href="#settings" class="back">← Settings</a><h2>${t}</h2>`;
+const keyForm = (k, label, extra) => `<form class="row two" data-secret="${k}"><label><span>${label} ${has(k) ? `· saved (${esc(S.has[k + 'Hint'])})` : '· not set'}</span><input name="v" type="password" autocomplete="off" ${has(k) ? ' placeholder="Paste a new key to replace"' : ''}></label><div class="acts" style="align-self:end;margin:0"><button>Save</button>${has(k) ? `<button type="button" class="ghost" data-clear="${k}">Remove</button>` : ''}</div></form>${extra}`;
+function nbList(working) {
+  if (!S.backups.length) return '<p class="lede">None yet. The first one is saved with your next update.</p>';
+  return S.backups.map(b => `<div class="chan"><span>v${esc(b.version)}<br><small>saved ${fmtDate(b.at)}${b.size ? ' · ' + (b.size / 1048576).toFixed(1) + ' MB' : ''}</small></span><span class="acts" style="margin:0"><button class="ghost" data-restore="${esc(b.name)}" data-ver="${esc(b.version)}" ${working ? 'disabled' : ''}>Go back</button><button class="ghost icon" data-delbackup="${esc(b.name)}" data-ver="${esc(b.version)}" aria-label="Delete v${esc(b.version)}">${closeSvg}</button></span></div>`).join('')
+    + (S.backups.length > 1 ? `<div class="bar" style="margin-top:10px"><button class="ghost" data-act="delbackups">Delete all earlier versions</button></div>` : '');
+}
 function tzSelect(cur) {
   let zones = []; try { zones = Intl.supportedValuesOf('timeZone'); } catch (e) {}
   if (cur && !zones.includes(cur)) zones.push(cur);
@@ -331,7 +357,7 @@ function tzSelect(cur) {
 function openPicks() {
   const run = busy.discoverRun || busy.discoverManual;
   const manual = `<ol class="guide">
-     <li><button data-act="prompt">${promptText ? 'Copy prompt again' : 'Copy prompt'}</button> It holds your taste map, notes, channels, recent views and ratings.</li>
+     <li><button data-act="prompt">${promptText ? 'Copy prompt again' : 'Copy prompt'}</button> It holds your taste map, channels, recent views and ratings.</li>
      <li>Paste it into a new chat with Claude.</li>
      <li>Paste Claude's whole reply here:<textarea id="reply" rows="5" placeholder='{"persona": "…", "queries": […]}' style="margin-top:8px"></textarea>
       <div class="acts" style="justify-content:flex-start"><button class="primary" data-act="discoverManual">Make picks</button></div></li></ol>`;
@@ -347,13 +373,6 @@ function openAddLater() {
    <label><span>Why do you want to watch it? (optional)</span><input name="why" placeholder="A note for future you"></label>
    <div class="acts"><button type="button" class="ghost" data-act="cancel">Cancel</button><button class="primary">Save to My list</button></div></form>`;
   dlg.showModal(); setTimeout(() => { const i = $('#laterForm input'); if (i) i.focus(); }, 50);
-}
-function openAddLearn() {
-  $('#dlgBody').innerHTML = `<div class="dlghead"><h3>Add something to learn</h3><button class="ghost icon" data-act="cancel" aria-label="Close">${closeSvg}</button></div>
-   <form id="learnForm" class="stackform"><label><span>What is it?</span><input name="title" required placeholder="Online course, chapter 4"></label>
-   <label><span>Link (optional)</span><input name="url" inputmode="url" placeholder="https://…"></label>
-   <div class="acts"><button type="button" class="ghost" data-act="cancel">Cancel</button><button class="primary">Add</button></div></form>`;
-  dlg.showModal(); setTimeout(() => { const i = $('#learnForm input'); if (i) i.focus(); }, 50);
 }
 function startLeaving(vid, label, kind = 'rate') {
   if (leaving[vid]) clearTimeout(leaving[vid].timer);
@@ -387,7 +406,7 @@ function openGuide() {
 }
 const closeSvg = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>';
 const fmtDate = t => new Date(typeof t === 'number' ? t * 1000 : t).toLocaleDateString('en-GB', {day: 'numeric', month: 'short', year: 'numeric'});
-function updatesSection(keyForm) {
+function updatesSection() {
   const u = S.update.latest, repo = S.settings.updateRepo || S.defaultRepo || '';
   const working = busy.updateInstall || busy.updateRestore;
   let status = '';
@@ -395,13 +414,13 @@ function updatesSection(keyForm) {
       ${u.notes ? `<div class="notes">${esc(u.notes)}</div>` : ''}
       <div class="acts"><button class="primary" data-act="updateInstall" ${working ? 'disabled' : ''}>${busy.updateInstall ? '<span class="busy"></span>Installing…' : 'Install v' + esc(u.version)}</button>${u.url ? `<a class="btnlink" href="${esc(u.url)}" target="_blank" rel="noopener">View on GitHub</a>` : ''}</div></div>`;
   else if (u) status = `<p class="lede">You're up to date${S.update.checkedAt ? ' · checked ' + sinceS(S.update.checkedAt) : ''}. <button class="ghost" data-act="updateInstall" ${working ? 'disabled' : ''}>${busy.updateInstall ? 'Reinstalling…' : 'Reinstall v' + esc(u.version)}</button></p>`;
-  return `<section class="box" id="updates"><h4>Updates</h4>
+  return `<section class="box" id="updates">
    <p class="lede">You're on <b>v${esc(S.version)}</b>. Updates come from GitHub releases; a backup is saved first, your data stays untouched.</p>
    <div class="grid2" style="margin-bottom:14px"><label><span>GitHub repository</span><input data-set="updateRepo" placeholder="${esc(S.defaultRepo || 'yourname/slowww')}" value="${esc(S.settings.updateRepo || '')}"></label>
     <div class="acts" style="align-self:end;margin:0"><button data-act="updateCheck" ${busy.updateCheck || !repo ? 'disabled' : ''}>${busy.updateCheck ? '<span class="busy"></span>Checking…' : 'Check for updates'}</button></div></div>
    ${status}
-   ${S.backups.length ? `<h4 style="margin-top:18px">Earlier versions</h4>${S.backups.map(b => `<div class="chan"><span>v${esc(b.version)}<br><small>saved ${fmtDate(b.at)}</small></span><button class="ghost" data-restore="${esc(b.name)}" data-ver="${esc(b.version)}" ${working ? 'disabled' : ''}>Restore</button></div>`).join('')}` : ''}
-   <details><summary>Private repository?</summary><p class="lede" style="margin-top:8px">Public repositories need nothing else. For a private one, create a fine-grained token on GitHub with read access to “Contents” of that repository only, and save it here.</p>${keyForm('gh', 'GitHub token', 'github_pat_…', '')}</details>
+   <p class="lede" style="margin-top:14px">Earlier versions are kept under <a href="#backups">Backups</a>.</p>
+   <p class="lede">For a private repository, add a GitHub token under <a href="#keys">Keys</a>.</p>
   </section>`;
 }
 function confirmBox(title, text, ok, fn) {
@@ -417,39 +436,34 @@ async function runUpdate(a, data) {
 
 const dayOffset = n => { const x = new Date(); x.setDate(x.getDate() - n); return x.toLocaleDateString('sv-SE'); };
 const dayName = d => d === today() ? 'today' : d === dayOffset(1) ? 'yesterday' : new Date(d + 'T12:00').toLocaleDateString('en-GB', {weekday: 'short', day: 'numeric', month: 'short'});
-function learnList(compact) {
-  if (!S.learn.length) return compact ? '' : '<div class="empty"><b>Nothing here yet</b>Tap + to add a course or anything else you want to do instead.</div>';
-  return S.learn.map(l => { const id = esc(l.id), open = !compact && logOpen === l.id;
-    return `<div class="learn"><div><h3>${l.url ? `<a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.title)} ↗</a>` : esc(l.title)}</h3>${l.note ? `<p>${esc(l.note)}</p>` : ''}</div>
-   <div class="acts" style="margin:0"><button data-log="15" data-lid="${id}">+15 min</button><button data-log="30" data-lid="${id}">+30 min</button>${compact ? '' : `<button data-logopen="${id}" aria-expanded="${open}">Log time</button><button class="ghost" data-unlearn="${id}">Remove</button>`}</div>
-   ${open ? `<form class="logform" data-lid="${id}"><label><span>Minutes</span><input name="min" type="number" min="1" max="600" step="1" value="20" required inputmode="numeric"></label>
-     <label><span>Day</span><select name="d"><option value="${dayOffset(0)}">Today</option><option value="${dayOffset(1)}">Yesterday</option><option value="${dayOffset(2)}">${esc(dayName(dayOffset(2)))}</option></select></label>
-     <div class="acts" style="align-self:end;margin:0"><button class="primary">Log</button><button type="button" class="ghost" data-logopen="">Cancel</button></div></form>` : ''}</div>`; }).join('');
-}
-function recentLog() {
-  const since = dayOffset(6), list = (S.learnLog || []).filter(e => e.date >= since);
-  if (!list.length) return '';
-  return `<section class="box"><h4>Logged recently</h4>${list.map(e => `<div class="chan"><span>${esc(e.title || 'Learning')}<br><small>${esc(dayName(e.date))} · ${e.min} min</small></span><button class="ghost icon" data-unlog="${esc(e.id)}" aria-label="Remove ${e.min} min of ${esc(e.title || 'learning')}">${closeSvg}</button></div>`).join('')}</section>`;
-}
 
+/* theme colors for watch time: each day's minutes split by the theme of what was watched */
+const themeById = id => S.taste.themes.find(t => t.id === id);
+const themeColor = id => { const t = themeById(id); return t ? themeCol(t.color) : 'var(--hl)'; };
+const themeName = id => { const t = themeById(id); return t ? t.label : 'Not sorted yet'; };
+function themeSplit(k) {
+  const w = day(k).w, src = Object.entries((S.byTheme || {})[k] || {}).filter(([, v]) => v > 0), sum = src.reduce((a, [, v]) => a + v, 0);
+  if (!w) return [];
+  if (!sum) return [['', w]];
+  return src.sort((a, c) => (a[0] === '') - (c[0] === '') || c[1] - a[1]).map(([t, v]) => [t, v / sum * w]); // scaled to the day's tracked total
+}
 function meter() {
-  const d = day(today()), b = S.settings.budget * 60;
+  const d = day(today()), b = S.settings.budget * 60, range = Math.max(b, d.w);
   $('#mToday').textContent = mins(d.w); $('#mBudget').textContent = S.settings.budget;
-  $('#mLearn').textContent = d.l ? `+${mins(d.l)} min learned` : '';
-  const bar = $('#mBar'); bar.style.width = Math.min(100, d.w / b * 100) + '%'; bar.classList.toggle('over', d.w > b);
-  $('#mLearnBar').style.width = Math.min(100, d.l / b * 100) + '%';
+  $('#mScale').innerHTML = themeSplit(today()).map(([t, secs]) => `<i style="width:${secs / range * 100}%;background:${themeColor(t)}" title="${esc(themeName(t))}: ${mins(secs)} min"></i>`).join('')
+    + (d.w > b ? `<b class="ov" style="left:${b / range * 100}%;width:${(d.w - b) / range * 100}%"></b>` : '');
   $('#dateline').textContent = new Date().toLocaleDateString('en-GB', {weekday: 'long', day: 'numeric', month: 'long'});
 }
 function render() {
   if (!S) return;
-  let v = location.hash.slice(1) || 'feed'; if (v === 'later') v = 'list'; if (v === 'discover' || v === 'picks') v = 'feed'; if (v === 'taste' || v === 'stats') v = 'you';
-  const view = views[v] ? v : 'feed', tab = view === 'channels' ? 'settings' : view;
+  let v = location.hash.slice(1) || 'feed'; if (v === 'later') v = 'list'; if (v === 'discover' || v === 'picks') v = 'feed'; if (v === 'you') v = 'taste';
+  const view = views[v] ? v : 'feed', tab = ['channels', 'keys', 'limits', 'updates', 'backups', 'schedule'].includes(view) ? 'settings' : view;
   document.querySelectorAll('#nav a').forEach(a => a.toggleAttribute('aria-current', a.hash === '#' + tab));
   const upd = $('#nav a[href="#settings"]'); if (upd) upd.classList.toggle('dot', !!(S.update.latest && S.update.latest.newer));
   // keep typed text in textareas across re-renders
-  const keep = {}; ['persona'].forEach(id => { const e = document.getElementById(id); if (e && e.dataset.dirty) keep[id] = e.value; });
+  const keep = {}; [].forEach(id => { const e = document.getElementById(id); if (e && e.dataset.dirty) keep[id] = e.value; });
   $('#main').innerHTML = views[view]();
-  if (view === 'you') drawTaste();
+  if (view === 'taste') drawTaste();
   Object.entries(keep).forEach(([id, val]) => { const e = document.getElementById(id); if (e) { e.value = val; e.dataset.dirty = 1; } });
   meter();
 }
@@ -461,7 +475,7 @@ function ask(vid) {
   const after = d.w + (v.dur ? Math.max(0, v.dur - (S.pos[vid] || 0)) : 0), over = d.w >= b, willOver = !over && after > b;
   intent = '';
   $('#dlgBody').innerHTML = `<h3>${esc(v.title)}</h3><p class="sub">${esc(v.channel || '')}${v.dur ? ' · ' + clock(v.dur) : ''}</p>
-   ${over ? `<div class="note alert">You've watched ${mins(d.w)} min today; your budget is ${S.settings.budget}. Maybe something from your learning list instead?</div>${learnList(true)}`
+   ${over ? `<div class="note alert">You've watched ${mins(d.w)} min today; your budget is ${S.settings.budget}. Maybe save it for tomorrow?</div>`
      : `<p>Today so far: <b>${mins(d.w)} of ${S.settings.budget} min.</b>${v.dur ? ` After this: about ${mins(after)} min.` : ''}</p>${willOver ? '<div class="note alert">This one takes you over your budget.</div>' : ''}`}
    ${v.why ? `<p class="why">${v.q ? 'Suggested because: ' : 'You saved it because: '}“${esc(v.why)}”</p>` : ''}
    <p class="sub" style="margin:14px 0 0">Why are you watching this? (optional)</p>
@@ -515,7 +529,6 @@ function finish(ended) {
   if (ended) {
     $('#stage').innerHTML = `<div class="done"><h2>Done.</h2><p>That was ${mins(sess)} min. Today: ${mins(day(today()).w)} of ${S.settings.budget} min.</p>
      <p style="color:#eee;margin-top:22px">Was it worth your time?</p><div class="acts">${voteBtns(cur)}</div>
-     ${S.learn.length ? `<p style="margin-top:28px">Something to do next instead of another video:</p>${learnList(true)}` : ''}
      <div class="acts" style="margin-top:22px"><button class="primary" data-act="close">Back to the list</button></div></div>`;
   } else closePlayer();
 }
@@ -546,20 +559,20 @@ document.addEventListener('click', async e => {
   else if (ds.act === 'confirmOk') { dlg.close(); const f = onConfirm; onConfirm = null; if (f) f(); }
   else if (ds.act === 'updateCheck') act('updateCheck').then(() => { const u = S.update.latest; if (u) toast(u.newer ? `v${u.version} is available` : 'You\'re up to date'); });
   else if (ds.act === 'updateInstall') { const u = S.update.latest; confirmBox(`Install v${u.version}?`, `A backup of v${esc(S.version)} is saved first, so you can go back anytime. Your data stays as it is. The page reloads when it's done.`, 'Install', () => runUpdate('updateInstall', {})); }
+  else if (ds.delbackup) confirmBox(`Delete v${ds.ver}?`, 'You can no longer go back to this version. Your data stays as it is.', 'Delete', () => act('backupDelete', {name: ds.delbackup}));
+  else if (ds.act === 'delbackups') confirmBox('Delete all earlier versions?', 'You can no longer go back to them. Your data stays as it is.', 'Delete all', () => act('backupDelete', {all: 1}));
   else if (ds.restore) confirmBox(`Go back to v${ds.ver}?`, `The current version v${esc(S.version)} is saved as a backup first. Your data stays as it is.`, 'Restore', () => runUpdate('updateRestore', {name: ds.restore}));
   else if (ds.act === 'close') closePlayer();
   else if (ds.act === 'refresh') act('refresh');
   else if (ds.act === 'discoverRun') { dlg.close(); location.hash = 'feed'; fSrc = ''; act('discoverRun'); }
   else if (ds.act === 'picksDialog') openPicks();
   else if (ds.act === 'addLater') openAddLater();
-  else if (ds.act === 'addLearn') openAddLearn();
   else if (ds.act === 'prompt') {
     t.textContent = 'Preparing…';
     try { promptText = (await api('prompt')).prompt; await navigator.clipboard.writeText(promptText); t.textContent = 'Copied'; toast('Prompt copied. Paste it into a chat with Claude.'); }
     catch (err) { t.textContent = 'Copy prompt'; toast('Copying failed. Try again, or allow clipboard access.'); }
   }
   else if (ds.act === 'discoverManual') { const r = $('#reply').value.trim(); if (!r) { toast('Paste Claude\'s reply first'); return; } dlg.close(); location.hash = 'feed'; fSrc = ''; const j = await act('discoverManual', {reply: r}); if (j) promptText = ''; }
-  else if (ds.act === 'persona') { const j = await act('persona', {text: $('#persona').value}); }
   else if (ds.act === 'subsCheck') { busy.subsCheck = true; render(); try { subs = (await api('subsCheck')).subs; } catch (err) { toast(err.message); } busy.subsCheck = false; render(); }
   else if (ds.addsub) { const c = subs.find(x => x.id === ds.addsub); subs = subs.filter(x => x.id !== ds.addsub); act('channelAdd', {id: c.id, title: c.title}); }
   else if (ds.ignoresub) { subs = subs.filter(x => x.id !== ds.ignoresub); act('subsIgnore', {id: ds.ignoresub}, {quiet: true}); }
@@ -585,10 +598,6 @@ document.addEventListener('click', async e => {
   else if (ds.unlater) act('laterRemove', {vid: ds.unlater});
   else if (ds.unchan) act('channelRemove', {id: ds.unchan});
   else if (ds.keep) act('channelKeep', {id: ds.keep});
-  else if (ds.unlearn) act('learnRemove', {id: ds.unlearn});
-  else if (ds.log) act('learnLog', {min: +ds.log, d: today(), id: ds.lid || ''});
-  else if (ds.logopen !== undefined) { logOpen = ds.logopen; render(); const f = document.querySelector('.logform input'); if (f) f.focus(); }
-  else if (ds.unlog) act('learnUnlog', {id: ds.unlog});
 });
 $('#pClose').onclick = () => P ? finish(false) : closePlayer();
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('#player').classList.contains('on') && !dlg.open) P ? finish(false) : closePlayer(); });
@@ -604,8 +613,6 @@ document.addEventListener('submit', e => {
   if (f.id === 'searchForm') { const q = String(fd.get('q')).trim(); if (!q) return; searchQ = q; busy.search = true; render();
     api('search', {q}).then(j => { found = j.items; }).catch(err => toast(err.message)).finally(() => { busy.search = false; render(); }); return; }
   if (f.id === 'laterForm') { dlg.close(); act('laterAdd', {url: fd.get('url'), why: fd.get('why')}); }
-  else if (f.id === 'learnForm') { dlg.close(); act('learnAdd', {title: fd.get('title'), url: fd.get('url')}); }
-  else if (f.classList.contains('logform')) { const m = Math.round(+fd.get('min')); if (!(m >= 1 && m <= 600)) { toast('Enter between 1 and 600 minutes'); return; } logOpen = ''; act('learnLog', {min: m, d: fd.get('d'), id: f.dataset.lid}); }
   else if (f.id === 'chanForm') act('channelAdd', {q: fd.get('c')});
   else if (f.dataset.secret) { const v = String(fd.get('v')).trim(); if (v) act('secrets', {[f.dataset.secret]: v}).then(j => j && toast('Key saved')); }
 });
