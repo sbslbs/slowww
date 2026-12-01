@@ -2,6 +2,11 @@
 
 All notable changes to slowww. Versions follow `MAJOR.MINOR.PATCH`; while the major version is 0, anything can still change.
 
+## 0.11.2 · 2026-12-02
+
+- The rating is one rounded control with three parts and new, rounder thumbs, ordered from not worth it to really good
+- The screen after a video is centered and shows today's minutes like the screen before it ("23 + 12 min of 60 min today")
+
 ## 0.11.1 · 2026-12-02
 
 - Channels take their current name when your channels are checked, so a renamed channel shows its new name everywhere

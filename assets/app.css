@@ -70,10 +70,12 @@ h2{font-stretch:115%;font-size:26px;line-height:1.1;margin:0 0 6px}
 .card .why{position:relative;display:inline-block;max-width:100%;margin:12px 0 0;padding:7px 13px;border-radius:14px;background:var(--note);color:var(--ink);font-size:14px;line-height:1.4}
 .card .why::before{content:'';position:absolute;left:var(--tail,18px);top:-6px;border:6px solid transparent;border-top:0;border-bottom-color:var(--note)}
 .acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;align-items:center}
-.vote{padding:6px 10px;min-width:44px;display:inline-grid;place-items:center}
-.vote svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round}.vote svg.two{width:23.5px}.vote{--vbg:var(--bg)}.vote[aria-pressed=true]{--vbg:var(--hl)}.vote .front{fill:var(--vbg)}
-.vote[aria-pressed=true]{background:var(--hl);color:var(--hl-ink);border-color:var(--hl)}
-.vote.down[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+.rate{display:inline-flex;border:1px solid var(--line);border-radius:999px;overflow:hidden;background:var(--bg);flex:none}
+.rate .vote{border:0;border-radius:0;background:transparent;padding:6px 12px;min-height:40px;min-width:44px;display:inline-grid;place-items:center;gap:4px;--vbg:var(--bg)}
+.rate .vote+.vote{border-left:1px solid var(--line)}
+.vote svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round}.vote svg.two{width:22.75px}.vote .front{fill:var(--vbg)}
+.rate .vote:hover{background:var(--soft);--vbg:var(--soft)}
+.rate .vote[aria-pressed=true]{background:var(--hl);color:var(--hl-ink);--vbg:var(--hl)}
 .empty{padding:36px 24px;border:1px dashed var(--line);border-radius:12px;text-align:center;color:var(--mute)}
 .empty b{display:block;color:var(--ink);font-size:18px;margin-bottom:4px}
 .end{margin-top:8px;padding:18px;text-align:center;color:var(--mute)}
@@ -156,20 +158,20 @@ code{font-size:14px;background:var(--soft);padding:1px 5px;border-radius:4px;ove
 .login form{width:min(360px,100%);display:grid;gap:12px}
 .login h1{font-size:44px}.login p{color:var(--mute);margin:0 0 8px}.login .err{color:var(--err)}
 /* player */
-#player{position:fixed;inset:0;background:#0b0b0b;color:#eee;display:none;flex-direction:column;z-index:10;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)}
+#player{position:fixed;inset:0;background:#0b0b0b;color:#eee;color-scheme:dark;display:none;flex-direction:column;z-index:10;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)}
 #player.on{display:flex}
 #player .ph{display:flex;gap:16px;align-items:center;justify-content:space-between;padding:12px max(3vw,14px)}
 #player .ph h3{margin:0;font-size:16px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #player .ph p{margin:0;font-size:13px;color:#aaa;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #player button{background:#1c1c1c;border-color:#333;color:#eee;flex:none}
 #player button.primary{background:var(--hl);border-color:var(--hl);color:var(--hl-ink)}
-#player .vote{--vbg:#1c1c1c}#player .vote[aria-pressed=true]{background:var(--hl);border-color:var(--hl);color:var(--hl-ink);--vbg:var(--hl)}
+#player .rate{background:#1c1c1c;border-color:#333}#player .rate .vote{background:transparent;color:#eee;--vbg:#1c1c1c}#player .rate .vote+.vote{border-left-color:#333}#player .rate .vote[aria-pressed=true]{background:var(--hl);color:var(--hl-ink);--vbg:var(--hl)}
 .stage{flex:1;display:grid;place-items:center;padding:0 max(3vw,14px) 20px;overflow:auto}
 .frame{width:min(100%,calc((100vh - 120px)*16/9));aspect-ratio:16/9;background:#000}
 .frame iframe,.frame>div{width:100%;height:100%;border:0;display:block}
 .done{max-width:560px;width:100%;text-align:center}
-.done h2{font-size:30px}.done p{color:#aaa}
-.done .done .acts{justify-content:center}
+.done h2{font-size:30px}.done p{color:#aaa}.done .aread{text-align:center;margin-top:14px;font-size:16px}
+.done .acts{justify-content:center}
 #budgetHit{display:none;background:#3f5cf2;color:#fff;text-align:center;padding:6px;font-size:14px}
 dialog{border:0;border-radius:14px;padding:0;max-width:520px;width:calc(100% - 32px);max-height:calc(100% - 32px);background:var(--bg);color:var(--ink);box-shadow:0 30px 80px #0006}
 dialog::backdrop{background:#000a}

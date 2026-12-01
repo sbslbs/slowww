@@ -52,12 +52,15 @@ const I = {
   chev: '<path d="m9 6 6 6-6 6"/>',
   tune: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
 };
-const THUMB = 'M7 10v11H3V10h4zm0 0 4-8c1.7 0 3 1.3 3 3v4h5.5c1.2 0 2.1 1.1 1.9 2.3l-1.4 8A2 2 0 0 1 18 21H7';
-const thumbSvg = up => `<svg viewBox="0 0 24 24" aria-hidden="true"${up ? '' : ' style="transform:rotate(180deg)"'}><path d="${THUMB}"/></svg>`;
-// two thumbs for "really good": the back one peeks out on the left
-const loveSvg = () => `<svg class="two" viewBox="-7 0 31 24" aria-hidden="true"><path d="${THUMB}" transform="translate(-7 -1)"/><path class="front" d="${THUMB}" transform="translate(0 1)"/></svg>`;
-const RATE = [[2, 'Really good', loveSvg(), ' love'], [1, 'Worth it', thumbSvg(true), ''], [-1, 'Not worth it', thumbSvg(false), ' down']];
-const voteBtns = v => { const cur = voteOf(v.vid); return RATE.map(([n, label, svg, cls]) => `<button class="vote${cls}" data-vote="${n}" data-vid="${esc(v.vid)}" aria-pressed="${cur === n}" aria-label="${label}" title="${label}">${svg}</button>`).join(''); };
+// rounded thumbs: a fist with the thumb up; down is the same shape turned around
+const THUMB = 'M6.5 11C8 10 9.4 8.6 9.9 6.6C10.3 4.9 10.9 3.6 12.2 3.6C13.7 3.6 14.1 5.1 13.7 6.9L13.3 9H17.6C19.1 9 19.7 10.6 18.7 11.6C19.9 12.3 19.9 14 18.7 14.6C19.7 15.4 19.5 17 18.3 17.4C19.1 18.3 18.5 20 17.1 20H10.2C8.1 20 6.5 18.9 6.5 17.4Z';
+const thumbSvg = up => `<svg viewBox="0 0 24 24" aria-hidden="true"${up ? '' : ' style="transform:rotate(180deg)"'}><path d="${THUMB}" transform="translate(-1.05 .2)"/></svg>`; // shifted so the shape sits in the middle, turned or not
+// two thumbs for "really good": a second one behind, up and to the right
+const loveSvg = () => `<svg class="two" viewBox="4.05 -.05 26 24" aria-hidden="true"><path d="${THUMB}" transform="translate(7 -1.2)"/><path class="front" d="${THUMB}" transform="translate(1 1.5)"/></svg>`;
+const RATE = [[-1, 'Not worth it', thumbSvg(false), ' down'], [1, 'Worth it', thumbSvg(true), ''], [2, 'Really good', loveSvg(), ' love']]; // from worst to best
+// one rounded control with three parts
+const rateBar = attr => `<span class="rate" role="group" aria-label="Was it worth it?">${RATE.map(([n, label, svg, cls]) => `<button class="vote${cls}" ${attr(n)} aria-label="${label}" title="${label}">${svg}</button>`).join('')}</span>`;
+const voteBtns = v => { const cur = voteOf(v.vid); return rateBar(n => `data-vote="${n}" data-vid="${esc(v.vid)}" aria-pressed="${cur === n}"`); };
 
 /* ---------- cards ---------- */
 // Videos that were just rated stay visible for a few seconds with an Undo button.
@@ -580,18 +583,27 @@ function whyBox(last) {
 }
 // the theme a video belongs to, if the taste map knows it (a pick's micro-genre, or its channel)
 const videoTheme = v => { const G = S.taste.genres, g = (v.g && G.find(x => x.id === v.g)) || G.find(x => (x.cids || []).includes(v.channelId)); return g ? g.themes.slice(0, 2).join('+') : ''; };
+// today's time by theme, then a video's minutes as a block that grows in (what it will add before, what it added after); the budget is marked on the bar
+function budgetRead(base, add, vt) {
+  const vc = vt ? themeColor(vt.split('+')[0]) : 'var(--mute)';
+  return `<p class="aread">${base >= 30 || !add ? `<b>${mins(base)}</b>` : ''}${add ? `${base >= 30 ? ' + ' : ''}<b style="color:${vc}">${Math.max(1, mins(add))}</b>` : ''} min of ${S.settings.budget} min today</p>`;
+}
+function budgetBar(parts, base, add, vt) {
+  const b = S.settings.budget * 60, range = Math.max(b, base + add) * 1.05;
+  return `${budgetRead(base, add, vt)}
+   <div class="abar">${parts.map(([t, secs]) => `<i style="width:${secs / range * 100}%;background:${themeColor(t)}"></i>`).join('')}${add ? `<i class="add" data-w="${add / range * 100}" style="width:0;background:${themeColor(vt)}"></i>` : ''}${base + add > b ? `<b class="ov" data-w="${(base + add - b) / range * 100}" style="left:${b / range * 100}%;width:${Math.max(0, base - b) / range * 100}%"></b>` : '<s style="left:' + b / range * 100 + '%"></s>'}</div>`;
+}
+const growIn = root => requestAnimationFrame(() => requestAnimationFrame(() => document.querySelectorAll(`${root} .add, ${root} .ov[data-w]`).forEach(el => { el.style.width = el.dataset.w + '%'; })));
 function ask(vid) {
   const v = lookup(vid) || {vid, title: 'Video'}, d = day(today()), b = S.settings.budget * 60;
   const rem = Math.max(0, durOf(v) - (S.pos[vid] || 0)), range = Math.max(b, d.w + rem) * 1.05, over = d.w >= b; // only what's left of a started video counts
   intent = ''; ixy = null;
   // today's time by theme, then this video as a light block that grows in; the budget is marked under the bar
-  const vt = videoTheme(v), vc = vt ? themeColor(vt.split('+')[0]) : 'var(--mute)';
-  $('#dlgBody').innerHTML = `<p class="aread"><b>${mins(d.w)}</b>${rem ? ` + <b style="color:${vc}">${Math.max(1, mins(rem))}</b>` : ''} min of ${S.settings.budget} min today</p>
-   <div class="abar">${themeSplit(today()).map(([t, secs]) => `<i style="width:${secs / range * 100}%;background:${themeColor(t)}"></i>`).join('')}${rem ? `<i class="add" data-w="${rem / range * 100}" style="width:0;background:${themeColor(vt)}"></i>` : ''}${d.w + rem > b ? `<b class="ov" data-w="${(d.w + rem - b) / range * 100}" style="left:${b / range * 100}%;width:${Math.max(0, d.w - b) / range * 100}%"></b>` : '<s style="left:' + b / range * 100 + '%"></s>'}</div>
+  $('#dlgBody').innerHTML = `${budgetBar(themeSplit(today()), d.w, rem, videoTheme(v))}
    ${intentPad()}
    <div class="ipick"><span id="iword" class="sub">Why are you watching? Tap where it sits.</span><div class="acts" style="margin:0"><button class="ghost" data-act="cancel">Not now</button><button class="${over ? 'warn' : 'primary'}" data-go="${esc(vid)}">${over ? 'Watch anyway' : 'Watch'}</button></div></div>`;
   dlg.showModal();
-  requestAnimationFrame(() => requestAnimationFrame(() => document.querySelectorAll('#dlgBody .add, #dlgBody .ov[data-w]').forEach(el => { el.style.width = el.dataset.w + '%'; }))); // grow in
+  growIn('#dlgBody');
 }
 
 /* ---------- player + tracking ---------- */
@@ -637,7 +649,7 @@ function finish(ended) {
   if (sess > 5) S.history.unshift({sid, vid: cur.vid, title: cur.title, channel: cur.channel || '', date: today(), secs: sess, intent, ...(ixy ? {ix: ixy[0], iy: ixy[1]} : {})});
   try { P.destroy(); } catch (e) {} P = null; // remove the player before YouTube's end screen can show suggestions
   if (ended) {
-    $('#stage').innerHTML = `<div class="done"><h2>Done.</h2><p>That was ${mins(sess)} min. Today: ${mins(day(today()).w)} of ${S.settings.budget} min.</p>
+    $('#stage').innerHTML = `<div class="done"><h2>Done.</h2>${budgetRead(Math.max(0, day(today()).w - sess), sess, videoTheme(cur))}
      <p style="color:#eee;margin-top:22px">Was it worth your time?</p><div class="acts">${voteBtns(cur)}</div>
      <div class="acts" style="margin-top:22px"><button class="primary" data-act="close">Back to the list</button></div></div>`;
   } else closePlayer();
@@ -701,7 +713,7 @@ document.addEventListener('click', async e => {
   else if (ds.ignoresub) { subs = subs.filter(x => x.id !== ds.ignoresub); act('subsIgnore', {id: ds.ignoresub}, {quiet: true}); }
   else if (ds.clear) act('secrets', {[ds.clear]: ''});
   else if (ds.menu) { const m = t.parentElement, open = !m.classList.contains('open'); closeMenus(); m.classList.toggle('open', open); t.setAttribute('aria-expanded', open); }
-  else if (ds.seen) { const acts = t.closest('.acts'); acts.innerHTML = `<span class="ask">Seen it. Was it worth it?</span>${RATE.map(([n, label, svg, cls]) => `<button class="vote${cls}" data-seenrate="seen-${{2: 'love', 1: 'up', '-1': 'down'}[n]}" data-vid="${esc(ds.seen)}" data-src="${esc(ds.src || '')}" aria-label="${label}" title="${label}">${svg}</button>`).join('')}<button class="ghost" data-seenrate="seen" data-vid="${esc(ds.seen)}" data-src="${esc(ds.src || '')}">Skip</button>`; }
+  else if (ds.seen) { const acts = t.closest('.acts'); acts.innerHTML = `<span class="ask">Was it worth it?</span>${rateBar(n => `data-seenrate="seen-${{2: 'love', 1: 'up', '-1': 'down'}[n]}" data-vid="${esc(ds.seen)}" data-src="${esc(ds.src || '')}"`)}<button class="ghost" data-seenrate="seen" data-vid="${esc(ds.seen)}" data-src="${esc(ds.src || '')}">Skip</button>`; }
   else if (ds.seenrate) rate(ds.vid, ds.seenrate, ds.src || '');
   else if (ds.hide) rate(ds.hide, 'hidden', ds.src || '');
   else if (ds.undo) unrate(ds.undo);
