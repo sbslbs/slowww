@@ -2,6 +2,12 @@
 
 All notable changes to slowww. Versions follow `MAJOR.MINOR.PATCH`; while the major version is 0, anything can still change.
 
+## 0.11.1 · 2026-12-02
+
+- Channels take their current name when your channels are checked, so a renamed channel shows its new name everywhere
+- Channels that can't be found on YouTube anymore are listed at the top of Manage channels, with a Remove button; the refresh message says how many
+- A video that was deleted or made private says so on its card; playing it explains what happened and offers to remove it from Saved
+
 ## 0.11.0 · 2026-12-01
 
 - Once today's budget is used up, Discover shows "That's it for today" instead of the list; "Show the list anyway" brings it back for the rest of the day

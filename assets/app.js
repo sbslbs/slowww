@@ -116,7 +116,7 @@ function discoverItems() {
 function quietChannels() {
   const now = Date.now() / 1000, last = {}, seen = S.chanSeen && !Array.isArray(S.chanSeen) ? S.chanSeen : {};
   S.history.forEach(h => { const t = Date.parse(h.date + 'T12:00') / 1000 || 0; [h.cid, 'n:' + (h.channel || '').toLowerCase()].forEach(k => { if (k) last[k] = Math.max(last[k] || 0, t); }); });
-  return S.channels.filter(c => !c.trial).map(c => [c, Math.max(seen[c.id] || 0, last[c.id] || 0, last['n:' + (c.title || '').toLowerCase()] || 0)])
+  return S.channels.filter(c => !c.trial && !c.missing).map(c => [c, Math.max(seen[c.id] || 0, last[c.id] || 0, last['n:' + (c.title || '').toLowerCase()] || 0)])
     .filter(([c, w]) => Math.max(w, c.kept || 0, c.added || now) < now - 90 * 86400).sort((a, b) => a[1] - b[1]);
 }
 const trialDue = () => S.channels.filter(c => c.trial && Date.now() / 1000 - c.trial > 21 * 86400);
@@ -335,10 +335,12 @@ channels() {
      <label class="filebtn"><input type="file" id="csv" accept=".csv,text/csv" hidden><span>Import CSV</span></label></div>
    </div>
    ${subs ? `<div class="note"><b>${subs.length ? `${subs.length} subscriptions aren't in your list yet` : 'No new subscriptions.'}</b>${subs.map(c => `<div class="chan"><span>${esc(c.title)}</span><span class="acts"><button data-addsub="${esc(c.id)}">Add</button><button class="ghost" data-ignoresub="${esc(c.id)}">Ignore</button></span></div>`).join('')}</div>` : ''}
+   ${(m => m.length ? `<section class="box"><h4>Not found on YouTube</h4><p class="lede">slowww couldn't load these channels at the last check. They were probably deleted, or have no public videos anymore.</p>
+    ${m.map(c => `<div class="chan"><span>${esc(c.title || c.id)}<br><small>since ${new Date(c.missing * 1000).toLocaleDateString('en-GB', {day: 'numeric', month: 'short'})}</small></span><span class="acts"><button class="ghost" data-unchan="${esc(c.id)}">Remove</button></span></div>`).join('')}</section>` : '')(S.channels.filter(c => c.missing))}
    ${(q => q.length ? `<section class="box"><h4>Quiet lately</h4><p class="lede">You haven't watched these in three months. Keep them, or let them go to keep Discover small.</p>
     ${q.map(([c, w]) => `<div class="chan"><span>${esc(c.title || c.id)}<br><small>${w ? 'last watched ' + new Date(w * 1000).toLocaleDateString('en-GB', {month: 'long', year: 'numeric'}) : 'not watched since you added it'}</small></span><span class="acts"><button data-keep="${esc(c.id)}">Keep</button><button class="ghost" data-unchan="${esc(c.id)}">Remove</button></span></div>`).join('')}</section>` : '')(quietChannels())}
    <section class="box"><div class="bar" style="justify-content:space-between"><h4 style="margin:0">Following ${S.channels.length}</h4>${S.channels.length > 8 ? '<input id="chanSearch" type="search" placeholder="Search channels" style="max-width:260px">' : ''}</div>
-   ${S.channels.map(c => `<div class="chan" data-name="${esc((c.title || '').toLowerCase())}"><span>${esc(c.title || c.id)}${c.trial ? `<br><small>trying since ${new Date(c.trial * 1000).toLocaleDateString('en-GB')}</small>` : ''}</span><span class="acts">${c.trial ? `<button data-keep="${esc(c.id)}">Keep</button>` : ''}<button class="ghost" data-unchan="${esc(c.id)}">Remove</button></span></div>`).join('') || '<p class="lede">No channels yet. Add one above, check your subscriptions, or import your subscriptions.csv from Google Takeout.</p>'}
+   ${S.channels.map(c => `<div class="chan" data-name="${esc((c.title || '').toLowerCase())}"><span>${esc(c.title || c.id)}${c.missing ? `<br><small>not found on YouTube</small>` : c.trial ? `<br><small>trying since ${new Date(c.trial * 1000).toLocaleDateString('en-GB')}</small>` : ''}</span><span class="acts">${c.trial ? `<button data-keep="${esc(c.id)}">Keep</button>` : ''}<button class="ghost" data-unchan="${esc(c.id)}">Remove</button></span></div>`).join('') || '<p class="lede">No channels yet. Add one above, check your subscriptions, or import your subscriptions.csv from Google Takeout.</p>'}
    </section>`;
 },
 settings() {
@@ -611,7 +613,7 @@ async function play(vid) {
   await loadAPI();
   P = new YT.Player('yt', {host: 'https://www.youtube-nocookie.com', videoId: vid,
     playerVars: {autoplay: 1, rel: 0, modestbranding: 1, iv_load_policy: 3, playsinline: 1, start: Math.floor(S.pos[vid] || 0), origin: location.origin},
-    events: {onStateChange: e => { if (e.data === 0) finish(true); }, onError: e => toast('YouTube error ' + e.data + (e.data === 150 || e.data === 101 ? ': the creator disabled embedding for this video' : ''))}});
+    events: {onStateChange: e => { if (e.data === 0) finish(true); }, onError: e => e.data === 100 ? gone(cur.vid) : toast('YouTube error ' + e.data + (e.data === 150 || e.data === 101 ? ': the creator disabled embedding for this video' : ''))}});
   clearInterval(timer); timer = setInterval(tick, 1000); info();
 }
 function tick() {
@@ -640,6 +642,18 @@ function finish(ended) {
      <div class="acts" style="margin-top:22px"><button class="primary" data-act="close">Back to the list</button></div></div>`;
   } else closePlayer();
 }
+// a video that was deleted or made private: say so, and offer to clear it out of Saved and Continue watching
+function gone(vid) {
+  const kept = inList(vid) || (S.started && S.started[vid]);
+  if (!kept) { toast('This video was removed or made private.'); return; }
+  confirmBox('This video is gone', 'It was removed or made private on YouTube. Remove it from Saved?', 'Remove', () => {
+    closePlayer();
+    if (S.started && S.started[vid]) { delete S.started[vid]; act('startedRemove', {vid}, {quiet: true}); }
+    if (inList(vid)) act('laterRemove', {vid});
+  });
+}
+// YouTube answers a deleted video's thumbnail with a small grey placeholder (120×90), so such cards can say so before you tap them
+document.addEventListener('load', e => { const i = e.target; if (i.tagName === 'IMG' && i.naturalWidth === 120 && i.naturalHeight === 90 && i.closest('.thumb')) i.closest('.card')?.classList.add('unavail'); }, true);
 function closePlayer() { $('#player').classList.remove('on'); $('#stage').innerHTML = ''; render(); }
 window.addEventListener('pagehide', flush);
 document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); else if (!P) refreshState(); });
