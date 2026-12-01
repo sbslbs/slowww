@@ -2,6 +2,20 @@
 
 All notable changes to slowww. Versions follow `MAJOR.MINOR.PATCH`; while the major version is 0, anything can still change.
 
+## 0.9.3 · 2026-12-01
+
+- The watch screen is simpler: no title, just today's time as a bar with this video added as a light block that grows in ("22 + 12 min of 60 min today")
+- For videos you've started, only the remaining minutes count
+- "just bored" is gone from the reasons
+- Micro-genres in two themes show as a bar split in two halves instead of hatching
+- Each video shows the color of its micro-genre before the channel name (hover for the name on desktop)
+- Saved has the same theme and micro-genre filters as Discover
+- "Later" is now "Save"; adding a video by link needs only the link
+- Desktop: two columns of videos from 1140px wide, smaller buttons aligned with the bottom of the thumbnail; a pick's note opens from the quote mark in the thumbnail's corner
+- Taste: the list of themes and micro-genres sits next to the map on wide screens and under it on phones; tap a bubble or a row to see details
+- Stats: on wide screens, "Why you watched" shows the list next to the field
+- Less space between the header and the page title
+
 ## 0.9.2 · 2026-12-01
 
 - No more double lines between sections

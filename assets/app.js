@@ -1,7 +1,7 @@
 {
 /* ---------- basics ---------- */
 let S = null, busy = {}, subs = null, promptText = '', onConfirm = null;
-let fSrc = '', fTheme = '', fGenre = '', searchOpen = false, searchQ = '', found = null; // Discover filters and search
+let lTheme = '', lGenre = '', fSrc = '', fTheme = '', fGenre = '', searchOpen = false, searchQ = '', found = null; // Discover filters and search
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const today = () => new Date().toLocaleDateString('sv-SE');
@@ -61,21 +61,43 @@ const leaving = {};
 const LEAVE_MS = 5000;
 const inList = v => S.watchlist.some(x => x.vid === v);
 const visible = v => leaving[v.vid] || (!isWatched(v.vid) && !isDismissed(v.vid) && voteOf(v.vid) >= 0);
+const cardDot = v => { const T = S.taste, gs = genresOf(v).map(id => T.genres.find(g => g.id === id)).filter(Boolean); if (!gs.length) return '';
+  const thById = Object.fromEntries(T.themes.map(t => [t.id, t])); return `<span class="cdot" title="${esc(gs.map(g => g.label).join(', '))}">${genreDot(gs[0], thById)}</span>`; };
 const card = (v, extra = '', why = '', label = 'Watch') => {
   if (leaving[v.vid]) return `<article class="card gone" data-vid="${esc(v.vid)}"><div class="gonebar"><span>${esc(leaving[v.vid].label)}</span><span class="gtitle">${esc(v.title)}</span><button data-undo="${esc(v.vid)}">Undo</button><i class="countdown" style="animation-duration:${LEAVE_MS}ms"></i></div></article>`;
   const d = durOf(v), p = S.pos[v.vid] || 0, pc = pct(v);
   return `<article class="card${why ? ' hasnote' : ''}" data-vid="${esc(v.vid)}">
-  <button class="thumb" data-play="${esc(v.vid)}" aria-label="${label} ${esc(v.title)}"><img src="${thumb(v.vid)}" alt="" loading="lazy">${d ? `<span class="dur">${clock(d)}</span>` : ''}${pc ? `<i class="prog" style="width:${pc.toFixed(1)}%"></i>` : ''}</button>
-  <div><h3>${esc(v.title)}</h3><p>${esc(v.channel || '')}${v.published ? ' · ' + ago(v.published) : ''}${p && d ? ' · ' + Math.max(1, mins(d - p)) + ' min left' : p ? ' · resume at ' + clock(p) : ''}</p>
+  <button class="thumb" data-play="${esc(v.vid)}" aria-label="${label} ${esc(v.title)}"><img src="${thumb(v.vid)}" alt="" loading="lazy">${why ? '<span class="qmark" aria-hidden="true">“</span>' : ''}${d ? `<span class="dur">${clock(d)}</span>` : ''}${pc ? `<i class="prog" style="width:${pc.toFixed(1)}%"></i>` : ''}</button>
+  <div><h3>${esc(v.title)}</h3><p>${cardDot(v)}${esc(v.channel || '')}${v.published ? ' · ' + ago(v.published) : ''}${p && d ? ' · ' + Math.max(1, mins(d - p)) + ' min left' : p ? ' · resume at ' + clock(p) : ''}</p>
   <div class="acts"><button class="primary" data-play="${esc(v.vid)}">${label}</button>${extra}</div>${why ? `<p class="why">${esc(why)}</p>` : ''}</div></article>`;
 };
-const laterBtn = (v, src = '') => inList(v.vid) ? `<button class="act saved" data-gotolist aria-label="In Saved">${ico(I.check)}<span>Saved</span></button>` : `<button class="act" data-later="${esc(v.vid)}" data-src="${src}">${ico(I.bookmark)}<span>Later</span></button>`;
+const laterBtn = (v, src = '') => inList(v.vid) ? `<button class="act saved" data-gotolist aria-label="In Saved">${ico(I.check)}<span>Saved</span></button>` : `<button class="act" data-later="${esc(v.vid)}" data-src="${src}">${ico(I.bookmark)}<span>Save</span></button>`;
 const seenBtn = (v, src) => `<button class="act" data-seen="${esc(v.vid)}" data-src="${src}" title="I've seen this">${ico(I.eye)}<span>Seen</span></button>`;
 const rateBtns = (v, src) => `<button class="act" data-seen="${esc(v.vid)}" data-src="${src}" title="I've seen this">${ico(I.eye)}<span>Seen</span></button><button class="act icononly" data-hide="${esc(v.vid)}" data-src="${src}" aria-label="Not interested" title="Not interested">${ico(I.x)}</button>`;
 
 /* Discover: channel videos and picks in one list, ordered by when they arrived.
  * Channel videos arrive when they're published; picks arrive with their round and are spread over
  * the following week (strongest first), so they mix in with new uploads instead of piling up on top. */
+function genresOf(v) {
+  const G = S.taste.genres;
+  if (v.g && G.some(g => g.id === v.g)) return [v.g];
+  return v.channelId ? G.filter(g => (g.cids || []).includes(v.channelId)).map(g => g.id) : [];
+}
+const tagThemes = v => { const gs = genresOf(v); return {...v, _g: gs, _t: [...new Set(gs.flatMap(id => (S.taste.genres.find(g => g.id === id) || {themes: []}).themes))]}; };
+// theme chips, then micro-genre chips once a theme is picked; a picked chip hides its siblings until it's tapped again
+function themeChips(list, theme, genre, fT, fG) {
+  const T = S.taste, thById = Object.fromEntries(T.themes.map(t => [t.id, t])), gById = Object.fromEntries(T.genres.map(g => [g.id, g]));
+  const themes = T.themes.filter(t => list.some(v => v._t.includes(t.id)));
+  const inTheme = theme ? list.filter(v => v._t.includes(theme)) : list;
+  const genres = theme ? T.genres.filter(g => g.themes.includes(theme) && inTheme.some(v => v._g.includes(g.id))) : [];
+  const chip = (f, id, label, dot, on) => `<button class="chip fchip" data-f="${f}" data-v="${esc(id)}" aria-pressed="${on}">${dot}${esc(label)}</button>`;
+  const tdot = t => `<i class="gdot" style="background:${themeCol(t.color)}"></i>`;
+  return [
+    ...(theme && thById[theme] ? [chip(fT, theme, thById[theme].label, tdot(thById[theme]), true)] : themes.length > 1 ? themes.map(t => chip(fT, t.id, t.label, tdot(t), false)) : []),
+    ...(genre && gById[genre] ? [chip(fG, genre, gById[genre].label, genreDot(gById[genre], thById), true)] : genres.length > 1 ? genres.map(g => chip(fG, g.id, g.label, genreDot(g, thById), false)) : []),
+  ];
+}
+const applyThemeFilter = (list, theme, genre) => list.filter(v => (!theme || v._t.includes(theme)) && (!genre || v._g.includes(genre)));
 function discoverItems() {
   const T = S.taste, byCid = {}, gThemes = Object.fromEntries(T.genres.map(g => [g.id, g.themes]));
   T.genres.forEach(g => (g.cids || []).forEach(c => (byCid[c] = byCid[c] || []).push(g.id)));
@@ -175,19 +197,34 @@ function drawTaste() {
   svg.setAttribute('viewBox', [ext[0] - m, ext[1] - m, ext[2] - ext[0] + 2 * m, ext[3] - ext[1] + 2 * m].map(v => v.toFixed(1)).join(' '));
   svg.innerHTML = o;
 }
-function showGenre(i) {
-  const n = tmapNodes[i], svg = document.getElementById('tmap'); if (!n || !svg) return;
-  const T = S.taste, thById = Object.fromEntries(T.themes.map(t => [t.id, t]));
-  svg.classList.add('dim'); svg.querySelectorAll('.hot').forEach(e => e.classList.remove('hot'));
-  svg.querySelector(`.b[data-i="${i}"]`).classList.add('hot');
-  n.themes.forEach(k => svg.querySelectorAll(`.th[data-t="${CSS.escape(k)}"]`).forEach(e => e.classList.add('hot')));
-  tmapNodes.forEach((m, j) => { if (j !== i && m.themes.some(k => n.themes.includes(k))) svg.querySelector(`.b[data-i="${j}"]`).classList.add('hot'); });
+let tOpen = '', tOpenT = ''; // the micro-genre whose details are open in the list, and under which theme
+function genreDetail(n) {
   const life = n.status === 'new' ? 'new this round' : n.status === 'dormant' ? `known since ${n.since} · dormant` : `known since ${n.since} · in ${n.rounds} round${n.rounds === 1 ? '' : 's'} · ${n.trend}`;
-  $('#tpanel').innerHTML = `<div class="crumb">${n.themes.map(k => `<span><i style="background:${themeCol(thById[k].color)}"></i>${esc(thById[k].label)}</span>`).join('<span class="sep">+</span>')}<span class="sep">›</span><span>${genreDot(n, thById)}${esc(n.label)}</span></div>
-   <p>${esc(life)} · ${n.nc} channel${n.nc === 1 ? '' : 's'}, ${n.nv} video${n.nv === 1 ? '' : 's'}</p>
+  return `<div class="tdetail"><p>${esc(life)} · ${n.nc} channel${n.nc === 1 ? '' : 's'}, ${n.nv} video${n.nv === 1 ? '' : 's'}</p>
    ${n.why ? `<p>${esc(n.why)}</p>` : ''}
    ${n.channels.length ? `<p>Channels: ${n.channels.map(esc).join(', ')}</p>` : ''}
-   ${n.queries.length ? `<p>Searches: ${n.queries.map(q => `“${esc(q.q)}”${q.up + q.down ? ` (${q.up} up / ${q.down} down)` : ''}`).join(', ')}</p>` : ''}`;
+   ${n.queries.length ? `<p>Searches: ${n.queries.map(q => `“${esc(q.q)}”${q.up + q.down ? ` (${q.up} up / ${q.down} down)` : ''}`).join(', ')}</p>` : ''}</div>`;
+}
+function tasteList() {
+  const T = S.taste, thById = Object.fromEntries(T.themes.map(t => [t.id, t]));
+  return T.themes.map(t => { const gs = T.genres.filter(g => g.themes.includes(t.id)).sort((a, b) => b.strength - a.strength); if (!gs.length) return '';
+    return `<div class="tgroup"><h5><i style="background:${themeCol(t.color)}"></i>${esc(t.label)}</h5>${gs.map(g => { const open = tOpen === g.id && tOpenT === t.id; return `<button class="trow${open ? ' open' : ''}" data-gopen="${esc(g.id)}" data-gt="${esc(t.id)}" aria-expanded="${open}">${genreDot(g, thById)}<span>${esc(g.label)}</span>${g.status === 'new' || g.status === 'dormant' ? `<em>${g.status}</em>` : ''}</button>${open ? genreDetail(g) : ''}`; }).join('')}</div>`; }).join('');
+}
+// highlight a micro-genre on the map: it and its themes stay bright, the rest fades
+function markGenre(id) {
+  const svg = document.getElementById('tmap'); if (!svg) return;
+  svg.querySelectorAll('.hot').forEach(e => e.classList.remove('hot'));
+  const i = tmapNodes.findIndex(m => m.id === id), n = tmapNodes[i];
+  svg.classList.toggle('dim', !!n); if (!n) return;
+  svg.querySelector(`.b[data-i="${i}"]`).classList.add('hot');
+  n.themes.forEach(k => svg.querySelectorAll(`.th[data-t="${CSS.escape(k)}"]`).forEach(e => e.classList.add('hot')));
+}
+function openGenre(id, fromMap, theme = '') {
+  const g = S.taste.genres.find(x => x.id === id), t = theme || (g ? g.themes[0] : '');
+  if (!fromMap && tOpen === id && tOpenT === t) { tOpen = ''; tOpenT = ''; } else { tOpen = g ? id : ''; tOpenT = g ? t : ''; }
+  const list = $('#tlist'); if (list) list.innerHTML = tasteList();
+  markGenre(tOpen);
+  if (fromMap) { const row = document.querySelector(`.trow[data-gopen="${CSS.escape(id)}"][data-gt="${CSS.escape(tOpenT)}"]`); if (row && window.innerWidth < 1140) row.scrollIntoView({behavior: 'smooth', block: 'center'}); }
 }
 
 const views = {
@@ -234,9 +271,8 @@ taste() {
   const gById = Object.fromEntries(T.genres.map(g => [g.id, g])), thById = Object.fromEntries(T.themes.map(t => [t.id, t]));
   const qs = S.discover.queries || [];
   return `<div class="headrow"><h2>Taste</h2><div class="tools"><button class="iconbtn" data-act="picksDialog" title="New picks from Claude" aria-label="New picks from Claude">${ico(I.refresh)}</button></div></div>
-  ${T.genres.length ? `<div class="tlegend">${T.themes.map(t => `<span><i style="background:${themeCol(t.color)}"></i>${esc(t.label)}</span>`).join('')}<span><i class="newkey"></i>new</span><span><i class="dormkey"></i>dormant</span></div>
-   <div class="tmap"><svg id="tmap" role="img" aria-label="Map of your themes and micro-genres"></svg></div>
-   <div id="tpanel" class="tpanel"><p class="lede" style="margin:0">Tap a bubble for details.</p></div>`
+  ${T.genres.length ? `<div class="tgrid"><div class="tmap"><svg id="tmap" role="img" aria-label="Map of your themes and micro-genres"></svg></div>
+   <div id="tlist" class="tlist">${tasteList()}</div></div>`
    : `<div class="empty"><b>Your taste map starts with the first round</b>Tap refresh to let Claude sort what you watch into themes and micro-genres.</div>`}
   <section class="box"><h4>Your searches</h4>
    <p class="lede">Claude's weekly searches for your picks. Rating a pick counts for its search.</p>
@@ -269,11 +305,12 @@ stats() {
   ${S.history.length ? `<section class="box"><h4>Recently watched</h4>${S.history.slice(0, 15).map(h => `<div class="chan"><span>${esc(h.title)}<br><small>${esc(h.channel)} · ${esc(h.date)}${h.ix !== undefined ? ' · ' + esc(nearestWord(h.ix, h.iy)) : h.intent ? ' · ' + esc(h.intent) : ''}</small></span><span class="acts" style="margin:0">${voteBtns(h)}</span></div>`).join('')}</section>` : ''}`;
 },
 list() {
-  const cont = startedList(), saved = S.watchlist.filter(visible);
+  const cont = startedList(), all = S.watchlist.filter(visible).map(tagThemes), saved = applyThemeFilter(all, lTheme, lGenre), chips = themeChips(all, lTheme, lGenre, 'ltheme', 'lgenre');
   return `<div class="headrow"><h2>Saved</h2><div class="tools"><button class="iconbtn" data-act="addLater" title="Add a video by link" aria-label="Add a video by link">${ico(I.plus)}</button></div></div>
   <h4>Continue watching</h4>
   <div class="list">${cont.map(v => card(v, seenBtn(v, 'list') + `<button class="ghost" data-unstart="${esc(v.vid)}">Remove</button>`, '', 'Resume')).join('') || '<p class="lede">Videos you start show up here until you finish them.</p>'}</div>
   <section class="box"><h4>Saved for later</h4>
+  ${chips.length > 1 || lTheme ? `<div class="filters" role="group" aria-label="Filter">${chips.join('')}</div>` : ''}
   <div class="list">${saved.map(v => card(v, seenBtn(v, 'list') + `<button class="ghost" data-unlater="${esc(v.vid)}">Remove</button>`, v.why || '')).join('') || '<p class="lede">Tap Later on any video to save it here.</p>'}</div></section>`;
 },
 channels() {
@@ -369,7 +406,6 @@ function openPicks() {
 function openAddLater() {
   $('#dlgBody').innerHTML = `<div class="dlghead"><h3>Add a video</h3><button class="ghost icon" data-act="cancel" aria-label="Close">${closeSvg}</button></div>
    <form id="laterForm" class="stackform"><label><span>YouTube link</span><input name="url" required inputmode="url" placeholder="https://youtube.com/watch?v=…"></label>
-   <label><span>Why do you want to watch it? (optional)</span><input name="why" placeholder="A note for future you"></label>
    <div class="acts"><button type="button" class="ghost" data-act="cancel">Cancel</button><button class="primary">Save</button></div></form>`;
   dlg.showModal(); setTimeout(() => { const i = $('#laterForm input'); if (i) i.focus(); }, 50);
 }
@@ -438,7 +474,11 @@ const dayName = d => d === today() ? 'today' : d === dayOffset(1) ? 'yesterday' 
 
 /* theme colors for watch time: each day's minutes split by the theme of what was watched */
 const themeById = id => S.taste.themes.find(t => t.id === id);
-const themeColor = id => { if (id.includes('+')) { const [a, b] = id.split('+').map(themeColor); return `repeating-linear-gradient(135deg,${a} 0 4px,${b} 4px 8px)`; } const t = themeById(id); return t ? themeCol(t.color) : 'var(--hl)'; };
+const themeColor = (id, light = false) => {
+  if (id.includes('+')) { const [a, b] = id.split('+').map(x => themeColor(x, light)); return `linear-gradient(${a} 50%,${b} 50%)`; } // two themes: top half and bottom half
+  const t = themeById(id), c = t ? themeCol(t.color) : 'var(--hl)';
+  return light ? `color-mix(in oklab,${c} 42%,#fff)` : c; // light: the color laid over white, the same in light and dark mode
+};
 const themeName = id => id.includes('+') ? id.split('+').map(themeName).join(' + ') : (themeById(id) || {label: 'Not sorted yet'}).label;
 function themeSplit(k) {
   const w = day(k).w, src = Object.entries((S.byTheme || {})[k] || {}).filter(([, v]) => v > 0), sum = src.reduce((a, [, v]) => a + v, 0);
@@ -462,7 +502,7 @@ function render() {
   // keep typed text in textareas across re-renders
   const keep = {}; [].forEach(id => { const e = document.getElementById(id); if (e && e.dataset.dirty) keep[id] = e.value; });
   $('#main').innerHTML = views[view]();
-  if (view === 'taste') drawTaste();
+  if (view === 'taste') { drawTaste(); markGenre(tOpen); }
   Object.entries(keep).forEach(([id, val]) => { const e = document.getElementById(id); if (e) { e.value = val; e.dataset.dirty = 1; } });
   meter();
 }
@@ -482,7 +522,7 @@ function setIntent(e) {
   ixy = [Math.round((px * 2 - 1) * 100) / 100, Math.round((1 - py * 2) * 100) / 100]; intent = nearestWord(...ixy);
   const dot = pad.querySelector('.idot'); dot.hidden = false; dot.style.left = px * 100 + '%'; dot.style.top = py * 100 + '%';
   pad.querySelectorAll('.w').forEach(w => w.classList.toggle('on', w.dataset.w === intent));
-  $('#iword').textContent = intent; const bored = $('[data-bored]'); if (bored) bored.setAttribute('aria-pressed', 'false');
+  $('#iword').textContent = intent;
 }
 let padDown = false;
 document.addEventListener('pointerdown', e => { if (e.target.closest('#ipad')) { padDown = true; e.target.closest('#ipad').setPointerCapture(e.pointerId); setIntent(e); } });
@@ -494,22 +534,23 @@ function whyBox(last) {
   const pts = S.history.filter(h => h.ix !== undefined && h.date >= dayOffset(29)), maxS = Math.max(1, ...pts.map(h => h.secs));
   if (!pts.length && !Object.keys(by).length) return '';
   const dots = pts.map(h => { const r = 5 + 9 * Math.sqrt(h.secs / maxS); return `<b class="idot" style="left:${(h.ix + 1) * 50}%;top:${(1 - h.iy) * 50}%;width:${r * 2}px;height:${r * 2}px" title="${esc(h.title)} · ${mins(h.secs)} min"></b>`; }).join('');
-  return `<section class="box"><h4>Why you watched</h4>${pts.length ? `${intentPad(dots)}<p class="lede" style="margin:6px 0 14px">Last 30 days; bigger dots are longer sessions.</p>` : ''}
-   ${Object.entries(by).sort((a, c) => c[1] - a[1]).map(([k, v]) => `<div class="chan"><span>${esc(k)}</span><span class="info">${mins(v)} min</span></div>`).join('')}</section>`;
+  return `<section class="box"><h4>Why you watched</h4><div class="whygrid">${pts.length ? `<div class="whypad">${intentPad(dots)}<p class="lede" style="margin:6px 0 0">Last 30 days; bigger dots are longer sessions.</p></div>` : ''}
+   <div class="whylist">${Object.entries(by).sort((a, c) => c[1] - a[1]).map(([k, v]) => `<div class="chan"><span>${esc(k)}</span><span class="info">${mins(v)} min</span></div>`).join('')}</div></div></section>`;
 }
+// the theme a video belongs to, if the taste map knows it (a pick's micro-genre, or its channel)
+const videoTheme = v => { const G = S.taste.genres, g = (v.g && G.find(x => x.id === v.g)) || G.find(x => (x.cids || []).includes(v.channelId)); return g ? g.themes.slice(0, 2).join('+') : ''; };
 function ask(vid) {
-  const v = lookup(vid) || {vid, title: 'Video'}; const d = day(today()), b = S.settings.budget * 60;
-  const after = d.w + (v.dur ? Math.max(0, v.dur - (S.pos[vid] || 0)) : 0), over = d.w >= b, willOver = !over && after > b;
+  const v = lookup(vid) || {vid, title: 'Video'}, d = day(today()), b = S.settings.budget * 60;
+  const rem = Math.max(0, durOf(v) - (S.pos[vid] || 0)), range = Math.max(b, d.w + rem) * 1.05, over = d.w >= b; // only what's left of a started video counts
   intent = ''; ixy = null;
-  $('#dlgBody').innerHTML = `<h3>${esc(v.title)}</h3><p class="sub">${esc(v.channel || '')}${v.dur ? ' · ' + clock(v.dur) : ''}</p>
-   ${over ? `<div class="note alert">You've watched ${mins(d.w)} min today; your budget is ${S.settings.budget}. Maybe save it for tomorrow?</div>`
-     : `<p>Today so far: <b>${mins(d.w)} of ${S.settings.budget} min.</b>${v.dur ? ` After this: about ${mins(after)} min.` : ''}</p>${willOver ? '<div class="note alert">This one takes you over your budget.</div>' : ''}`}
-   ${v.why ? `<p class="why">${v.q ? 'Suggested because: ' : 'You saved it because: '}“${esc(v.why)}”</p>` : ''}
-   <p class="sub" style="margin:16px 0 8px">Why are you watching this? (optional)</p>
+  // today's time by theme, then this video as a light block that grows in; the budget is marked under the bar
+  const vt = videoTheme(v), vc = vt ? themeColor(vt.split('+')[0]) : 'var(--hl)';
+  $('#dlgBody').innerHTML = `<p class="aread"><b>${mins(d.w)}</b>${rem ? ` + <b style="color:${vc}">${Math.max(1, mins(rem))}</b>` : ''} min of ${S.settings.budget} min today</p>
+   <div class="abar">${themeSplit(today()).map(([t, secs]) => `<i style="width:${secs / range * 100}%;background:${themeColor(t)}"></i>`).join('')}${rem ? `<i class="add" data-w="${rem / range * 100}" style="width:0;background:${themeColor(vt, true)}"></i>` : ''}<s style="left:${b / range * 100}%"></s></div>
    ${intentPad()}
-   <div class="ipick"><span id="iword" class="sub">Tap where your reason sits.</span><button class="chip" data-bored aria-pressed="false">just bored</button></div>
-   <div class="acts"><button class="ghost" data-act="cancel">Not now</button><button class="${over ? 'warn' : 'primary'}" data-go="${esc(vid)}">${over ? 'Watch anyway' : 'Watch'}</button></div>`;
+   <div class="ipick"><span id="iword" class="sub">Why are you watching? Tap where it sits.</span><div class="acts" style="margin:0"><button class="ghost" data-act="cancel">Not now</button><button class="${over ? 'warn' : 'primary'}" data-go="${esc(vid)}">${over ? 'Watch anyway' : 'Watch'}</button></div></div>`;
   dlg.showModal();
+  const add = $('#dlgBody .add'); if (add) requestAnimationFrame(() => requestAnimationFrame(() => { add.style.width = add.dataset.w + '%'; }));
 }
 
 /* ---------- player + tracking ---------- */
@@ -567,13 +608,13 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) flush
 /* ---------- events ---------- */
 document.addEventListener('click', async e => {
   if (!e.target.closest('.more')) closeMenus();
-  const bub = e.target.closest('#tmap .b'); if (bub) { showGenre(+bub.dataset.i); return; }
-  if (e.target.closest('#tmap')) { const sv = $('#tmap'); sv.classList.remove('dim'); sv.querySelectorAll('.hot').forEach(x => x.classList.remove('hot')); return; }
+  const bub = e.target.closest('#tmap .b'); if (bub) { const n = tmapNodes[+bub.dataset.i]; if (n) openGenre(n.id, true); return; }
+  if (e.target.closest('#tmap')) { openGenre('', true); return; }
   const t = e.target.closest('button,a[data-act]'); if (!t) return; const ds = t.dataset;
   if (t.closest('.menu')) closeMenus();
+  if (ds.gopen) { openGenre(ds.gopen, false, ds.gt); return; }
   if (ds.play) { e.preventDefault(); ask(ds.play); }
   else if (ds.go) { dlg.close(); play(ds.go); }
-  else if (ds.bored !== undefined) { const on = t.getAttribute('aria-pressed') !== 'true'; t.setAttribute('aria-pressed', on); intent = on ? 'just bored' : ''; ixy = null; const pad = $('#ipad'); if (pad) { pad.querySelector('.idot').hidden = true; pad.querySelectorAll('.w').forEach(w => w.classList.remove('on')); } $('#iword').textContent = on ? 'Honest. Maybe a short one?' : 'Tap where your reason sits.'; }
   else if (ds.vote) {
     const v = lookup(ds.vid) || {vid: ds.vid}; const nv = voteOf(ds.vid) === +ds.vote ? 0 : +ds.vote;
     S.votes = S.votes && !Array.isArray(S.votes) ? S.votes : {};
@@ -617,8 +658,8 @@ document.addEventListener('click', async e => {
   else if (ds.later) { const v = lookup(ds.later); if (v) { const item = {...v}; Object.keys(item).forEach(k => { if (k[0] === '_') delete item[k]; }); S.watchlist.unshift(item);
     if (ds.src === 'feed' || ds.src === 'picks') startLeaving(v.vid, 'Saved', 'later'); else { t.outerHTML = laterBtn(v); toast('Saved'); }
     act('laterAdd', {item}, {quiet: true, noRender: true}); } }
-  else if (ds.f) { const cur = ds.f === 'src' ? fSrc : ds.f === 'theme' ? fTheme : fGenre, nv = cur === ds.v ? '' : ds.v;
-    if (ds.f === 'src') fSrc = nv; else if (ds.f === 'theme') { fTheme = nv; fGenre = ''; } else fGenre = nv; render(); }
+  else if (ds.f) { const cur = {src: fSrc, theme: fTheme, genre: fGenre, ltheme: lTheme, lgenre: lGenre}[ds.f], nv = cur === ds.v ? '' : ds.v;
+    if (ds.f === 'src') fSrc = nv; else if (ds.f === 'theme') { fTheme = nv; fGenre = ''; } else if (ds.f === 'genre') fGenre = nv; else if (ds.f === 'ltheme') { lTheme = nv; lGenre = ''; } else lGenre = nv; render(); }
   else if (ds.act === 'searchToggle') { searchOpen = !searchOpen; if (!searchOpen) found = null; render(); if (searchOpen) { const i = $('#searchForm input'); if (i) i.focus(); } }
   else if (ds.act === 'searchClose') { found = null; render(); }
   else if (ds.follow) { const v = lookup(ds.follow); if (v) act('channelAdd', {id: v.channelId, title: v.channel, trial: 1}); }
@@ -629,18 +670,20 @@ document.addEventListener('click', async e => {
 });
 $('#pClose').onclick = () => P ? finish(false) : closePlayer();
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('#player').classList.contains('on') && !dlg.open) P ? finish(false) : closePlayer(); });
+document.addEventListener('mouseover', e => { const r = e.target.closest('.trow'); if (r) markGenre(r.dataset.gopen); });
+document.addEventListener('mouseout', e => { const r = e.target.closest('.trow'); if (r && !r.contains(e.relatedTarget)) markGenre(tOpen); });
 document.addEventListener('input', e => {
   if (['persona', 'interests', 'reply'].includes(e.target.id)) e.target.dataset.dirty = 1;
   if (e.target.id === 'chanSearch') { const q = e.target.value.trim().toLowerCase(); document.querySelectorAll('.chan[data-name]').forEach(r => { r.hidden = !!q && !r.dataset.name.includes(q); }); }
 });
 function closeMenus() { document.querySelectorAll('.more.open').forEach(m => { m.classList.remove('open'); const b = m.querySelector('[data-menu]'); if (b) b.setAttribute('aria-expanded', 'false'); }); }
-document.addEventListener('keydown', e => { if (e.key === 'Escape') closeMenus(); const b = e.target.closest && e.target.closest('#tmap .b'); if (b && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); showGenre(+b.dataset.i); } });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeMenus(); const b = e.target.closest && e.target.closest('#tmap .b'); if (b && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); const n = tmapNodes[+b.dataset.i]; if (n) openGenre(n.id, true); } });
 
 document.addEventListener('submit', e => {
   e.preventDefault(); const f = e.target, fd = new FormData(f);
   if (f.id === 'searchForm') { const q = String(fd.get('q')).trim(); if (!q) return; searchQ = q; busy.search = true; render();
     api('search', {q}).then(j => { found = j.items; }).catch(err => toast(err.message)).finally(() => { busy.search = false; render(); }); return; }
-  if (f.id === 'laterForm') { dlg.close(); act('laterAdd', {url: fd.get('url'), why: fd.get('why')}); }
+  if (f.id === 'laterForm') { dlg.close(); act('laterAdd', {url: fd.get('url')}); }
   else if (f.id === 'chanForm') act('channelAdd', {q: fd.get('c')});
   else if (f.dataset.secret) { const v = String(fd.get('v')).trim(); if (v) act('secrets', {[f.dataset.secret]: v}).then(j => j && toast('Key saved')); }
 });
