@@ -15,7 +15,7 @@ $log = [];
 try {
     if ($s['secrets']['yt'] !== '' && $s['channels'] && time() - (int)$s['feed']['at'] > 2 * 3600) {
         $feed = refresh_feed($s);
-        mutate(function (array &$x) use ($feed) { $x['feed'] = $feed; });
+        mutate(function (array &$x) use ($feed) { apply_feed($x, $feed); });
         $log[] = 'feed: ' . count($feed['items']) . ' videos';
     } else $log[] = 'feed: skipped';
 

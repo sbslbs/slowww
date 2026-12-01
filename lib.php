@@ -2,7 +2,7 @@
 declare(strict_types=1);
 if (!defined('DL')) { http_response_code(404); exit; }
 
-const VERSION = '0.11.0';
+const VERSION = '0.11.1';
 const DEFAULT_REPO = '';   // e.g. 'yourname/slowww' — used when Settings → Updates is empty
 const DATA_DIR = __DIR__ . '/data';
 const STATE_FILE = DATA_DIR . '/state.php';
@@ -229,27 +229,41 @@ function resolve_channel(string $q, string $key): ?array {
 
 /** Newest long-form video ids per channel. Tries the "long videos only" playlist, falls back to all uploads. */
 function channel_uploads(array $channelIds, string $key, int $n = 6): array {
-    $ids = []; $fails = 0; $retry = [];
+    $ids = []; $fails = 0; $retry = []; $missing = []; $ok = [];
     $urls = [];
     foreach ($channelIds as $cid) $urls[$cid] = yt_url('playlistItems', ['part' => 'contentDetails', 'playlistId' => 'UULF' . substr($cid, 2), 'maxResults' => $n], $key);
     foreach (http_get_multi($urls) as $cid => $r) {
-        if ($r['code'] === 200) { foreach ($r['json']['items'] ?? [] as $it) $ids[$it['contentDetails']['videoId']] = $cid; }
+        if ($r['code'] === 200) { $ok[] = $cid; foreach ($r['json']['items'] ?? [] as $it) $ids[$it['contentDetails']['videoId']] = $cid; }
         else $retry[$cid] = yt_url('playlistItems', ['part' => 'contentDetails', 'playlistId' => 'UU' . substr($cid, 2), 'maxResults' => $n + 4], $key);
     }
     foreach (http_get_multi($retry) as $cid => $r) {
-        if ($r['code'] === 200) { foreach ($r['json']['items'] ?? [] as $it) $ids[$it['contentDetails']['videoId']] = $cid; }
-        else $fails++;
+        if ($r['code'] === 200) { $ok[] = $cid; foreach ($r['json']['items'] ?? [] as $it) $ids[$it['contentDetails']['videoId']] = $cid; }
+        else { $fails++; if ($r['code'] === 404) $missing[] = $cid; } // 404: the channel or its uploads are gone (not quota or network trouble)
     }
-    return [$ids, $fails];
+    return [$ids, $fails, $missing, $ok];
 }
 
 function refresh_feed(array $s): array {
     $key = need_yt($s);
-    [$ids, $fails] = channel_uploads(array_column($s['channels'], 'id'), $key);
+    [$ids, $fails, $missing, $ok] = channel_uploads(array_column($s['channels'], 'id'), $key);
     $cut = time() - $s['settings']['maxAge'] * 86400;
-    $items = array_values(array_filter(video_meta(array_keys($ids), $key), fn($v) => ok_video($v, $s) && strtotime($v['published']) >= $cut));
+    $meta = video_meta(array_keys($ids), $key); $titles = [];
+    foreach ($meta as $v) if (($v['channelId'] ?? '') !== '' && ($v['channel'] ?? '') !== '') $titles[$v['channelId']] ??= $v['channel'];
+    $items = array_values(array_filter($meta, fn($v) => ok_video($v, $s) && strtotime($v['published']) >= $cut));
     usort($items, fn($a, $b) => strcmp($b['published'], $a['published']));
-    return ['at' => time(), 'items' => array_slice($items, 0, 150), 'fails' => $fails];
+    return ['at' => time(), 'items' => array_slice($items, 0, 150), 'fails' => $fails, 'missing' => $missing, 'ok' => $ok, 'titles' => $titles];
+}
+
+/** Store a refreshed feed; channels take their current names, and ones that can't be found are marked with the date it started. */
+function apply_feed(array &$s, array $feed): void {
+    $missing = array_flip($feed['missing'] ?? []); $ok = array_flip($feed['ok'] ?? []); $titles = $feed['titles'] ?? [];
+    foreach ($s['channels'] as &$c) {
+        if (isset($titles[$c['id']])) $c['title'] = str_clean($titles[$c['id']], 200);
+        if (isset($missing[$c['id']])) $c['missing'] ??= time(); elseif (isset($ok[$c['id']])) unset($c['missing']); // other errors leave the mark as it is
+    }
+    unset($c, $feed['titles'], $feed['ok']);
+    usort($s['channels'], fn($x, $y) => strcasecmp($x['title'], $y['title']));
+    $s['feed'] = $feed;
 }
 
 function check_subs(array $s): array {
