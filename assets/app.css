@@ -170,7 +170,7 @@ code{font-size:14px;background:var(--soft);padding:1px 5px;border-radius:4px;ove
 .frame{width:min(100%,calc((100vh - 120px)*16/9));aspect-ratio:16/9;background:#000}
 .frame iframe,.frame>div{width:100%;height:100%;border:0;display:block}
 .done{max-width:560px;width:100%;text-align:center}
-.done h2{font-size:30px}.done p{color:#aaa}.done .aread{text-align:center;margin-top:14px;font-size:16px}
+.done h2{font-size:30px;margin-bottom:12px}.done p{color:#aaa}.done .aread,.done .dq{margin:0;font-size:16px;line-height:1.5}.done .dq{color:#eee}
 .done .acts{justify-content:center}
 #budgetHit{display:none;background:#3f5cf2;color:#fff;text-align:center;padding:6px;font-size:14px}
 dialog{border:0;border-radius:14px;padding:0;max-width:520px;width:calc(100% - 32px);max-height:calc(100% - 32px);background:var(--bg);color:var(--ink);box-shadow:0 30px 80px #0006}

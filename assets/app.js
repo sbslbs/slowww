@@ -650,7 +650,7 @@ function finish(ended) {
   try { P.destroy(); } catch (e) {} P = null; // remove the player before YouTube's end screen can show suggestions
   if (ended) {
     $('#stage').innerHTML = `<div class="done"><h2>Done.</h2>${budgetRead(Math.max(0, day(today()).w - sess), sess, videoTheme(cur))}
-     <p style="color:#eee;margin-top:22px">Was it worth your time?</p><div class="acts">${voteBtns(cur)}</div>
+     <p class="dq">Was it worth your time?</p><div class="acts" style="margin-top:16px">${voteBtns(cur)}</div>
      <div class="acts" style="margin-top:22px"><button class="primary" data-act="close">Back to the list</button></div></div>`;
   } else closePlayer();
 }
