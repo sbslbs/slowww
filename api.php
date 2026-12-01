@@ -166,8 +166,9 @@ try {
                     if (count($s['started']) > 60) { uasort($s['started'], fn($a, $b) => $b['at'] <=> $a['at']); $s['started'] = array_slice($s['started'], 0, 50, true); }
                 }
                 $sid = str_clean($in['sid'] ?? '', 40);
-                foreach (array_slice(array_keys($s['history']), 0, 30) as $i) if (($s['history'][$i]['sid'] ?? '') === $sid) { $s['history'][$i]['secs'] += $secs; if (!empty($in['intent'])) $s['history'][$i]['intent'] = str_clean($in['intent'], 60); return; }
-                array_unshift($s['history'], ['sid' => $sid, 'vid' => str_clean($in['vid'] ?? '', 11), 'title' => str_clean($in['t'] ?? ''), 'channel' => str_clean($in['c'] ?? '', 200), 'cid' => str_clean($in['cid'] ?? '', 40), 'date' => $d, 'secs' => $secs, 'intent' => str_clean($in['intent'] ?? '', 60)]);
+                $ic = isset($in['ix'], $in['iy']) && is_numeric($in['ix']) && is_numeric($in['iy']) ? ['ix' => round(max(-1, min(1, (float)$in['ix'])), 2), 'iy' => round(max(-1, min(1, (float)$in['iy'])), 2)] : [];
+                foreach (array_slice(array_keys($s['history']), 0, 30) as $i) if (($s['history'][$i]['sid'] ?? '') === $sid) { $s['history'][$i]['secs'] += $secs; if ($ic) $s['history'][$i] = $ic + $s['history'][$i]; if (!empty($in['intent'])) $s['history'][$i]['intent'] = str_clean($in['intent'], 60); return; }
+                array_unshift($s['history'], ['sid' => $sid, 'vid' => str_clean($in['vid'] ?? '', 11), 'title' => str_clean($in['t'] ?? ''), 'channel' => str_clean($in['c'] ?? '', 200), 'cid' => str_clean($in['cid'] ?? '', 40), 'date' => $d, 'secs' => $secs, 'intent' => str_clean($in['intent'] ?? '', 60)] + $ic);
                 $s['history'] = array_slice($s['history'], 0, 400);
             });
             return ['ok' => 1];

@@ -64,12 +64,12 @@ const visible = v => leaving[v.vid] || (!isWatched(v.vid) && !isDismissed(v.vid)
 const card = (v, extra = '', why = '', label = 'Watch') => {
   if (leaving[v.vid]) return `<article class="card gone" data-vid="${esc(v.vid)}"><div class="gonebar"><span>${esc(leaving[v.vid].label)}</span><span class="gtitle">${esc(v.title)}</span><button data-undo="${esc(v.vid)}">Undo</button><i class="countdown" style="animation-duration:${LEAVE_MS}ms"></i></div></article>`;
   const d = durOf(v), p = S.pos[v.vid] || 0, pc = pct(v);
-  return `<article class="card" data-vid="${esc(v.vid)}">
+  return `<article class="card${why ? ' hasnote' : ''}" data-vid="${esc(v.vid)}">
   <button class="thumb" data-play="${esc(v.vid)}" aria-label="${label} ${esc(v.title)}"><img src="${thumb(v.vid)}" alt="" loading="lazy">${d ? `<span class="dur">${clock(d)}</span>` : ''}${pc ? `<i class="prog" style="width:${pc.toFixed(1)}%"></i>` : ''}</button>
   <div><h3>${esc(v.title)}</h3><p>${esc(v.channel || '')}${v.published ? ' · ' + ago(v.published) : ''}${p && d ? ' · ' + Math.max(1, mins(d - p)) + ' min left' : p ? ' · resume at ' + clock(p) : ''}</p>
   <div class="acts"><button class="primary" data-play="${esc(v.vid)}">${label}</button>${extra}</div>${why ? `<p class="why">${esc(why)}</p>` : ''}</div></article>`;
 };
-const laterBtn = (v, src = '') => inList(v.vid) ? `<button class="act saved" data-gotolist aria-label="Saved in My list">${ico(I.check)}<span>Saved</span></button>` : `<button class="act" data-later="${esc(v.vid)}" data-src="${src}">${ico(I.bookmark)}<span>Later</span></button>`;
+const laterBtn = (v, src = '') => inList(v.vid) ? `<button class="act saved" data-gotolist aria-label="In your queue">${ico(I.check)}<span>Saved</span></button>` : `<button class="act" data-later="${esc(v.vid)}" data-src="${src}">${ico(I.bookmark)}<span>Later</span></button>`;
 const seenBtn = (v, src) => `<button class="act" data-seen="${esc(v.vid)}" data-src="${src}" title="I've seen this">${ico(I.eye)}<span>Seen</span></button>`;
 const rateBtns = (v, src) => `<button class="act" data-seen="${esc(v.vid)}" data-src="${src}" title="I've seen this">${ico(I.eye)}<span>Seen</span></button><button class="act icononly" data-hide="${esc(v.vid)}" data-src="${src}" aria-label="Not interested" title="Not interested">${ico(I.x)}</button>`;
 
@@ -222,7 +222,7 @@ feed() {
   ${run ? '<div class="note"><span class="busy"></span>Claude is updating your taste map and searching for new picks. This takes about 30 seconds.</div>' : ''}
   ${chips.length > 1 || fSrc || fTheme ? `<div class="filters" role="group" aria-label="Filter">${chips.join('')}</div>` : ''}
   <div class="list">${list.map(v => v._src === 'pick'
-      ? card(v, laterBtn(v, 'picks') + (following(v.channelId) ? '' : `<button class="act" data-follow="${esc(v.vid)}">${ico(I.plus)}<span class="lg">Try channel</span><span class="sm">Try</span></button>`) + rateBtns(v, 'picks'), v.why)
+      ? card(v, laterBtn(v, 'picks') + (following(v.channelId) ? '' : `<button class="act" data-follow="${esc(v.vid)}" title="Follow this channel for three weeks">${ico(I.plus)}<span>Try</span></button>`) + rateBtns(v, 'picks'), v.why)
       : card(v, laterBtn(v, 'feed') + rateBtns(v, 'feed'))).join('')
     || `<div class="empty"><b>${all.length ? 'Nothing for this filter' : 'Nothing new'}</b>${all.length ? 'Tap the selected filter again to see everything.' : 'No unwatched videos right now. Good moment for something else.'}</div>`}</div>
   ${list.length ? '<div class="end">That\'s the whole list. No more scrolling.</div>' : ''}`;
@@ -250,8 +250,7 @@ stats() {
   const max = Math.max(b, ...last.map(k => day(k).w));
   const top = {}; S.history.filter(h => last.slice(0, 7).includes(h.date)).forEach(h => top[h.channel] = (top[h.channel] || 0) + h.secs);
   const topL = Object.entries(top).sort((a, c) => c[1] - a[1]).slice(0, 5);
-  const ints = {}; S.history.filter(h => last.slice(0, 7).includes(h.date) && h.intent).forEach(h => ints[h.intent] = (ints[h.intent] || 0) + h.secs);
-  const tw = {}; last.slice(0, 7).forEach(k => themeSplit(k).forEach(([t, secs]) => tw[t] = (tw[t] || 0) + secs));
+  const tw = {}; last.slice(0, 7).forEach(k => themeSplit(k).forEach(([t, secs]) => { const parts = t.split('+'); parts.forEach(p => tw[p] = (tw[p] || 0) + secs / parts.length); })); // a mix counts half for each
   const twL = Object.entries(tw).filter(([, v]) => v >= 30).sort((a, c) => c[1] - a[1]), twSum = twL.reduce((a, [, v]) => a + v, 0) || 1;
   return `<div class="headrow"><h2>Stats</h2></div>
   <div class="stats">
@@ -265,13 +264,13 @@ stats() {
   <div class="days">${last.map(k => { const x = day(k), lbl = new Date(k + 'T12:00').toLocaleDateString('en-GB', {weekday: 'short', day: 'numeric'});
     return `<div class="day"><span>${lbl}</span><div class="bars" title="${mins(x.w)} min watched">${themeSplit(k).map(([t, secs]) => `<i style="width:${secs / max * 100}%;background:${themeColor(t)}"></i>`).join('')}${x.w > b ? `<b class="ov" style="left:${b / max * 100}%;width:${(x.w - b) / max * 100}%"></b>` : ''}<s style="left:${b / max * 100}%"></s></div><em>${mins(x.w)} min</em></div>`; }).join('')}</div>
   <div class="legend"><span><i class="overkey"></i>over budget</span><span><i style="border-left:1px dashed var(--mute);width:1px"></i>budget</span></div>
-  ${Object.keys(ints).length ? `<section class="box"><h4>Why you watched, 7 days</h4>${Object.entries(ints).sort((a, c) => c[1] - a[1]).map(([k, v]) => `<div class="chan"><span>${esc(k)}</span><span class="info">${mins(v)} min</span></div>`).join('')}</section>` : ''}
+  ${whyBox(last)}
   ${topL.length ? `<section class="box"><h4>Most watched channels, 7 days</h4>${topL.map(([c, v]) => `<div class="chan"><span>${esc(c)}</span><span class="info">${mins(v)} min</span></div>`).join('')}</section>` : ''}
-  ${S.history.length ? `<section class="box"><h4>Recently watched</h4>${S.history.slice(0, 15).map(h => `<div class="chan"><span>${esc(h.title)}<br><small>${esc(h.channel)} · ${esc(h.date)}${h.intent ? ' · ' + esc(h.intent) : ''}</small></span><span class="acts" style="margin:0">${voteBtns(h)}</span></div>`).join('')}</section>` : ''}`;
+  ${S.history.length ? `<section class="box"><h4>Recently watched</h4>${S.history.slice(0, 15).map(h => `<div class="chan"><span>${esc(h.title)}<br><small>${esc(h.channel)} · ${esc(h.date)}${h.ix !== undefined ? ' · ' + esc(nearestWord(h.ix, h.iy)) : h.intent ? ' · ' + esc(h.intent) : ''}</small></span><span class="acts" style="margin:0">${voteBtns(h)}</span></div>`).join('')}</section>` : ''}`;
 },
 list() {
   const cont = startedList(), saved = S.watchlist.filter(visible);
-  return `<div class="headrow"><h2>My list</h2><div class="tools"><button class="iconbtn" data-act="addLater" title="Add a video by link" aria-label="Add a video by link">${ico(I.plus)}</button></div></div>
+  return `<div class="headrow"><h2>Queue</h2><div class="tools"><button class="iconbtn" data-act="addLater" title="Add a video by link" aria-label="Add a video by link">${ico(I.plus)}</button></div></div>
   <h4>Continue watching</h4>
   <div class="list">${cont.map(v => card(v, seenBtn(v, 'list') + `<button class="ghost" data-unstart="${esc(v.vid)}">Remove</button>`, '', 'Resume')).join('') || '<p class="lede">Videos you start show up here until you finish them.</p>'}</div>
   <section class="box"><h4>Saved for later</h4>
@@ -371,7 +370,7 @@ function openAddLater() {
   $('#dlgBody').innerHTML = `<div class="dlghead"><h3>Add a video</h3><button class="ghost icon" data-act="cancel" aria-label="Close">${closeSvg}</button></div>
    <form id="laterForm" class="stackform"><label><span>YouTube link</span><input name="url" required inputmode="url" placeholder="https://youtube.com/watch?v=…"></label>
    <label><span>Why do you want to watch it? (optional)</span><input name="why" placeholder="A note for future you"></label>
-   <div class="acts"><button type="button" class="ghost" data-act="cancel">Cancel</button><button class="primary">Save to My list</button></div></form>`;
+   <div class="acts"><button type="button" class="ghost" data-act="cancel">Cancel</button><button class="primary">Add to your queue</button></div></form>`;
   dlg.showModal(); setTimeout(() => { const i = $('#laterForm input'); if (i) i.focus(); }, 50);
 }
 function startLeaving(vid, label, kind = 'rate') {
@@ -439,8 +438,8 @@ const dayName = d => d === today() ? 'today' : d === dayOffset(1) ? 'yesterday' 
 
 /* theme colors for watch time: each day's minutes split by the theme of what was watched */
 const themeById = id => S.taste.themes.find(t => t.id === id);
-const themeColor = id => { const t = themeById(id); return t ? themeCol(t.color) : 'var(--hl)'; };
-const themeName = id => { const t = themeById(id); return t ? t.label : 'Not sorted yet'; };
+const themeColor = id => { if (id.includes('+')) { const [a, b] = id.split('+').map(themeColor); return `repeating-linear-gradient(135deg,${a} 0 4px,${b} 4px 8px)`; } const t = themeById(id); return t ? themeCol(t.color) : 'var(--hl)'; };
+const themeName = id => id.includes('+') ? id.split('+').map(themeName).join(' + ') : (themeById(id) || {label: 'Not sorted yet'}).label;
 function themeSplit(k) {
   const w = day(k).w, src = Object.entries((S.byTheme || {})[k] || {}).filter(([, v]) => v > 0), sum = src.reduce((a, [, v]) => a + v, 0);
   if (!w) return [];
@@ -469,17 +468,46 @@ function render() {
 }
 
 /* ---------- intention dialog ---------- */
-const dlg = $('#dlg'); let intent = '';
+const dlg = $('#dlg'); let intent = '', ixy = null;
+/* Why are you watching: a field from relaxed to focused (x) and from feeling to mind (y).
+ * The tap is saved as coordinates; the nearest word is only a label, so the words can change later. */
+const ISLOTS = {relaxed_mind: [[24, 15], [31, 28], [20, 41]], focused_mind: [[76, 15], [69, 28], [80, 41]], relaxed_feeling: [[20, 59], [31, 72], [24, 85]], focused_feeling: [[80, 59], [69, 72], [76, 85]]};
+const iwords = () => Object.entries(ISLOTS).flatMap(([k, pos]) => pos.map((p, i) => ({t: ((S.intentWords || {})[k] || [])[i] || '', x: (p[0] - 50) / 50, y: (50 - p[1]) / 50, px: p}))).filter(w => w.t);
+const nearestWord = (x, y) => iwords().reduce((b, w) => { const d = Math.hypot(w.x - x, w.y - y); return !b || d < b.d ? {t: w.t, d} : b; }, null)?.t || '';
+const intentPad = (dots = '') => `<div class="ipad${dots ? ' mini' : ''}" ${dots ? '' : 'id="ipad"'}><i class="ax v"></i><i class="ax h"></i>
+  <span class="al t">mind</span><span class="al b">feeling</span><span class="al l">relaxed</span><span class="al r">focused</span>
+  ${iwords().map(w => `<span class="w" data-w="${esc(w.t)}" style="left:${w.px[0]}%;top:${w.px[1]}%">${esc(w.t)}</span>`).join('')}${dots || '<b class="idot" hidden></b>'}</div>`;
+function setIntent(e) {
+  const pad = $('#ipad'), r = pad.getBoundingClientRect(), px = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), py = Math.min(1, Math.max(0, (e.clientY - r.top) / r.height));
+  ixy = [Math.round((px * 2 - 1) * 100) / 100, Math.round((1 - py * 2) * 100) / 100]; intent = nearestWord(...ixy);
+  const dot = pad.querySelector('.idot'); dot.hidden = false; dot.style.left = px * 100 + '%'; dot.style.top = py * 100 + '%';
+  pad.querySelectorAll('.w').forEach(w => w.classList.toggle('on', w.dataset.w === intent));
+  $('#iword').textContent = intent; const bored = $('[data-bored]'); if (bored) bored.setAttribute('aria-pressed', 'false');
+}
+let padDown = false;
+document.addEventListener('pointerdown', e => { if (e.target.closest('#ipad')) { padDown = true; e.target.closest('#ipad').setPointerCapture(e.pointerId); setIntent(e); } });
+document.addEventListener('pointermove', e => { if (padDown && $('#ipad')) setIntent(e); });
+document.addEventListener('pointerup', () => { padDown = false; });
+function whyBox(last) {
+  const recent = S.history.filter(h => last.slice(0, 7).includes(h.date)), by = {};
+  recent.forEach(h => { const k = h.ix !== undefined ? nearestWord(h.ix, h.iy) : h.intent; if (k) by[k] = (by[k] || 0) + h.secs; });
+  const pts = S.history.filter(h => h.ix !== undefined && h.date >= dayOffset(29)), maxS = Math.max(1, ...pts.map(h => h.secs));
+  if (!pts.length && !Object.keys(by).length) return '';
+  const dots = pts.map(h => { const r = 5 + 9 * Math.sqrt(h.secs / maxS); return `<b class="idot" style="left:${(h.ix + 1) * 50}%;top:${(1 - h.iy) * 50}%;width:${r * 2}px;height:${r * 2}px" title="${esc(h.title)} · ${mins(h.secs)} min"></b>`; }).join('');
+  return `<section class="box"><h4>Why you watched</h4>${pts.length ? `${intentPad(dots)}<p class="lede" style="margin:6px 0 14px">Last 30 days; bigger dots are longer sessions.</p>` : ''}
+   ${Object.entries(by).sort((a, c) => c[1] - a[1]).map(([k, v]) => `<div class="chan"><span>${esc(k)}</span><span class="info">${mins(v)} min</span></div>`).join('')}</section>`;
+}
 function ask(vid) {
   const v = lookup(vid) || {vid, title: 'Video'}; const d = day(today()), b = S.settings.budget * 60;
   const after = d.w + (v.dur ? Math.max(0, v.dur - (S.pos[vid] || 0)) : 0), over = d.w >= b, willOver = !over && after > b;
-  intent = '';
+  intent = ''; ixy = null;
   $('#dlgBody').innerHTML = `<h3>${esc(v.title)}</h3><p class="sub">${esc(v.channel || '')}${v.dur ? ' · ' + clock(v.dur) : ''}</p>
    ${over ? `<div class="note alert">You've watched ${mins(d.w)} min today; your budget is ${S.settings.budget}. Maybe save it for tomorrow?</div>`
      : `<p>Today so far: <b>${mins(d.w)} of ${S.settings.budget} min.</b>${v.dur ? ` After this: about ${mins(after)} min.` : ''}</p>${willOver ? '<div class="note alert">This one takes you over your budget.</div>' : ''}`}
    ${v.why ? `<p class="why">${v.q ? 'Suggested because: ' : 'You saved it because: '}“${esc(v.why)}”</p>` : ''}
-   <p class="sub" style="margin:14px 0 0">Why are you watching this? (optional)</p>
-   <div class="intents">${['To learn', 'To relax, on purpose', 'Creator I follow', 'Curious about a pick', 'Just bored'].map(t => `<button class="chip" aria-pressed="false" data-intent="${t}">${t}</button>`).join('')}</div>
+   <p class="sub" style="margin:16px 0 8px">Why are you watching this? (optional)</p>
+   ${intentPad()}
+   <div class="ipick"><span id="iword" class="sub">Tap where your reason sits.</span><button class="chip" data-bored aria-pressed="false">just bored</button></div>
    <div class="acts"><button class="ghost" data-act="cancel">Not now</button><button class="${over ? 'warn' : 'primary'}" data-go="${esc(vid)}">${over ? 'Watch anyway' : 'Watch'}</button></div>`;
   dlg.showModal();
 }
@@ -493,7 +521,7 @@ function flush() {
   const secs = pending; pending = 0;
   let dur = 0; try { dur = Math.round(P.getDuration()) || 0; } catch (e) {}
   if (dur && !cur.dur) cur.dur = dur;
-  api('watch', {vid: cur.vid, secs, d: today(), sid, t: cur.title, c: cur.channel || '', cid: cur.channelId || '', dur: cur.dur || dur, intent, pos: curPos()}).catch(() => { pending += secs; });
+  api('watch', {vid: cur.vid, secs, d: today(), sid, t: cur.title, c: cur.channel || '', cid: cur.channelId || '', dur: cur.dur || dur, intent, ...(ixy ? {ix: ixy[0], iy: ixy[1]} : {}), pos: curPos()}).catch(() => { pending += secs; });
   if (!isWatched(cur.vid)) { S.started = S.started && !Array.isArray(S.started) ? S.started : {}; S.started[cur.vid] = {vid: cur.vid, title: cur.title, channel: cur.channel || '', channelId: cur.channelId || '', dur: cur.dur || dur, at: Date.now() / 1000}; }
 }
 async function play(vid) {
@@ -524,7 +552,7 @@ function finish(ended) {
   flush();
   api('pos', done ? {vid: cur.vid, done: 1} : {vid: cur.vid, t: curPos()}).catch(() => {});
   if (done) { S.watched[cur.vid] = true; if (S.started) delete S.started[cur.vid]; } else S.pos[cur.vid] = curPos();
-  if (sess > 5) S.history.unshift({sid, vid: cur.vid, title: cur.title, channel: cur.channel || '', date: today(), secs: sess, intent});
+  if (sess > 5) S.history.unshift({sid, vid: cur.vid, title: cur.title, channel: cur.channel || '', date: today(), secs: sess, intent, ...(ixy ? {ix: ixy[0], iy: ixy[1]} : {})});
   try { P.destroy(); } catch (e) {} P = null; // remove the player before YouTube's end screen can show suggestions
   if (ended) {
     $('#stage').innerHTML = `<div class="done"><h2>Done.</h2><p>That was ${mins(sess)} min. Today: ${mins(day(today()).w)} of ${S.settings.budget} min.</p>
@@ -545,7 +573,7 @@ document.addEventListener('click', async e => {
   if (t.closest('.menu')) closeMenus();
   if (ds.play) { e.preventDefault(); ask(ds.play); }
   else if (ds.go) { dlg.close(); play(ds.go); }
-  else if (ds.intent !== undefined) { intent = ds.intent; t.parentElement.querySelectorAll('.chip').forEach(c => c.setAttribute('aria-pressed', c === t)); }
+  else if (ds.bored !== undefined) { const on = t.getAttribute('aria-pressed') !== 'true'; t.setAttribute('aria-pressed', on); intent = on ? 'just bored' : ''; ixy = null; const pad = $('#ipad'); if (pad) { pad.querySelector('.idot').hidden = true; pad.querySelectorAll('.w').forEach(w => w.classList.remove('on')); } $('#iword').textContent = on ? 'Honest. Maybe a short one?' : 'Tap where your reason sits.'; }
   else if (ds.vote) {
     const v = lookup(ds.vid) || {vid: ds.vid}; const nv = voteOf(ds.vid) === +ds.vote ? 0 : +ds.vote;
     S.votes = S.votes && !Array.isArray(S.votes) ? S.votes : {};
@@ -587,7 +615,7 @@ document.addEventListener('click', async e => {
   else if (ds.unstart) { if (S.started) delete S.started[ds.unstart]; delete S.pos[ds.unstart]; render(); act('startedRemove', {vid: ds.unstart}, {quiet: true}); }
   else if (ds.act === 'guide') openGuide();
   else if (ds.later) { const v = lookup(ds.later); if (v) { const item = {...v}; Object.keys(item).forEach(k => { if (k[0] === '_') delete item[k]; }); S.watchlist.unshift(item);
-    if (ds.src === 'feed' || ds.src === 'picks') startLeaving(v.vid, 'Saved to My list', 'later'); else { t.outerHTML = laterBtn(v); toast('Saved to My list'); }
+    if (ds.src === 'feed' || ds.src === 'picks') startLeaving(v.vid, 'Added to your queue', 'later'); else { t.outerHTML = laterBtn(v); toast('Added to your queue'); }
     act('laterAdd', {item}, {quiet: true, noRender: true}); } }
   else if (ds.f) { const cur = ds.f === 'src' ? fSrc : ds.f === 'theme' ? fTheme : fGenre, nv = cur === ds.v ? '' : ds.v;
     if (ds.f === 'src') fSrc = nv; else if (ds.f === 'theme') { fTheme = nv; fGenre = ''; } else fGenre = nv; render(); }

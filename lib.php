@@ -29,6 +29,8 @@ function defaults(): array {
         'watched' => [], 'dismissed' => [], 'pos' => [], 'started' => [], 'learnLog' => [], 'ratings' => [], 'days' => [], 'history' => [], 'votes' => [],
         'feed' => ['at' => 0, 'items' => [], 'fails' => 0],
         'discover' => ['at' => 0, 'items' => [], 'queries' => [], 'avoid' => [], 'via' => ''],
+        // words on the "why are you watching" field, one list per corner; Claude freshens them each round
+        'intentWords' => INTENT_WORDS,
         'persona' => ['text' => '', 'at' => 0],
         'update' => ['checkedAt' => 0, 'latest' => null, 'log' => []],
         'taste' => ['themes' => [], 'genres' => [], 'videos' => [], 'refs' => [], 'round' => 0, 'roundAt' => 0, 'log' => []],
@@ -43,6 +45,12 @@ function ensure_dir(): void {
     }
 }
 
+/* The watch prompt is a field: x from relaxed (-1) to focused (+1), y from feeling (-1) to mind (+1).
+ * Taps are saved as coordinates, so they can be read again with other words later. */
+const INTENT_WORDS = ['relaxed_mind' => ['catch up', 'stay curious', 'browse ideas'], 'focused_mind' => ['learn something', 'go deep', 'solve a problem'],
+                      'relaxed_feeling' => ['unwind', 'comfort', 'company'], 'focused_feeling' => ['be inspired', 'laugh', 'be moved']];
+const OLD_INTENTS = ['To learn' => [0.6, 0.6], 'To relax, on purpose' => [-0.6, -0.2], 'Creator I follow' => [-0.5, -0.7], 'Curious about a pick' => [-0.3, 0.5]];
+
 function load_state(): array {
     $d = defaults();
     if (!is_file(STATE_FILE)) return $d;
@@ -52,6 +60,9 @@ function load_state(): array {
     if (!is_array($s)) return $d;
     $s += $d;
     foreach (['auth', 'secrets', 'settings', 'feed', 'discover', 'persona', 'update', 'taste'] as $k) $s[$k] = (is_array($s[$k]) ? $s[$k] : []) + $d[$k];
+    if (!is_array($s['intentWords']) || array_diff_key(INTENT_WORDS, $s['intentWords'])) $s['intentWords'] = INTENT_WORDS;
+    foreach ($s['history'] as &$h) if (!isset($h['ix']) && isset(OLD_INTENTS[$h['intent'] ?? ''])) [$h['ix'], $h['iy']] = OLD_INTENTS[$h['intent']]; // older chip answers
+    unset($h);
     apply_timezone($s);
     return $s;
 }
@@ -337,6 +348,7 @@ function build_prompt(array $s): array {
     if ($s['discover']['avoid']) $L[] = "\nPreviously noted to avoid: " . implode(', ', $s['discover']['avoid']);
 
     $caps = $first ? 'Create 3–6 themes and 8–16 micro-genres that cover the data well.' : 'Change little: at most 3 new micro-genres (only when at least two references support one and no existing genre fits), at most 2 new themes, at most 2 merges. Never delete; keep ids; keep names they set.';
+    $iw = json_encode($s['intentWords'], JSON_UNESCAPED_UNICODE);
     $L[] = <<<TXT
 
 ## Your task
@@ -344,6 +356,7 @@ function build_prompt(array $s): array {
 2. Assign every reference listed above (c… and v…) that fits to 1–2 micro-genres. Skip references that fit nothing, and anything marked not interested or disliked unless it clarifies a genre to avoid.
 3. Write 8 YouTube searches for longer videos (not Shorts) from channels they don't follow yet, each tied to one micro-genre: 5 for strong genres, 2 adjacent, 1 wildcard. Specific (3–6 words), the way a person types into YouTube, in whichever language finds the best content. Keep searches that were liked, replace disliked ones. Never search for hidden genres.
 4. Note a few things to avoid, if the data shows any.
+5. Freshen the words on their "why are you watching" field: 3 per corner, lowercase, 1–3 words, at most 16 characters. Corners: relaxed + for the mind, focused + for the mind, relaxed + for the feeling, focused + for the feeling. Keep the meaning of each corner, vary the words. Current: $iw
 
 Reply with JSON only, no other text, in exactly this shape (leave arrays empty when nothing changes):
 {"themes_new":[{"id":"t-…","label":"…"}],
@@ -352,7 +365,8 @@ Reply with JSON only, no other text, in exactly this shape (leave arrays empty w
  "merge":[{"from":"g-…","into":"g-…","reason":"…"}],
  "assign":[{"ref":"v3","genres":["g-…"]}],
  "queries":[{"genre":"g-…","q":"…","why":"one short sentence addressed to them","kind":"core|adjacent|wildcard"}],
- "avoid":["…"]}
+ "avoid":["…"],
+ "intent_words":{"relaxed_mind":["…","…","…"],"focused_mind":["…","…","…"],"relaxed_feeling":["…","…","…"],"focused_feeling":["…","…","…"]}}
 TXT;
     return [implode("\n", $L), $refs];
 }
@@ -370,6 +384,7 @@ function parse_plan(string $text): array {
     if (!$qs) throw new RuntimeException('The reply contained no search queries.');
     $arr = fn($k) => array_values(array_filter((array)($j[$k] ?? []), 'is_array'));
     return ['persona' => str_clean($j['summary'] ?? ($j['persona'] ?? ''), 4000), 'queries' => $qs, 'avoid' => array_map(fn($x) => str_clean($x, 120), array_slice((array)($j['avoid'] ?? []), 0, 12)),
+            'intentWords' => intent_words($j['intent_words'] ?? null),
             'taste' => ['themes_new' => $arr('themes_new'), 'genres_new' => $arr('genres_new'), 'genres_update' => $arr('genres_update'), 'merge' => $arr('merge'), 'assign' => $arr('assign')]];
 }
 
@@ -581,8 +596,21 @@ function build_discover(array $s, array $plan): array {
     return array_slice($picked, 0, (int)$s['settings']['discoverSize']);
 }
 
+/** Four corners with three short words each, or null if the reply doesn't have that. */
+function intent_words($w): ?array {
+    if (!is_array($w)) return null;
+    $out = [];
+    foreach (array_keys(INTENT_WORDS) as $k) {
+        $list = array_values(array_filter(array_map(fn($x) => mb_strtolower(str_clean((string)$x, 16)), array_slice((array)($w[$k] ?? []), 0, 3)), fn($x) => $x !== ''));
+        if (count($list) !== 3) return null;
+        $out[$k] = $list;
+    }
+    return $out;
+}
+
 function apply_plan(array &$s, array $plan, array $items, string $via): void {
     $queries = apply_taste($s, $plan);
+    if (!empty($plan['intentWords'])) $s['intentWords'] = $plan['intentWords'];
     $s['discover'] = ['at' => time(), 'items' => $items, 'queries' => $queries, 'avoid' => $plan['avoid'], 'via' => $via];
 }
 
@@ -616,7 +644,7 @@ function watch_by_theme(array $s): array {
     $byVid = $byCid = $byName = [];
     foreach ($s['taste']['genres'] ?? [] as $g) {
         if (!empty($g['hidden']) || !empty($g['archived']) || empty($g['themes'])) continue;
-        $t = $g['themes'][0];
+        $t = implode('+', array_slice($g['themes'], 0, 2)); // a micro-genre in two themes counts as a mix of both
         foreach ($g['vids'] ?? [] as $v) $byVid[$v] ??= $t;
         foreach ($g['ch'] ?? [] as $cid => $name) { $byCid[$cid] ??= $t; $byName[mb_strtolower((string)$name)] ??= $t; }
     }

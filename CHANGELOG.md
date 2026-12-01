@@ -14,6 +14,12 @@ About the videos only.
 - Backups: your data and earlier versions in one place; earlier versions can be deleted one by one or all at once
 - Notes for Claude is gone; Claude works from your taste map and history
 - The header sits a little lower on iPhones, clear of the status bar
+- On phones, a slimmer iOS-style look: logo and today's time on one line with a thin bar, large page titles, true black, and a softer highlight in the tab bar
+- My list is now called Queue
+- Why you're watching: tap a spot on a field from relaxed to focused and from feeling to mind. Saved as a position, so the words can change; Claude freshens them each round, and older answers are converted automatically
+- Stats shows where your reasons sit on the same field
+- Videos from micro-genres in two themes show hatched in both colors; time over your budget is dimmed
+- "Try channel" is just "Try"; on desktop a pick's note appears when you hover the video, so rows stay even
 
 ## 0.8.0 · 2026-12-01
 
