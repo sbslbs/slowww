@@ -223,6 +223,31 @@ function openGenre(id, fromMap, theme = '') {
   if (fromMap) { const row = document.querySelector(`.trow[data-gopen="${CSS.escape(id)}"][data-gt="${CSS.escape(tOpenT)}"]`); if (row && window.innerWidth < 1140) row.scrollIntoView({behavior: 'smooth', block: 'center'}); }
 }
 
+/* end of the day: once today's budget is used up, Discover rests until tomorrow (unless asked) */
+const moreKey = 'slowww.more';
+const moreToday = () => { try { return localStorage.getItem(moreKey) === today(); } catch { return false; } };
+const dayEnd = () => `<div class="dayend"><b>That's it for today</b><p>${mins(day(today()).w)} min of ${S.settings.budget} min watched. New videos will be here tomorrow.</p><button class="ghost" data-act="moreToday">Show the list anyway</button></div>`;
+/* weekly look back: from Sunday to Tuesday, a short card on the week that ends on Sunday */
+const hm = s => { const m = mins(s), h = Math.floor(m / 60); return h ? `${h} h${m % 60 ? ' ' + (m % 60) + ' min' : ''}` : m + ' min'; };
+function weekBox() {
+  const back = new Date().getDay(); if (back > 2) return '';
+  const wk = [...Array(7)].map((_, i) => dayOffset(back + i)), prev = [...Array(7)].map((_, i) => dayOffset(back + 7 + i));
+  const sum = ds => ds.reduce((a, k) => a + day(k).w, 0), w = sum(wk), p = sum(prev), b = S.settings.budget * 60;
+  if (w < 60) return '';
+  const byT = ds => { const o = {}; ds.forEach(k => themeSplit(k).forEach(([t, secs]) => { if (!t) return; const parts = t.split('+'); parts.forEach(x => o[x] = (o[x] || 0) + secs / parts.length); })); return o; };
+  const tw = byT(wk), tp = byT(prev), grew = Object.keys(tw).filter(t => themeById(t)).map(t => [t, tw[t] - (tp[t] || 0)]).sort((a, c) => c[1] - a[1])[0];
+  const by = {}; S.history.filter(h => wk.includes(h.date)).forEach(h => { const k = h.ix !== undefined ? nearestWord(h.ix, h.iy) : h.intent; if (k) by[k] = (by[k] || 0) + h.secs; });
+  const word = Object.entries(by).sort((a, c) => c[1] - a[1])[0];
+  const fmt = (d, o) => new Date(d + 'T12:00').toLocaleDateString('en-GB', o), last = wk[6].slice(0, 7) === wk[0].slice(0, 7);
+  const range = `${fmt(wk[6], last ? {day: 'numeric'} : {day: 'numeric', month: 'short'})}–${fmt(wk[0], {day: 'numeric', month: 'short'})}`;
+  const row = (k, v) => `<div><span>${k}</span><p>${v}</p></div>`;
+  return `<section class="week"><h4>Your week · ${range}</h4>
+   ${row('watched', `${hm(w)}${p ? ` <em>${w >= p ? '+' : '−'}${Math.abs(Math.round((w - p) / p * 100))}% on the week before</em>` : ''}`)}
+   ${row('budget', `${wk.filter(k => day(k).w <= b).length} of 7 days within`)}
+   ${word ? row('mostly', esc(word[0])) : ''}
+   ${grew && grew[1] >= 300 ? row('grew', `<i style="background:${themeColor(grew[0])}"></i>${esc(themeName(grew[0]))} <em>+${hm(grew[1])}</em>`) : ''}</section>`;
+}
+
 const views = {
 feed() {
   const d = S.discover, run = busy.discoverRun || busy.discoverManual, due = trialDue();
@@ -236,6 +261,7 @@ feed() {
     <div class="list">${found.filter(visible).map(v => card(v, laterBtn(v) + rateBtns(v, 'search'))).join('') || '<div class="empty"><b>Nothing found</b>Try other words.</div>'}</div>`;
   if (!has('yt') || !S.channels.length) return `${head}
     <div class="empty"><b>Set up first</b>Add your YouTube API key in <a href="#settings">Settings</a>, then your channels under <a href="#channels">Manage channels</a>.</div>`;
+  if (day(today()).w >= S.settings.budget * 60 && !moreToday()) return `${head}${search}${dayEnd()}`;
   const all = discoverItems(), T = S.taste, thById = Object.fromEntries(T.themes.map(t => [t.id, t])), gById = Object.fromEntries(T.genres.map(g => [g.id, g]));
   // filters: picking a chip hides its siblings and shows the next level, until it's picked again
   let list = fSrc ? all.filter(v => v._src === fSrc) : all;
@@ -285,6 +311,7 @@ stats() {
   const tw = {}; last.slice(0, 7).forEach(k => themeSplit(k).forEach(([t, secs]) => { const parts = t.split('+'); parts.forEach(p => tw[p] = (tw[p] || 0) + secs / parts.length); })); // a mix counts half for each
   const twL = Object.entries(tw).filter(([, v]) => v >= 30).sort((a, c) => c[1] - a[1]), twSum = twL.reduce((a, [, v]) => a + v, 0) || 1;
   return `<div class="headrow"><h2>Stats</h2></div>
+  ${weekBox()}
   <div class="stats">
    <div class="stat"><b>${mins(day(today()).w)} min</b><span>watched today</span></div>
    <div class="stat"><b>${mins(wk)} min</b><span>last 7 days${prev ? ` · ${wk >= prev ? '+' : '−'}${Math.abs(Math.round((wk - prev) / Math.max(prev, 1) * 100))}%` : ''}</span></div>
@@ -653,6 +680,7 @@ document.addEventListener('click', async e => {
   else if (ds.restore) confirmBox(`Go back to v${ds.ver}?`, `The current version v${esc(S.version)} is saved as a backup first. Your data stays as it is.`, 'Restore', () => runUpdate('updateRestore', {name: ds.restore}));
   else if (ds.act === 'close') closePlayer();
   else if (ds.act === 'refresh') act('refresh');
+  else if (ds.act === 'moreToday') { try { localStorage.setItem(moreKey, today()); } catch {} render(); }
   else if (ds.act === 'discoverRun') { dlg.close(); location.hash = 'feed'; fSrc = ''; act('discoverRun'); }
   else if (ds.act === 'picksDialog') openPicks();
   else if (ds.act === 'addLater') openAddLater();

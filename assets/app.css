@@ -76,6 +76,10 @@ h2{font-stretch:115%;font-size:26px;line-height:1.1;margin:0 0 6px}
 .empty{padding:36px 24px;border:1px dashed var(--line);border-radius:12px;text-align:center;color:var(--mute)}
 .empty b{display:block;color:var(--ink);font-size:18px;margin-bottom:4px}
 .end{margin-top:8px;padding:18px;text-align:center;color:var(--mute)}
+.dayend{padding:72px 24px 56px;text-align:center;color:var(--mute)}.dayend b{display:block;color:var(--ink);font-size:30px;font-stretch:115%;line-height:1.15;margin-bottom:10px}.dayend p{margin:0 auto 22px;max-width:30ch}
+.week{background:var(--soft);border-radius:12px;padding:16px 18px 10px;margin-bottom:24px}.week h4{margin:0 0 10px}
+.week div{display:grid;grid-template-columns:76px 1fr;align-items:baseline;gap:8px;padding:5px 0}.week span{font-size:9.5px;text-transform:uppercase;letter-spacing:.14em;color:var(--mute)}
+.week p{margin:0}.week em{font-style:normal;color:var(--mute);font-size:14px}.week i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:7px;vertical-align:0}
 .note{background:var(--soft);border-radius:10px;padding:12px 14px;font-size:15px;margin-bottom:18px}
 .note.alert{background:var(--hl-soft)}
 .note .acts{margin-top:8px}

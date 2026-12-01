@@ -2,6 +2,11 @@
 
 All notable changes to slowww. Versions follow `MAJOR.MINOR.PATCH`; while the major version is 0, anything can still change.
 
+## 0.11.0 · 2026-12-01
+
+- Once today's budget is used up, Discover shows "That's it for today" instead of the list; "Show the list anyway" brings it back for the rest of the day
+- Stats starts with a short look back on your week from Sunday to Tuesday: watch time compared with the week before, days within budget, what you mostly watched for and which theme grew
+
 ## 0.10.2 · 2026-12-01
 
 - Taste details show a single line: since when, how many channels and the trend
