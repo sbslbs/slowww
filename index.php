@@ -23,10 +23,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             mutate(function (array &$s) use ($pw) { if ($s['auth']['hash'] !== '') return; $s['auth']['hash'] = password_hash($pw, PASSWORD_DEFAULT); issue_token($s); });
             header('Location: ./'); exit;
         }
+    } elseif (time() < (int)$s['auth']['lockUntil']) {
+        $err = 'Too many wrong passwords. Try again in ' . max(1, (int)ceil(((int)$s['auth']['lockUntil'] - time()) / 60)) . ' min.';
     } elseif (password_verify($pw, $s['auth']['hash'])) {
-        mutate(function (array &$s) { issue_token($s); });
+        mutate(function (array &$s) { $s['auth']['fails'] = 0; issue_token($s); });
         header('Location: ./'); exit;
-    } else { sleep(2); $err = 'Wrong password.'; }
+    } else {
+        sleep(2);
+        $locked = mutate(function (array &$s) {   // 8 wrong passwords in a row lock the login for 15 minutes
+            $s['auth']['fails'] = (int)$s['auth']['fails'] + 1;
+            if ($s['auth']['fails'] < 8) return false;
+            $s['auth']['fails'] = 0; $s['auth']['lockUntil'] = time() + 900; return true;
+        });
+        $err = $locked ? 'Too many wrong passwords. Try again in 15 min.' : 'Wrong password.';
+    }
 }
 $in = !$setup && authed($s);
 $v = fn($f) => $f . '?v=' . @filemtime(__DIR__ . '/' . $f);

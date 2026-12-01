@@ -9,6 +9,7 @@ header('Content-Type: text/plain; charset=utf-8');
 $s = load_state();
 if (PHP_SAPI !== 'cli' && !hash_equals($s['auth']['cron'], (string)($_GET['key'] ?? ''))) { http_response_code(403); exit("Forbidden\n"); }
 set_time_limit(300);
+cleanup_retired($s);
 
 $log = [];
 try {
