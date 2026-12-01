@@ -322,9 +322,9 @@ stats() {
 list() {
   const cont = startedList(), all = S.watchlist.filter(visible).map(tagThemes), saved = applyThemeFilter(all, lTheme, lGenre), chips = themeChips(all, lTheme, lGenre, 'ltheme', 'lgenre');
   return `<div class="headrow"><h2>Saved</h2><div class="tools"><button class="iconbtn" data-act="addLater" title="Add a video by link" aria-label="Add a video by link">${ico(I.plus)}</button></div></div>
-  <h4>Continue watching</h4>
-  <div class="list">${cont.map(v => card(v, seenBtn(v, 'list') + `<button class="ghost" data-unstart="${esc(v.vid)}">Remove</button>`, '', 'Resume')).join('') || '<p class="lede">Videos you start show up here until you finish them.</p>'}</div>
-  <section class="box"><h4>Saved for later</h4>
+  ${cont.length ? `<h4>Continue watching</h4>
+  <div class="list">${cont.map(v => card(v, seenBtn(v, 'list') + `<button class="ghost" data-unstart="${esc(v.vid)}">Remove</button>`, '', 'Resume')).join('')}</div>` : ''}
+  <section${cont.length ? ' class="box"' : ''}><h4>Saved for later</h4>
   ${chips.length > 1 || lTheme ? `<div class="filters" role="group" aria-label="Filter">${chips.join('')}</div>` : ''}
   <div class="list">${saved.map(v => card(v, seenBtn(v, 'list') + `<button class="ghost" data-unlater="${esc(v.vid)}">Remove</button>`, v.why || '')).join('') || '<p class="lede">Tap Later on any video to save it here.</p>'}</div></section>`;
 },
@@ -359,7 +359,7 @@ settings() {
    ${row('updates', 'Updates', u && u.newer ? `v${esc(u.version)} is available` : `You're on v${esc(S.version)}`, !!(u && u.newer))}
    ${row('backups', 'Backups', `Your data${nb ? ` · ${nb} earlier version${nb === 1 ? '' : 's'}` : ''}`)}
    ${row('schedule', 'Scheduled refresh', 'Checks your channels in the background')}
-   ${row('colors', 'Colors', `${(S.palettes[S.settings.palette] || S.palettes.ultramarine).name} · ${S.taste.themes.length} of 8 in use`)}
+   ${row('colors', 'Colors', `${(S.palettes[S.settings.palette] || S.palettes.ultramarine).name} · ${{auto: 'light or dark like your device', light: 'always light', dark: 'always dark'}[S.settings.appearance || 'auto']}`)}
   </div>
   <p class="lede" style="margin-top:22px">slowww v${esc(S.version)} · <a href="./?logout" style="color:var(--mute)">Log out on this device</a></p>`;
 },
@@ -392,9 +392,12 @@ backups() {
 },
 colors() {
   const cur = S.settings.palette in S.palettes ? S.settings.palette : 'ultramarine';
-  return `${subHead('Colors')}<p class="lede">Each theme on your taste map takes one position; its micro-genres share the color. The first color is also the app's main color.</p>
+  const mode = S.settings.appearance || 'auto';
+  return `${subHead('Colors')}<h4>Light or dark</h4>
+   <div class="mode" role="group" aria-label="Light or dark">${[['auto', 'Automatic'], ['light', 'Light'], ['dark', 'Dark']].map(([k, l]) => `<button data-mode="${k}" aria-pressed="${mode === k}">${l}</button>`).join('')}</div>
+   <h4>Colorway</h4><p class="lede">Each theme on your taste map takes one position; its micro-genres share the color. The first color is also the app's main color.</p>
    ${Object.entries(S.palettes).map(([id, p]) => `<button class="cway${id === cur ? ' on' : ''}" data-palette="${id}" aria-pressed="${id === cur}"><span class="cwname">${esc(p.name)}${id === 'ultramarine' ? ' <small>standard</small>' : ''}</span>
-     <span class="cwrow"><span class="cwmain" style="--m:light-dark(${p.hl[0]},${p.hl[1]})" title="Main color: buttons, links, logo"></span><span class="cwbar">${p.colors.map(c => `<i style="background:${c}"></i>`).join('')}</span></span>
+     <span class="cwrow"><span class="cwmain" style="--m:light-dark(${p.hl[0]},${p.hl[1]})" title="Main color: buttons, links, app icon"></span><span class="cwbar">${p.colors.map(c => `<i style="background:${c}"></i>`).join('')}</span></span>
      <span class="cwkey"><span>main</span><span>theme colors</span></span></button>`).join('')}`;
 },
 schedule() {
@@ -698,6 +701,7 @@ document.addEventListener('click', async e => {
   else if (ds.restore) confirmBox(`Go back to v${ds.ver}?`, `The current version v${esc(S.version)} is saved as a backup first. Your data stays as it is.`, 'Restore', () => runUpdate('updateRestore', {name: ds.restore}));
   else if (ds.act === 'close') closePlayer();
   else if (ds.act === 'refresh') act('refresh');
+  else if (ds.mode) { S.settings.appearance = ds.mode; if (ds.mode === 'auto') delete document.documentElement.dataset.mode; else document.documentElement.dataset.mode = ds.mode; act('settings', {settings: {appearance: ds.mode}}); }
   else if (ds.act === 'moreToday') { try { localStorage.setItem(moreKey, today()); } catch {} render(); }
   else if (ds.act === 'discoverRun') { dlg.close(); location.hash = 'feed'; fSrc = ''; act('discoverRun'); }
   else if (ds.act === 'picksDialog') openPicks();

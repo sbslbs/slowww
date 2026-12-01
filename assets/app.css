@@ -3,6 +3,8 @@
    orange only for over budget, green only for learning. TYPE Roboto Flex; the slowww wordmark widens letter by letter.
    LAYOUT full width; card grid on wide screens; bottom tab bar with icons on phones. */
 :root{color-scheme:light dark;--bg:light-dark(#fff,#000);--ink:light-dark(#111,#eceae6);--mute:light-dark(#6b6b6b,#9a9893);--line:light-dark(#e3e3e3,#2c2c2e);--soft:light-dark(#f4f4f3,#1c1c1e);--hl:light-dark(#3f5cf2,#5470ff);--hl-ink:#fff;--hl-soft:color-mix(in srgb,var(--hl) 14%,var(--bg));--learn:light-dark(#e8501a,#ff5a1f);--over:repeating-linear-gradient(135deg,var(--hl) 0 6px,light-dark(#9aaaf8,#2b3a99) 6px 10px);--err:light-dark(#c62828,#ff6b6b)}
+html[data-mode=light]{color-scheme:light}html[data-mode=dark]{color-scheme:dark} /* a choice in Settings → Colors; without it the device decides */
+.mode{display:inline-flex;border:1px solid var(--line);border-radius:999px;overflow:hidden;margin:4px 0 22px}.mode button{border:0;border-radius:0;background:transparent;padding:8px 18px;min-height:40px}.mode button+button{border-left:1px solid var(--line)}.mode button[aria-pressed=true]{background:var(--hl);color:var(--hl-ink)}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Roboto Flex",system-ui,sans-serif;overflow-x:clip;-webkit-text-size-adjust:100%}
 a{color:inherit}
@@ -29,7 +31,6 @@ h1{font-weight:800;font-size:clamp(26px,4vw,40px);line-height:1;margin:0;letter-
 /* wordmark "slowing down": same weight, each w wider than the last */
 .wm{white-space:nowrap;font-weight:800;letter-spacing:.005em}
 .wm i{font-style:normal;display:inline-block;font-variation-settings:"wdth" var(--w,52),"opsz" 144}
-.wm i:nth-child(n+4){color:var(--hl)} /* the three w's carry the main color */
 .wm i:nth-child(4){--w:80;margin-left:.015em}.wm i:nth-child(5){--w:115;margin-left:.025em}.wm i:nth-child(6){--w:151;margin-left:.04em}
 h1 small{display:block;font-stretch:100%;font-weight:400;font-size:12px;color:var(--mute);margin-top:4px;letter-spacing:0;white-space:nowrap}
 .meter{flex:1 1 auto;min-width:0;max-width:460px}

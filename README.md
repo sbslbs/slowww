@@ -18,7 +18,7 @@ Early and changing. See [CHANGELOG.md](CHANGELOG.md) for what's new in each vers
 - **Calm cards:** watch, save for later, mark as seen (and say whether it was really good, worth it or not), or hide; every rating can be undone
 - **Saved:** continue videos you've started and keep videos for later, filtered by theme like Discover; add any YouTube link
 - **Mindful playback:** a short pause before each video showing your daily budget, and a field where you tap why you're watching (from relaxed to focused, from feeling to mind; saved as a position, with words Claude freshens each round); the player closes when the video ends, so no end-screen suggestions appear; once the budget is used up, Discover rests until the next day (you can still show the list)
-- **Colorways:** Ultramarine, Neon or Greyscale for the whole app, including the logo and the app icon
+- **Colorways:** Ultramarine, Neon or Greyscale for the whole app, including the app icon; light or dark like your device, or always light or always dark
 - **Works on phones:** add it to your home screen and it opens like an app
 - **One-click updates:** installs new releases from GitHub, with automatic backups and restore
 
