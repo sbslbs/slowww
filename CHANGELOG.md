@@ -2,6 +2,10 @@
 
 All notable changes to slowww. Versions follow `MAJOR.MINOR.PATCH`; while the major version is 0, anything can still change.
 
+## 0.9.2 · 2026-12-01
+
+- No more double lines between sections
+
 ## 0.9.1 · 2026-12-01
 
 - Queue is now called Saved

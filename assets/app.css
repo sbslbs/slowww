@@ -80,6 +80,8 @@ form.row.two{grid-template-columns:minmax(0,1fr) auto}
 label{display:block;font-size:14px;font-weight:600}
 label span{display:block;font-weight:400;color:var(--mute);margin-bottom:4px}
 section.box{border-top:1px solid var(--line);padding-top:22px;margin-top:28px}
+/* no double line: skip a section's top line when what comes before already ends with one */
+.list:has(> .card:last-child) + section.box,section.box:has(> .chan:last-child, > .queries:last-child, > .list:last-child > .card:last-child) + section.box{border-top:0}
 h4{margin:0 0 10px;font-size:18px}
 .chan{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid var(--line);font-size:15px}
 .chan small{color:var(--mute)}
@@ -100,8 +102,6 @@ h4{margin:0 0 10px;font-size:18px}
 .menu button span{color:var(--hl)}
 .menu.stack{min-width:250px}.menu.stack button{flex-direction:column;align-items:flex-start;gap:2px}.menu.stack button span{color:var(--mute);font-size:13px}
 .acts .more{margin-left:auto}
-.learn{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 16px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}
-.learn h3{margin:0;font-size:17px}.learn p{margin:2px 0 0;color:var(--mute);font-size:14px}
 .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:24px}
 .stat{background:var(--soft);border-radius:10px;padding:14px}
 .stat b{display:block;font-size:30px;font-stretch:115%;line-height:1.1}
