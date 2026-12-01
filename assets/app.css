@@ -2,7 +2,7 @@
    PICTURE the day's meter + a short list that ends. COLOUR near-black/white, ultramarine as the one highlight;
    orange only for over budget, green only for learning. TYPE Roboto Flex; the slowww wordmark widens letter by letter.
    LAYOUT full width; card grid on wide screens; bottom tab bar with icons on phones. */
-:root{color-scheme:light dark;--bg:light-dark(#fff,#121314);--ink:light-dark(#111,#eceae6);--mute:light-dark(#6b6b6b,#9a9893);--line:light-dark(#e3e3e3,#2a2b2d);--soft:light-dark(#f4f4f3,#1b1c1e);--hl:light-dark(#3f5cf2,#5470ff);--hl-ink:#fff;--hl-soft:light-dark(#e9edff,#1c2240);--learn:light-dark(#e8501a,#ff5a1f);--over:repeating-linear-gradient(135deg,var(--hl) 0 6px,light-dark(#9aaaf8,#2b3a99) 6px 10px);--err:light-dark(#c62828,#ff6b6b)}
+:root{color-scheme:light dark;--bg:light-dark(#fff,#000);--ink:light-dark(#111,#eceae6);--mute:light-dark(#6b6b6b,#9a9893);--line:light-dark(#e3e3e3,#2c2c2e);--soft:light-dark(#f4f4f3,#1c1c1e);--hl:light-dark(#3f5cf2,#5470ff);--hl-ink:#fff;--hl-soft:light-dark(#e9edff,#1c2240);--learn:light-dark(#e8501a,#ff5a1f);--over:repeating-linear-gradient(135deg,var(--hl) 0 6px,light-dark(#9aaaf8,#2b3a99) 6px 10px);--err:light-dark(#c62828,#ff6b6b)}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Roboto Flex",system-ui,sans-serif;overflow-x:clip;-webkit-text-size-adjust:100%}
 a{color:inherit}
@@ -34,11 +34,10 @@ h1 small{display:block;font-stretch:100%;font-weight:400;font-size:12px;color:va
 .meter{flex:1 1 auto;min-width:0;max-width:460px}
 .meter .read{display:flex;justify-content:space-between;gap:10px;font-size:14px;margin-bottom:6px}
 .meter .read b{font-size:22px;font-stretch:115%}
-.scale{position:relative;height:14px;background:var(--soft);border-radius:3px;overflow:hidden}
-.scale i{position:absolute;inset:0 auto 0 0;background:var(--hl);transition:width .4s}
-.scale i.over{background:var(--over)}
-.scale u{position:absolute;left:0;bottom:0;height:4px;background:var(--learn);transition:width .4s}
-#mLearn{color:var(--learn);font-weight:600}
+.scale{position:relative;display:flex;height:14px;background:var(--soft);border-radius:3px;overflow:hidden}
+.scale i{flex:none;height:100%;transition:width .4s}
+.scale i+i,.day .bars i+i{box-shadow:inset 1px 0 var(--bg)}
+.scale .ov,.day .bars .ov{position:absolute;top:0;bottom:0;background:var(--bg);opacity:.55;border-left:2px solid var(--ink)}
 nav{display:flex;gap:4px;margin-top:18px;overflow-x:auto}
 nav a{flex:none;text-decoration:none;padding:9px 14px 9px 12px;border-radius:8px 8px 0 0;color:var(--mute);font-weight:600;white-space:nowrap;display:flex;align-items:center;gap:7px}
 nav a:hover{color:var(--ink)}
@@ -53,7 +52,7 @@ h2{font-stretch:115%;font-size:26px;line-height:1.1;margin:0 0 6px}
 .bar .info{color:var(--mute);font-size:14px}
 .chip{border-radius:99px;padding:6px 12px;min-height:34px;font-size:14px}
 .chip[aria-pressed=true]{background:var(--hl);color:var(--hl-ink);border-color:var(--hl)}
-.list{display:grid;gap:14px 28px;grid-template-columns:repeat(auto-fill,minmax(min(100%,560px),1fr))}
+.list{display:grid;gap:14px 28px;grid-template-columns:repeat(auto-fill,minmax(min(100%,600px),1fr))}
 .card{display:grid;grid-template-columns:220px minmax(0,1fr);gap:16px;padding-bottom:14px;border-bottom:1px solid var(--line)}
 .thumb{position:relative;padding:0;border:0;border-radius:8px;overflow:hidden;aspect-ratio:16/9;background:var(--soft);align-self:start}
 .thumb img{width:100%;height:100%;object-fit:cover;display:block;filter:grayscale(1) contrast(.95);transition:filter .3s}
@@ -110,10 +109,22 @@ h4{margin:0 0 10px;font-size:18px}
 .days{display:grid;gap:8px}
 .day{display:grid;grid-template-columns:70px minmax(0,1fr) 92px;gap:10px;align-items:center;font-size:14px}
 .day .bars{position:relative;display:flex;height:12px}
-.day .bars i{display:block;height:100%;background:var(--hl);border-radius:2px 0 0 2px;min-width:2px}
-.day .bars i.over{background:var(--over)}
-.day .bars u{display:block;height:100%;background:var(--learn);border-radius:0 2px 2px 0}
-.legend i.overkey{background:var(--over)}
+.day .bars i{display:block;height:100%}
+.day .bars i:first-child{border-radius:2px 0 0 2px}
+.shares{display:grid;gap:8px;margin-bottom:24px}
+.share{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) auto;gap:10px;align-items:center;font-size:14px}
+.share span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.share span i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:7px;vertical-align:-1px}
+.sbar{height:10px;background:var(--soft);border-radius:3px;overflow:hidden}.sbar i{display:block;height:100%}
+.share em{font-style:normal;color:var(--mute);white-space:nowrap}
+/* settings: grouped rows that open a page */
+.srows{background:var(--soft);border-radius:14px;margin:14px 0;overflow:hidden}
+.srow{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px 16px;color:var(--ink);text-decoration:none}
+.srow+.srow{border-top:1px solid var(--line)}
+.srow span{display:flex;flex-direction:column;gap:2px;min-width:0}.srow b{font-weight:600}
+.srow small{color:var(--mute);font-size:14px}.srow small.hot{color:var(--hl);font-weight:600}
+.srow svg{width:18px;height:18px;flex:none;color:var(--mute)}
+.srow:hover{background:color-mix(in srgb,var(--ink) 4%,transparent)}
+.legend i.overkey{background:color-mix(in srgb,var(--hl) 45%,var(--bg));border-left:2px solid var(--ink)}
 .logform{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,120px) minmax(0,180px) auto;gap:10px;padding:12px;background:var(--soft);border-radius:10px;margin-top:6px}
 @media(max-width:520px){.logform{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.logform .acts{grid-column:1/-1}}
 .day .bars s{position:absolute;top:-3px;bottom:-3px;border-left:1px dashed var(--mute)}
@@ -175,7 +186,7 @@ dialog::backdrop{background:#000a}
   nav a[aria-current]{color:var(--ink)}
   nav a[aria-current] svg{background:var(--hl);color:var(--hl-ink)}
   nav a.dot span::after{position:absolute;margin:2px 0 0 2px}
-  header{padding-bottom:12px;padding-top:calc(env(safe-area-inset-top) + 14px)}
+  header{padding-bottom:12px;padding-top:calc(env(safe-area-inset-top) + 30px)}
   main.wrap{padding-bottom:calc(100px + env(safe-area-inset-bottom))}
   #toast{bottom:calc(90px + env(safe-area-inset-bottom))}
   .card{grid-template-columns:minmax(0,1fr)}
@@ -195,9 +206,9 @@ dialog::backdrop{background:#000a}
 a.iconbtn{border:1px solid var(--line)}
 .i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
 button.icon svg.i{fill:none}
-.act{display:inline-flex;align-items:center;gap:6px;padding:8px 12px}
-.act.icononly{padding:8px 10px}
-.act .sm{display:none}
+.act{display:inline-flex;align-items:center;gap:5px;padding:8px 10px}
+.act.icononly{padding:8px 9px}
+.card .acts .primary{padding-left:14px;padding-right:14px}
 .filters{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 14px}
 .fchip{display:inline-flex;align-items:center;gap:0}
 .act.saved{color:var(--hl);border-color:var(--hl)}
@@ -222,7 +233,6 @@ button.icon svg.i{fill:none}
   .learn .acts{flex-wrap:wrap}
   .headrow .seg{order:3;width:100%}
   .seg a{flex:1;text-align:center}
-  .act .lg{display:none}.act .sm{display:inline}
   .stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:8px}.stat{padding:10px 12px}.stat b{font-size:21px}.stat span{font-size:12px;line-height:1.3;display:block}
   .card .acts{gap:5px}.act{padding:8px 7px;gap:3px}.act.icononly{padding:8px 8px}.card .acts .primary{padding-left:12px;padding-right:12px}
   .filters{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-right:-16px;padding-right:16px}
@@ -252,3 +262,39 @@ button.icon svg.i{fill:none}
 .tpanel .crumb i,.gdot{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:6px;vertical-align:-1px}
 .tpanel .crumb .sep{color:var(--mute);font-weight:400}
 .sr{position:absolute;left:-9999px}
+
+/* why are you watching: a field from relaxed to focused and from feeling to mind */
+.ipad{position:relative;height:250px;border-radius:14px;background:var(--soft);touch-action:none;cursor:crosshair;user-select:none;-webkit-user-select:none;overflow:hidden}
+.ipad.mini{height:210px;cursor:default;touch-action:auto}
+.ipad .ax{position:absolute;background:var(--line)}.ipad .ax.v{left:50%;top:22px;bottom:22px;width:1px}.ipad .ax.h{top:50%;left:62px;right:62px;height:1px}
+.ipad .al{position:absolute;font-size:11px;color:var(--mute);letter-spacing:.03em}
+.ipad .al.t{top:5px;left:50%;transform:translateX(-50%)}.ipad .al.b{bottom:5px;left:50%;transform:translateX(-50%)}
+.ipad .al.l{left:8px;top:50%;transform:translateY(-50%)}.ipad .al.r{right:8px;top:50%;transform:translateY(-50%)}
+.ipad .w{position:absolute;transform:translate(-50%,-50%);font-size:13px;color:var(--mute);white-space:nowrap;pointer-events:none;transition:color .15s}
+.ipad .w.on{color:var(--ink);font-weight:600}
+.idot{position:absolute;width:18px;height:18px;border-radius:50%;background:var(--hl);transform:translate(-50%,-50%);box-shadow:0 0 0 6px color-mix(in srgb,var(--hl) 22%,transparent);pointer-events:none}
+.ipad.mini .idot{box-shadow:none;opacity:.5;pointer-events:auto}
+.ipick{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:10px}
+/* desktop: a pick's note floats over the thumbnail on hover, so the rows stay even */
+@media(hover:hover) and (min-width:701px){
+  .card{position:relative}
+  .card .why{position:absolute;top:10px;left:10px;max-width:min(360px,calc(100% - 20px));margin:0;z-index:3;opacity:0;transform:translateY(-4px);transition:opacity .18s,transform .18s;pointer-events:none;background:var(--bg);border:1px solid var(--line);box-shadow:0 8px 24px #0003}
+  .card .why::before{display:none}
+  .card:hover .why,.card:focus-within .why{opacity:1;transform:none}
+  .card.hasnote .thumb::after{content:'\201C';position:absolute;top:8px;left:8px;width:26px;height:26px;border-radius:50%;background:#000a;color:#fff;font:700 21px/31px Georgia,serif;text-align:center}
+}
+/* phones: a slim header like an iOS app (logo and today's time on one line, a thin bar below), large page titles */
+@media(max-width:700px){
+  header{border-bottom:0;padding-bottom:4px}
+  .top{display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-areas:"logo read" "scale scale";gap:8px 12px;align-items:center}
+  .top h1{grid-area:logo;font-size:22px}.top h1 small{display:none}
+  .meter{display:contents}
+  .meter .read{grid-area:read;justify-content:flex-end;margin:0;font-size:13px;color:var(--mute)}.meter .read b{font-size:15px;color:var(--ink)}
+  .scale{grid-area:scale;height:5px;border-radius:3px}
+  h2{font-size:32px;letter-spacing:-.01em}
+  nav{bottom:max(8px,calc(env(safe-area-inset-bottom) - 14px));padding:5px}
+  nav a{border-radius:22px;padding:5px 0 4px}
+  nav a svg{width:24px;height:24px;padding:0}
+  nav a[aria-current]{background:light-dark(#e9e9eb,#3a3a3c)!important;color:var(--hl)}
+  nav a[aria-current] svg{background:none;color:var(--hl)}
+}
