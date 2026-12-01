@@ -2,6 +2,17 @@
 
 All notable changes to slowww. Versions follow `MAJOR.MINOR.PATCH`; while the major version is 0, anything can still change.
 
+## 0.9.4 · 2026-12-01
+
+- Video titles stop after two lines
+- A pick's note sits in a grey bubble; on phones its spike points at the Watch button
+- Micro-genres share their theme's color and brightness, in the list, the map, the bars and the dots on videos
+- Videos that aren't sorted into a theme yet show in light grey
+- Time over your budget is shown with fine stripes
+- The watch screen adds the video in full color, with lighter numbers
+- New "Theme colors" page in Settings shows the eight colors and which theme uses each; the taste map keeps to eight themes, one color each
+- No double line at the end of the list; the buttons next to page titles sit a little higher
+
 ## 0.9.3 · 2026-12-01
 
 - The watch screen is simpler: no title, just today's time as a bar with this video added as a light block that grows in ("22 + 12 min of 60 min today")

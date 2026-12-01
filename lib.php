@@ -2,7 +2,7 @@
 declare(strict_types=1);
 if (!defined('DL')) { http_response_code(404); exit; }
 
-const VERSION = '0.9.3';
+const VERSION = '0.9.4';
 const DEFAULT_REPO = '';   // e.g. 'yourname/slowww' — used when Settings → Updates is empty
 const DATA_DIR = __DIR__ . '/data';
 const STATE_FILE = DATA_DIR . '/state.php';
@@ -347,7 +347,7 @@ function build_prompt(array $s): array {
     if (!$first) $L[] = "\n(" . count($knownC) . " channels and $knownV recent videos are already assigned and not repeated here.)";
     if ($s['discover']['avoid']) $L[] = "\nPreviously noted to avoid: " . implode(', ', $s['discover']['avoid']);
 
-    $caps = $first ? 'Create 3–6 themes and 8–16 micro-genres that cover the data well.' : 'Change little: at most 3 new micro-genres (only when at least two references support one and no existing genre fits), at most 2 new themes, at most 2 merges. Never delete; keep ids; keep names they set.';
+    $caps = $first ? 'Create 3–6 themes and 8–16 micro-genres that cover the data well.' : 'Change little: at most 3 new micro-genres (only when at least two references support one and no existing genre fits), at most 2 new themes (and never more than ' . count(THEME_COLORS) . ' themes in total; there are ' . count($s['taste']['themes']) . ' now, so when full, fit new micro-genres into existing themes or merge two themes), at most 2 merges. Never delete; keep ids; keep names they set.';
     $iw = json_encode($s['intentWords'], JSON_UNESCAPED_UNICODE);
     $L[] = <<<TXT
 
@@ -397,7 +397,7 @@ function apply_taste(array &$s, array $plan): array {
     $validThemes = function ($ts) use (&$T) { return array_values(array_slice(array_unique(array_filter(array_map('strval', (array)$ts), function ($t) use (&$T) { return isset($T['themes'][$t]); })), 0, 2)); };
 
     foreach ($d['themes_new'] ?? [] as $t) {
-        if (count($log['themes']) >= $cap['themes']) break;
+        if (count($log['themes']) >= $cap['themes'] || count($T['themes']) >= count(THEME_COLORS)) break; // one color per theme
         $label = strtolower(str_clean($t['label'] ?? '', 40)); if ($label === '') continue;
         foreach ($T['themes'] as $ex) if ($ex['label'] === $label) continue 2;
         $id = str_starts_with((string)($t['id'] ?? ''), 't-') ? slug('t-', substr($t['id'], 2)) : slug('t-', $label);
@@ -669,6 +669,7 @@ function client_state(array $s): array {
     $c['defaultRepo'] = DEFAULT_REPO;
     $c['cronUrl'] = base_url() . 'cron.php?key=' . $s['auth']['cron'];
     $c['version'] = VERSION;
+    $c['themeColors'] = THEME_COLORS;
     return $c;
 }
 
