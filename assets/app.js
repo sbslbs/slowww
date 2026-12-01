@@ -199,10 +199,7 @@ function drawTaste() {
 }
 let tOpen = '', tOpenT = ''; // the micro-genre whose details are open in the list, and under which theme
 function genreDetail(n) {
-  const more = n.nc - n.channels.slice(0, 3).length;
-  return `<div class="tdetail"><p>${n.status === 'new' ? 'new' : 'since ' + esc(n.since)} · ${n.nc} channel${n.nc === 1 ? '' : 's'} · ${esc(n.status === 'dormant' ? 'dormant' : n.trend)}</p>
-   ${n.why ? `<p>${esc(n.why)}</p>` : ''}
-   ${n.channels.length ? `<p>${n.channels.slice(0, 3).map(esc).join(', ')}${more > 0 ? ` and ${more} more` : ''}</p>` : ''}</div>`;
+  return `<div class="tdetail"><p>${n.status === 'new' ? 'new' : 'since ' + esc(n.since)} · ${n.nc} channel${n.nc === 1 ? '' : 's'} · ${esc(n.status === 'dormant' ? 'dormant' : n.trend)}</p></div>`;
 }
 function tasteList() {
   const T = S.taste, thById = Object.fromEntries(T.themes.map(t => [t.id, t]));

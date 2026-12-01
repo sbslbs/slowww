@@ -2,7 +2,7 @@
 declare(strict_types=1);
 if (!defined('DL')) { http_response_code(404); exit; }
 
-const VERSION = '0.10.1';
+const VERSION = '0.10.2';
 const DEFAULT_REPO = '';   // e.g. 'yourname/slowww' — used when Settings → Updates is empty
 const DATA_DIR = __DIR__ . '/data';
 const STATE_FILE = DATA_DIR . '/state.php';
@@ -18,7 +18,7 @@ function apply_timezone(array $s): void {
 
 function defaults(): array {
     return [
-        'auth' => ['hash' => '', 'tokens' => [], 'cron' => bin2hex(random_bytes(16))],
+        'auth' => ['hash' => '', 'tokens' => [], 'cron' => bin2hex(random_bytes(16)), 'fails' => 0, 'lockUntil' => 0],
         'secrets' => ['yt' => '', 'claude' => '', 'gh' => ''],
         'settings' => [
             'budget' => 60, 'hardStop' => false, 'minDur' => 4, 'maxAge' => 21, 'feedSize' => 15,
@@ -32,7 +32,7 @@ function defaults(): array {
         // words on the "why are you watching" field, one list per corner; Claude freshens them each round
         'intentWords' => INTENT_WORDS,
         'persona' => ['text' => '', 'at' => 0],
-        'update' => ['checkedAt' => 0, 'latest' => null, 'log' => []],
+        'update' => ['checkedAt' => 0, 'latest' => null, 'log' => [], 'cleaned' => ''],
         'taste' => ['themes' => [], 'genres' => [], 'videos' => [], 'refs' => [], 'round' => 0, 'roundAt' => 0, 'log' => []],
     ];
 }
@@ -752,11 +752,25 @@ function app_files(string $dir): array {
     return $out;
 }
 
+// Files and folders earlier versions shipped that are no longer used. The updater only adds and
+// replaces files, so the version that retires something removes it once after it's installed.
+const RETIRED = ['icons', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'];
+
+function cleanup_retired(array $s): void {
+    if (($s['update']['cleaned'] ?? '') === VERSION) return;
+    foreach (RETIRED as $rel) {
+        $p = __DIR__ . '/' . $rel;
+        if (is_link($p)) continue;
+        try { if (is_dir($p)) rrmdir($p); elseif (is_file($p)) @unlink($p); } catch (Throwable) {}
+    }
+    mutate(function (array &$s) { $s['update']['cleaned'] = VERSION; });
+}
+
 function rrmdir(string $d): void {
     if (!is_dir($d)) return;
     $it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($d, FilesystemIterator::SKIP_DOTS), RecursiveIteratorIterator::CHILD_FIRST);
-    foreach ($it as $f) $f->isDir() ? rmdir($f->getPathname()) : unlink($f->getPathname());
-    rmdir($d);
+    foreach ($it as $f) $f->isDir() ? @rmdir($f->getPathname()) : @unlink($f->getPathname());
+    @rmdir($d);
 }
 
 function safe_extract(string $zipFile, string $to): void {
