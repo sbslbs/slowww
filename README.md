@@ -10,12 +10,12 @@ Early and changing. See [CHANGELOG.md](CHANGELOG.md) for what's new in each vers
 
 ## Features
 
-- **Discover:** new long-form uploads from your hand-picked channels and a weekly round of picks from channels you don't follow yet, in one short list that ends. Picks come with a reason and are made by Claude from your taste map (automatic with an API key, or by hand by copying a prompt into any Claude chat). Filter by channels or picks, by theme and then by micro-genre. Saving a video to your queue takes it out of Discover
+- **Discover:** new long-form uploads from your hand-picked channels and a weekly round of picks from channels you don't follow yet, in one short list that ends. Picks come with a reason and are made by Claude from your taste map (automatic with an API key, or by hand by copying a prompt into any Claude chat). Filter by channels or picks, by theme and then by micro-genre. Saving a video takes it out of Discover
 - **Search:** look up one specific video when you know what you want (longer videos only)
 - **Taste:** a map of your interests (themes as soft areas, micro-genres as bubbles inside them, genres that belong to two themes as yin-yang bubbles). Tap a bubble to see why it's there, its channels and searches. Below: the searches behind your picks and your rating history with undo
 - **Stats:** today's watch time split by theme, shares per theme over the last week, the last 14 days, why you watched, top channels and recently watched
 - **Calm cards:** watch, save for later, mark as seen (and say whether it was worth it), or hide; every rating can be undone
-- **Queue:** continue videos you've started, and save links together with *why* you want to watch them
+- **Saved:** continue videos you've started, and save links together with *why* you want to watch them
 - **Mindful playback:** a short pause before each video showing your daily budget, and a field where you tap why you're watching (from relaxed to focused, from feeling to mind; saved as a position, with words Claude freshens each round); the player closes when the video ends, so no end-screen suggestions appear
 - **Works on phones:** add it to your home screen and it opens like an app
 - **One-click updates:** installs new releases from GitHub, with automatic backups and restore

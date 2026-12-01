@@ -69,7 +69,7 @@ const card = (v, extra = '', why = '', label = 'Watch') => {
   <div><h3>${esc(v.title)}</h3><p>${esc(v.channel || '')}${v.published ? ' · ' + ago(v.published) : ''}${p && d ? ' · ' + Math.max(1, mins(d - p)) + ' min left' : p ? ' · resume at ' + clock(p) : ''}</p>
   <div class="acts"><button class="primary" data-play="${esc(v.vid)}">${label}</button>${extra}</div>${why ? `<p class="why">${esc(why)}</p>` : ''}</div></article>`;
 };
-const laterBtn = (v, src = '') => inList(v.vid) ? `<button class="act saved" data-gotolist aria-label="In your queue">${ico(I.check)}<span>Saved</span></button>` : `<button class="act" data-later="${esc(v.vid)}" data-src="${src}">${ico(I.bookmark)}<span>Later</span></button>`;
+const laterBtn = (v, src = '') => inList(v.vid) ? `<button class="act saved" data-gotolist aria-label="In Saved">${ico(I.check)}<span>Saved</span></button>` : `<button class="act" data-later="${esc(v.vid)}" data-src="${src}">${ico(I.bookmark)}<span>Later</span></button>`;
 const seenBtn = (v, src) => `<button class="act" data-seen="${esc(v.vid)}" data-src="${src}" title="I've seen this">${ico(I.eye)}<span>Seen</span></button>`;
 const rateBtns = (v, src) => `<button class="act" data-seen="${esc(v.vid)}" data-src="${src}" title="I've seen this">${ico(I.eye)}<span>Seen</span></button><button class="act icononly" data-hide="${esc(v.vid)}" data-src="${src}" aria-label="Not interested" title="Not interested">${ico(I.x)}</button>`;
 
@@ -270,7 +270,7 @@ stats() {
 },
 list() {
   const cont = startedList(), saved = S.watchlist.filter(visible);
-  return `<div class="headrow"><h2>Queue</h2><div class="tools"><button class="iconbtn" data-act="addLater" title="Add a video by link" aria-label="Add a video by link">${ico(I.plus)}</button></div></div>
+  return `<div class="headrow"><h2>Saved</h2><div class="tools"><button class="iconbtn" data-act="addLater" title="Add a video by link" aria-label="Add a video by link">${ico(I.plus)}</button></div></div>
   <h4>Continue watching</h4>
   <div class="list">${cont.map(v => card(v, seenBtn(v, 'list') + `<button class="ghost" data-unstart="${esc(v.vid)}">Remove</button>`, '', 'Resume')).join('') || '<p class="lede">Videos you start show up here until you finish them.</p>'}</div>
   <section class="box"><h4>Saved for later</h4>
@@ -370,7 +370,7 @@ function openAddLater() {
   $('#dlgBody').innerHTML = `<div class="dlghead"><h3>Add a video</h3><button class="ghost icon" data-act="cancel" aria-label="Close">${closeSvg}</button></div>
    <form id="laterForm" class="stackform"><label><span>YouTube link</span><input name="url" required inputmode="url" placeholder="https://youtube.com/watch?v=…"></label>
    <label><span>Why do you want to watch it? (optional)</span><input name="why" placeholder="A note for future you"></label>
-   <div class="acts"><button type="button" class="ghost" data-act="cancel">Cancel</button><button class="primary">Add to your queue</button></div></form>`;
+   <div class="acts"><button type="button" class="ghost" data-act="cancel">Cancel</button><button class="primary">Save</button></div></form>`;
   dlg.showModal(); setTimeout(() => { const i = $('#laterForm input'); if (i) i.focus(); }, 50);
 }
 function startLeaving(vid, label, kind = 'rate') {
@@ -615,7 +615,7 @@ document.addEventListener('click', async e => {
   else if (ds.unstart) { if (S.started) delete S.started[ds.unstart]; delete S.pos[ds.unstart]; render(); act('startedRemove', {vid: ds.unstart}, {quiet: true}); }
   else if (ds.act === 'guide') openGuide();
   else if (ds.later) { const v = lookup(ds.later); if (v) { const item = {...v}; Object.keys(item).forEach(k => { if (k[0] === '_') delete item[k]; }); S.watchlist.unshift(item);
-    if (ds.src === 'feed' || ds.src === 'picks') startLeaving(v.vid, 'Added to your queue', 'later'); else { t.outerHTML = laterBtn(v); toast('Added to your queue'); }
+    if (ds.src === 'feed' || ds.src === 'picks') startLeaving(v.vid, 'Saved', 'later'); else { t.outerHTML = laterBtn(v); toast('Saved'); }
     act('laterAdd', {item}, {quiet: true, noRender: true}); } }
   else if (ds.f) { const cur = ds.f === 'src' ? fSrc : ds.f === 'theme' ? fTheme : fGenre, nv = cur === ds.v ? '' : ds.v;
     if (ds.f === 'src') fSrc = nv; else if (ds.f === 'theme') { fTheme = nv; fGenre = ''; } else fGenre = nv; render(); }
