@@ -17,6 +17,7 @@ Early and changing. See [CHANGELOG.md](CHANGELOG.md) for what's new in each vers
 - **Calm cards:** watch, save for later, mark as seen (and say whether it was worth it), or hide; every rating can be undone
 - **Saved:** continue videos you've started and keep videos for later, filtered by theme like Discover; add any YouTube link
 - **Mindful playback:** a short pause before each video showing your daily budget, and a field where you tap why you're watching (from relaxed to focused, from feeling to mind; saved as a position, with words Claude freshens each round); the player closes when the video ends, so no end-screen suggestions appear
+- **Colorways:** Ultramarine, Neon or Greyscale for the whole app, including the logo and the app icon
 - **Works on phones:** add it to your home screen and it opens like an app
 - **One-click updates:** installs new releases from GitHub, with automatic backups and restore
 
@@ -70,7 +71,7 @@ Without a Claude API key, you use the by-hand flow: copy the same prompt into an
 2. It downloads the release from GitHub and checks that it's complete and that its version matches the release tag.
 3. It replaces the program files. `data/` is never touched.
 
-**Settings → Backups** lists these earlier versions: **Go back** restores one the same way, and you can delete the ones you don't need. Your data can be downloaded and restored there too. slowww checks for new releases once a day while you use it and puts a dot on the Settings tab when one is available. It never installs anything without you tapping Install.
+Under **Settings → Updates** you can also let the scheduled refresh install new versions automatically, once a day. **Settings → Backups** lists these earlier versions: **Go back** restores one the same way, and you can delete the ones you don't need. Your data can be downloaded and restored there too. slowww checks for new releases once a day while you use it and puts a dot on the Settings tab when one is available. It never installs anything without you tapping Install.
 
 For this to work, PHP needs permission to overwrite the app's files, which is the default on most hosts. Public repositories need no token. For a private one, add a fine-grained GitHub token with read access to *Contents* under Settings → Updates.
 
@@ -96,5 +97,6 @@ Versions follow `MAJOR.MINOR.PATCH`. While the major version is 0, everything ca
 | `lib.php` | Storage, video source, Claude, discovery and update logic |
 | `assets/` | Interface (JS, CSS) |
 | `manifest.webmanifest`, icons | Home-screen app |
+| `icons/` | App icon in each colorway |
 | `CHANGELOG.md` | What changed in each version |
 | `data/` | Your data and update backups, created on first run and blocked from web access |

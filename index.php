@@ -30,6 +30,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 $in = !$setup && authed($s);
 $v = fn($f) => $f . '?v=' . @filemtime(__DIR__ . '/' . $f);
+$pid = isset(PALETTES[$s['settings']['palette'] ?? '']) ? $s['settings']['palette'] : 'ultramarine'; $pal = PALETTES[$pid];
 ?><!DOCTYPE html>
 <html lang="en">
 <head>
@@ -44,11 +45,12 @@ $v = fn($f) => $f . '?v=' . @filemtime(__DIR__ . '/' . $f);
 <meta name="apple-mobile-web-app-title" content="slowww">
 <title>slowww</title>
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" id="favicon" href="<?= $v("icons/$pid.svg") ?>" type="image/svg+xml">
+<link rel="apple-touch-icon" id="touchicon" href="<?= $v("icons/$pid-180.png") ?>">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Roboto+Flex:opsz,wdth,wght@8..144,25..151,100..1000&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="<?= $v('assets/app.css') ?>">
+<style id="palette">:root{--hl:light-dark(<?= $pal['hl'][0] ?>,<?= $pal['hl'][1] ?>);--hl-ink:light-dark(<?= $pal['ink'][0] ?>,<?= $pal['ink'][1] ?>)}</style>
 </head>
 <body>
 <?php if (!$in): ?>
