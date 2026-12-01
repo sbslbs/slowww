@@ -111,11 +111,11 @@ function discoverItems() {
 const trialDue = () => S.channels.filter(c => c.trial && Date.now() / 1000 - c.trial > 21 * 86400);
 /* ---------- taste map ----------
  * Theme areas are metaball shapes around their micro-genres; genres in two themes sit in the overlap
- * as yin-yang bubbles. Theme color is lighter, micro-genre color darker, same hue (OKLCH). */
-const hueOf = h => { const f = c => { c /= 255; return c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4; }; const r = f(parseInt(h.slice(1, 3), 16)), g = f(parseInt(h.slice(3, 5), 16)), b = f(parseInt(h.slice(5, 7), 16));
-  const l = Math.cbrt(.4122214708 * r + .5363325363 * g + .0514459929 * b), m = Math.cbrt(.2119034982 * r + .6806995451 * g + .1073969566 * b), q = Math.cbrt(.0883024619 * r + .2817188376 * g + .6299787005 * b);
-  return (Math.atan2(.0259040371 * l + .7827717662 * m - .8086757660 * q, 1.9779984951 * l - 2.4285922050 * m + .4505937099 * q) * 180 / Math.PI + 360) % 360; };
-const themeCol = hex => `oklch(.68 .14 ${hueOf(hex).toFixed(1)})`;
+ * as yin-yang bubbles. Colors come from the chosen colorway; micro-genres share their theme's color. */
+// readable text on a color: white where it holds up, dark on light colors
+const lumOf = h => { const f = c => { c /= 255; return c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4; }; const n = parseInt(h.slice(1), 16); return .2126 * f(n >> 16 & 255) + .7152 * f(n >> 8 & 255) + .0722 * f(n & 255); };
+const textOn = (...hex) => hex.every(h => 1.05 / (lumOf(h) + .05) >= 2.6) ? '#fff' : '#16171a';
+const themeCol = hex => hex; // themes already carry their colorway's color
 const genreCol = themeCol; // micro-genres share their theme's color and brightness
 const genreDot = (g, thById) => { const c = g.themes.map(t => genreCol(thById[t].color)); return `<i class="gdot" style="background:${c[1] ? `conic-gradient(${c[1]} 0 50%,${c[0]} 0 100%)` : c[0]}"></i>`; };
 let tmapNodes = [];
@@ -191,19 +191,18 @@ function drawTaste() {
   N.forEach((n, i) => { const c1 = genreCol(thById[n.themes[0]].color), c2 = n.themes[1] ? genreCol(thById[n.themes[1]].color) : null, x = n.x, y = n.y, r = n.r, h = r / 2;
     const shape = c2 ? `<circle cx="${x}" cy="${y}" r="${r}" fill="${c2}"/><path d="M${x},${y - r}A${r},${r} 0 0 0 ${x},${y + r}A${h},${h} 0 0 0 ${x},${y}A${h},${h} 0 0 1 ${x},${y - r}Z" fill="${c1}"/>` : `<circle cx="${x}" cy="${y}" r="${r}" fill="${c1}"/>`;
     const ring = n.status === 'new' ? `<circle cx="${x}" cy="${y}" r="${r + 4}" fill="none" stroke="currentColor" stroke-opacity=".8" stroke-width="1.4" stroke-dasharray="3 3"/>` : '';
-    const {lines, fs} = fitLabel(n.label, r), lh = fs * 1.15;
-    o += `<g class="b" data-i="${i}" tabindex="0" role="button" aria-label="${esc(n.label)}" opacity="${n.status === 'dormant' ? .42 : 1}">${ring}${shape}${lines.map((ln, j) => `<text x="${x}" y="${(y + (j - (lines.length - 1) / 2) * lh + fs * .35).toFixed(1)}" text-anchor="middle" font-size="${fs}" font-weight="500" fill="#fff">${esc(ln)}</text>`).join('')}</g>`; });
+    const {lines, fs} = fitLabel(n.label, r), lh = fs * 1.15, tc = textOn(thById[n.themes[0]].color, ...(n.themes[1] ? [thById[n.themes[1]].color] : []));
+    o += `<g class="b" data-i="${i}" tabindex="0" role="button" aria-label="${esc(n.label)}" opacity="${n.status === 'dormant' ? .42 : 1}">${ring}${shape}${lines.map((ln, j) => `<text x="${x}" y="${(y + (j - (lines.length - 1) / 2) * lh + fs * .35).toFixed(1)}" text-anchor="middle" font-size="${fs}" font-weight="500" fill="${tc}">${esc(ln)}</text>`).join('')}</g>`; });
   const m = 10;
   svg.setAttribute('viewBox', [ext[0] - m, ext[1] - m, ext[2] - ext[0] + 2 * m, ext[3] - ext[1] + 2 * m].map(v => v.toFixed(1)).join(' '));
   svg.innerHTML = o;
 }
 let tOpen = '', tOpenT = ''; // the micro-genre whose details are open in the list, and under which theme
 function genreDetail(n) {
-  const life = n.status === 'new' ? 'new this round' : n.status === 'dormant' ? `known since ${n.since} · dormant` : `known since ${n.since} · in ${n.rounds} round${n.rounds === 1 ? '' : 's'} · ${n.trend}`;
-  return `<div class="tdetail"><p>${esc(life)} · ${n.nc} channel${n.nc === 1 ? '' : 's'}, ${n.nv} video${n.nv === 1 ? '' : 's'}</p>
+  const more = n.nc - n.channels.slice(0, 3).length;
+  return `<div class="tdetail"><p>${n.status === 'new' ? 'new' : 'since ' + esc(n.since)} · ${n.nc} channel${n.nc === 1 ? '' : 's'} · ${esc(n.status === 'dormant' ? 'dormant' : n.trend)}</p>
    ${n.why ? `<p>${esc(n.why)}</p>` : ''}
-   ${n.channels.length ? `<p>Channels: ${n.channels.map(esc).join(', ')}</p>` : ''}
-   ${n.queries.length ? `<p>Searches: ${n.queries.map(q => `“${esc(q.q)}”${q.up + q.down ? ` (${q.up} up / ${q.down} down)` : ''}`).join(', ')}</p>` : ''}</div>`;
+   ${n.channels.length ? `<p>${n.channels.slice(0, 3).map(esc).join(', ')}${more > 0 ? ` and ${more} more` : ''}</p>` : ''}</div>`;
 }
 function tasteList() {
   const T = S.taste, thById = Object.fromEntries(T.themes.map(t => [t.id, t]));
@@ -340,7 +339,7 @@ settings() {
    ${row('updates', 'Updates', u && u.newer ? `v${esc(u.version)} is available` : `You're on v${esc(S.version)}`, !!(u && u.newer))}
    ${row('backups', 'Backups', `Your data${nb ? ` · ${nb} earlier version${nb === 1 ? '' : 's'}` : ''}`)}
    ${row('schedule', 'Scheduled refresh', 'Checks your channels in the background')}
-   ${row('colors', 'Theme colors', `${S.themeColors.length} colors · ${S.taste.themes.length} in use`)}
+   ${row('colors', 'Colors', `${(S.palettes[S.settings.palette] || S.palettes.ultramarine).name} · ${S.taste.themes.length} of 8 in use`)}
   </div>
   <p class="lede" style="margin-top:22px">slowww v${esc(S.version)} · <a href="./?logout" style="color:var(--mute)">Log out on this device</a></p>`;
 },
@@ -372,9 +371,11 @@ backups() {
    ${nbList(working)}</section>`;
 },
 colors() {
-  const used = Object.fromEntries(S.taste.themes.map(t => [t.color.toLowerCase(), t.label]));
-  return `${subHead('Theme colors')}<p class="lede">Each theme on your taste map gets one of these colors, in this order. Its micro-genres share it.</p>
-   <div class="swatches">${S.themeColors.map((hex, i) => `<div class="swatch"><i style="background:${themeCol(hex)}"></i><span>${used[hex.toLowerCase()] ? esc(used[hex.toLowerCase()]) : 'free'}<small>color ${i + 1}</small></span></div>`).join('')}</div>`;
+  const cur = S.settings.palette in S.palettes ? S.settings.palette : 'ultramarine';
+  return `${subHead('Colors')}<p class="lede">Each theme on your taste map takes one position; its micro-genres share the color. The first color is also the app's main color.</p>
+   ${Object.entries(S.palettes).map(([id, p]) => `<button class="cway${id === cur ? ' on' : ''}" data-palette="${id}" aria-pressed="${id === cur}"><span class="cwname">${esc(p.name)}${id === 'ultramarine' ? ' <small>standard</small>' : ''}</span>
+     <span class="cwrow"><span class="cwmain" style="--m:light-dark(${p.hl[0]},${p.hl[1]})" title="Main color: buttons, links, logo"></span><span class="cwbar">${p.colors.map(c => `<i style="background:${c}"></i>`).join('')}</span></span>
+     <span class="cwkey"><span>main</span><span>theme colors</span></span></button>`).join('')}`;
 },
 schedule() {
   return `${subHead('Scheduled refresh')}<p class="lede">Have your host call this address every few hours (a cron job). It checks your channels and, with a Claude key, makes new picks once a week. Without it, this happens when you open the page.</p>
@@ -440,9 +441,15 @@ function openGuide() {
   $('#dlgBody').innerHTML = `<div class="dlghead"><h3>Setup guide</h3><button class="ghost icon" data-act="cancel" aria-label="Close">${closeSvg}</button></div><ol class="guide">
    <li><b>YouTube API key.</b> In the <a href="https://console.cloud.google.com/apis/library/youtube.googleapis.com" target="_blank" rel="noopener">Google Cloud Console</a>, create a project, enable “YouTube Data API v3”, then Credentials → Create API key → restrict it to that API. Paste it under Settings → Keys. It stays on your server.</li>
    <li><b>Channels.</b> Under <a href="#channels" data-act="cancel">Manage channels</a>, enter your own channel and check your subscriptions (they must be public), or import <code>subscriptions.csv</code> from <a href="https://takeout.google.com" target="_blank" rel="noopener">Google Takeout</a>. Then remove what you don't really care about.</li>
-   <li><b>Claude (optional).</b> With an API key from <a href="https://console.anthropic.com" target="_blank" rel="noopener">console.anthropic.com</a>, picks and your taste map update weekly on their own. Without one, use the by-hand flow in Discover.</li>
+   <li><b>Claude (optional).</b> With an API key from <a href="https://console.anthropic.com" target="_blank" rel="noopener">console.anthropic.com</a>, picks and your taste map update weekly on their own. Without one, use the refresh button in Discover → New picks from Claude.</li>
    <li><b>Your phone.</b> Open this page in Safari → Share → Add to Home Screen.</li>
-   <li><b>Updates.</b> Enter the GitHub repository under Settings → Updates to install new versions with one tap.</li></ol>`;
+   <li><b>Updates.</b> Enter the GitHub repository under Settings → Updates to install new versions with one tap.</li>
+   <li><b>Keep YouTube itself closed (optional).</b> slowww plays videos through YouTube's privacy embed (youtube-nocookie.com), so you can block youtube.com everywhere else and slowww keeps working.
+    <ul class="guidesub">
+     <li><b>Computer:</b> install <a href="https://ublockorigin.com" target="_blank" rel="noopener">uBlock Origin</a>, open its dashboard → My filters, add <code>||youtube.com^$document,1p</code> and apply. This stops YouTube pages from opening, but leaves the embeds alone.</li>
+     <li><b>iPhone and iPad:</b> delete the YouTube app. For Safari, use a content blocker that takes custom rules (such as AdGuard) and add the same rule. Avoid Screen Time's website limit for youtube.com: it may also block the script slowww's player loads from youtube.com.</li>
+     <li><b>Android:</b> uninstall or disable the YouTube app. Browse with Firefox, which runs uBlock Origin, and add the same rule there.</li>
+    </ul></li></ol>`;
   dlg.showModal();
 }
 const closeSvg = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>';
@@ -460,6 +467,7 @@ function updatesSection() {
    <div class="grid2" style="margin-bottom:14px"><label><span>GitHub repository</span><input data-set="updateRepo" placeholder="${esc(S.defaultRepo || 'yourname/slowww')}" value="${esc(S.settings.updateRepo || '')}"></label>
     <div class="acts" style="align-self:end;margin:0"><button data-act="updateCheck" ${busy.updateCheck || !repo ? 'disabled' : ''}>${busy.updateCheck ? '<span class="busy"></span>Checking…' : 'Check for updates'}</button></div></div>
    ${status}
+   <label class="switchrow"><input type="checkbox" data-set="autoUpdate" ${S.settings.autoUpdate ? 'checked' : ''}><span><b>Install updates automatically</b><small>Through the scheduled refresh, once a day. A backup is saved first, so you can always go back.${S.cronUrl ? '' : ''}</small></span></label>
    <p class="lede" style="margin-top:14px">Earlier versions are kept under <a href="#backups">Backups</a>.</p>
    <p class="lede">For a private repository, add a GitHub token under <a href="#keys">Keys</a>.</p>
   </section>`;
@@ -502,6 +510,11 @@ function meter() {
 // point each note's spike at the middle of its card's first button
 function placeTails() { document.querySelectorAll('.card .why').forEach(w => { const b = w.parentElement.querySelector('.acts .primary'); if (b) w.style.setProperty('--tail', Math.max(8, b.offsetLeft - w.offsetLeft + b.offsetWidth / 2 - 6) + 'px'); }); }
 window.addEventListener('resize', () => requestAnimationFrame(placeTails));
+function applyPalette() {
+  const id = S.settings.palette in S.palettes ? S.settings.palette : 'ultramarine', p = S.palettes[id];
+  $('#palette').textContent = `:root{--hl:light-dark(${p.hl[0]},${p.hl[1]});--hl-ink:light-dark(${p.ink[0]},${p.ink[1]})}`;
+  $('#favicon').href = `icons/${id}.svg`; $('#touchicon').href = `icons/${id}-180.png`;
+}
 function render() {
   if (!S) return;
   let v = location.hash.slice(1) || 'feed'; if (v === 'later') v = 'list'; if (v === 'discover' || v === 'picks') v = 'feed'; if (v === 'you') v = 'taste';
@@ -663,6 +676,7 @@ document.addEventListener('click', async e => {
   else if (ds.undo) unrate(ds.undo);
   else if (ds.unrate) unrate(ds.unrate);
   else if (ds.gotolist !== undefined) location.hash = 'list';
+  else if (ds.palette) { S.settings.palette = ds.palette; applyPalette(); act('settings', {settings: {palette: ds.palette}}); }
   else if (ds.unstart) { if (S.started) delete S.started[ds.unstart]; delete S.pos[ds.unstart]; render(); act('startedRemove', {vid: ds.unstart}, {quiet: true}); }
   else if (ds.act === 'guide') openGuide();
   else if (ds.later) { const v = lookup(ds.later); if (v) { const item = {...v}; Object.keys(item).forEach(k => { if (k[0] === '_') delete item[k]; }); S.watchlist.unshift(item);

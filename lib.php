@@ -2,7 +2,7 @@
 declare(strict_types=1);
 if (!defined('DL')) { http_response_code(404); exit; }
 
-const VERSION = '0.9.4';
+const VERSION = '0.10.0';
 const DEFAULT_REPO = '';   // e.g. 'yourname/slowww' — used when Settings → Updates is empty
 const DATA_DIR = __DIR__ . '/data';
 const STATE_FILE = DATA_DIR . '/state.php';
@@ -22,7 +22,7 @@ function defaults(): array {
         'secrets' => ['yt' => '', 'claude' => '', 'gh' => ''],
         'settings' => [
             'budget' => 60, 'hardStop' => false, 'minDur' => 4, 'maxAge' => 21, 'feedSize' => 15,
-            'discoverSize' => 12, 'model' => 'claude-sonnet-5-5', 'myChannel' => '', 'interests' => '', 'timezone' => '', 'updateRepo' => '',
+            'discoverSize' => 12, 'model' => 'claude-sonnet-5-5', 'myChannel' => '', 'interests' => '', 'timezone' => '', 'updateRepo' => '', 'palette' => 'ultramarine', 'autoUpdate' => false,
         ],
         'channels' => [], 'ignoredSubs' => [], 'watchlist' => [],
         'learn' => [],
@@ -61,6 +61,8 @@ function load_state(): array {
     $s += $d;
     foreach (['auth', 'secrets', 'settings', 'feed', 'discover', 'persona', 'update', 'taste'] as $k) $s[$k] = (is_array($s[$k]) ? $s[$k] : []) + $d[$k];
     if (!is_array($s['intentWords']) || array_diff_key(INTENT_WORDS, $s['intentWords'])) $s['intentWords'] = INTENT_WORDS;
+    $i = 0; foreach ($s['taste']['themes'] as &$t) { if (!isset($t['ci'])) $t['ci'] = OLD_THEME_COLORS[strtoupper((string)($t['color'] ?? ''))] ?? $i % 8; $i++; } // themes keep a position, not a color
+    unset($t);
     foreach ($s['history'] as &$h) if (!isset($h['ix']) && isset(OLD_INTENTS[$h['intent'] ?? ''])) [$h['ix'], $h['iy']] = OLD_INTENTS[$h['intent']]; // older chip answers
     unset($h);
     apply_timezone($s);
@@ -278,7 +280,16 @@ function check_subs(array $s): array {
  * caps the changes and calculates strength from real watch data, so the map evolves slowly.
  */
 
-const THEME_COLORS = ['#5470FF', '#9B7BFF', '#F06A35', '#1D9E75', '#D9A400', '#E0457B', '#2BA3D6', '#7A9A2E'];
+/* Colorways: eight theme colors in order (the first is also the app's main color, light and dark variant), the same brightness within each set. */
+const PALETTES = [
+    'ultramarine' => ['name' => 'Ultramarine', 'colors' => ['#7393ee', '#de7949', '#2eb27a', '#d871a1', '#b79406', '#00a9cd', '#b07fda', '#7fa841'], 'hl' => ['#3f5cf2', '#5470ff'], 'ink' => ['#ffffff', '#ffffff']],
+    'neon' => ['name' => 'Neon', 'colors' => ['#ff96d3', '#02e36a', '#00d7e0', '#cfc200', '#ffa666', '#c3affe', '#09dcb8', '#ffa098'], 'hl' => ['#de00a2', '#ff5dc4'], 'ink' => ['#ffffff', '#ffffff']],
+    'greyscale' => ['name' => 'Greyscale', 'colors' => ['#868686', '#d7d7d7', '#4d4d4d', '#b1b1b1', '#696969', '#ebebeb', '#9e9e9e', '#383838'], 'hl' => ['#6e6e73', '#98989d'], 'ink' => ['#ffffff', '#ffffff']],
+];
+const THEME_COLORS = PALETTES['ultramarine']['colors'];
+// before colorways, themes stored a color; this maps those to their position in the new order
+const OLD_THEME_COLORS = ['#5470FF' => 0, '#9B7BFF' => 6, '#F06A35' => 1, '#1D9E75' => 2, '#D9A400' => 4, '#E0457B' => 3, '#2BA3D6' => 5, '#7A9A2E' => 7];
+function palette(array $s): array { return PALETTES[$s['settings']['palette'] ?? ''] ?? PALETTES['ultramarine']; }
 
 function slug(string $prefix, string $label): string {
     $x = strtolower(trim((string)preg_replace('/[^a-z0-9]+/i', '-', iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $label) ?: $label), '-'));
@@ -402,7 +413,8 @@ function apply_taste(array &$s, array $plan): array {
         foreach ($T['themes'] as $ex) if ($ex['label'] === $label) continue 2;
         $id = str_starts_with((string)($t['id'] ?? ''), 't-') ? slug('t-', substr($t['id'], 2)) : slug('t-', $label);
         while (isset($T['themes'][$id])) $id .= '-2';
-        $T['themes'][$id] = ['id' => $id, 'label' => $label, 'color' => THEME_COLORS[count($T['themes']) % count(THEME_COLORS)], 'since' => $now];
+        $ci = 0; while (in_array($ci, array_column($T['themes'], 'ci'), true)) $ci++; // first free position
+        $T['themes'][$id] = ['id' => $id, 'label' => $label, 'ci' => $ci, 'since' => $now];
         $log['themes'][] = $label;
     }
     $assign = function (string $ref, array $gids) use (&$T, $refs, &$live) {
@@ -506,7 +518,8 @@ function taste_view(array $s): array {
     }
     unset($g);
     usort($out, fn($a, $b) => strcmp($a['id'], $b['id']));
-    return ['themes' => array_values(array_map(fn($t) => ['id' => $t['id'], 'label' => $t['label'], 'color' => $t['color']], $T['themes'])), 'genres' => $out, 'hidden' => $hidden,
+    $pal = palette($s)['colors'];
+    return ['themes' => array_values(array_map(fn($t) => ['id' => $t['id'], 'label' => $t['label'], 'ci' => (int)($t['ci'] ?? 0), 'color' => $pal[(int)($t['ci'] ?? 0) % 8]], $T['themes'])), 'genres' => $out, 'hidden' => $hidden,
             'round' => $T['round'], 'roundAt' => $T['roundAt'], 'log' => array_slice($T['log'], 0, 5)];
 }
 
@@ -669,7 +682,7 @@ function client_state(array $s): array {
     $c['defaultRepo'] = DEFAULT_REPO;
     $c['cronUrl'] = base_url() . 'cron.php?key=' . $s['auth']['cron'];
     $c['version'] = VERSION;
-    $c['themeColors'] = THEME_COLORS;
+    $c['palettes'] = PALETTES;
     return $c;
 }
 

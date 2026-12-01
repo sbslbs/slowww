@@ -2,7 +2,7 @@
    PICTURE the day's meter + a short list that ends. COLOUR near-black/white, ultramarine as the one highlight;
    orange only for over budget, green only for learning. TYPE Roboto Flex; the slowww wordmark widens letter by letter.
    LAYOUT full width; card grid on wide screens; bottom tab bar with icons on phones. */
-:root{color-scheme:light dark;--bg:light-dark(#fff,#000);--ink:light-dark(#111,#eceae6);--mute:light-dark(#6b6b6b,#9a9893);--line:light-dark(#e3e3e3,#2c2c2e);--soft:light-dark(#f4f4f3,#1c1c1e);--hl:light-dark(#3f5cf2,#5470ff);--hl-ink:#fff;--hl-soft:light-dark(#e9edff,#1c2240);--learn:light-dark(#e8501a,#ff5a1f);--over:repeating-linear-gradient(135deg,var(--hl) 0 6px,light-dark(#9aaaf8,#2b3a99) 6px 10px);--err:light-dark(#c62828,#ff6b6b)}
+:root{color-scheme:light dark;--bg:light-dark(#fff,#000);--ink:light-dark(#111,#eceae6);--mute:light-dark(#6b6b6b,#9a9893);--line:light-dark(#e3e3e3,#2c2c2e);--soft:light-dark(#f4f4f3,#1c1c1e);--hl:light-dark(#3f5cf2,#5470ff);--hl-ink:#fff;--hl-soft:color-mix(in srgb,var(--hl) 14%,var(--bg));--learn:light-dark(#e8501a,#ff5a1f);--over:repeating-linear-gradient(135deg,var(--hl) 0 6px,light-dark(#9aaaf8,#2b3a99) 6px 10px);--err:light-dark(#c62828,#ff6b6b)}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Roboto Flex",system-ui,sans-serif;overflow-x:clip;-webkit-text-size-adjust:100%}
 a{color:inherit}
@@ -29,6 +29,7 @@ h1{font-weight:800;font-size:clamp(26px,4vw,40px);line-height:1;margin:0;letter-
 /* wordmark "slowing down": same weight, each w wider than the last */
 .wm{white-space:nowrap;font-weight:800;letter-spacing:.005em}
 .wm i{font-style:normal;display:inline-block;font-variation-settings:"wdth" var(--w,52),"opsz" 144}
+.wm i:nth-child(n+4){color:var(--hl)} /* the three w's carry the main color */
 .wm i:nth-child(4){--w:80;margin-left:.015em}.wm i:nth-child(5){--w:115;margin-left:.025em}.wm i:nth-child(6){--w:151;margin-left:.04em}
 h1 small{display:block;font-stretch:100%;font-weight:400;font-size:12px;color:var(--mute);margin-top:4px;letter-spacing:0;white-space:nowrap}
 .meter{flex:1 1 auto;min-width:0;max-width:460px}
@@ -261,8 +262,8 @@ button.icon svg.i{fill:none}
 /* why are you watching: a field from relaxed to focused and from feeling to mind */
 .ipad{position:relative;height:250px;border-radius:14px;background:var(--soft);touch-action:none;cursor:crosshair;user-select:none;-webkit-user-select:none;overflow:hidden}
 .ipad.mini{height:210px;cursor:default;touch-action:auto}
-.ipad .ax{position:absolute;background:var(--line)}.ipad .ax.v{left:50%;top:22px;bottom:22px;width:1px}.ipad .ax.h{top:50%;left:62px;right:62px;height:1px}
-.ipad .al{position:absolute;font-size:11px;color:var(--mute);letter-spacing:.03em}
+.ipad .ax{position:absolute;background:var(--line)}.ipad .ax.v{left:50%;top:22px;bottom:22px;width:1px}.ipad .ax.h{top:50%;left:76px;right:76px;height:1px}
+.ipad .al{position:absolute;font-size:9.5px;color:color-mix(in srgb,var(--mute) 70%,var(--soft));letter-spacing:.14em;text-transform:uppercase;font-weight:600}
 .ipad .al.t{top:5px;left:50%;transform:translateX(-50%)}.ipad .al.b{bottom:5px;left:50%;transform:translateX(-50%)}
 .ipad .al.l{left:8px;top:50%;transform:translateY(-50%)}.ipad .al.r{right:8px;top:50%;transform:translateY(-50%)}
 .ipad .w{position:absolute;transform:translate(-50%,-50%);font-size:13px;color:var(--mute);white-space:nowrap;pointer-events:none;transition:color .15s}
@@ -336,3 +337,16 @@ button.icon svg.i{fill:none}
 .swatch{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:12px;background:var(--soft);font-size:15px}
 .swatch i{width:26px;height:26px;border-radius:50%;flex:none}
 .swatch small{display:block;color:var(--mute);font-size:13px}
+
+/* colors page */
+.cway{display:block;width:100%;text-align:left;padding:12px 14px;margin:10px 0 0;border:1px solid var(--line);border-radius:14px;background:none;color:var(--ink)}
+.cway.on{border-color:var(--hl);box-shadow:0 0 0 1px var(--hl)}
+.cwname{display:block;font-weight:600;margin-bottom:8px}.cwname small{font-weight:400;color:var(--mute);margin-left:4px}
+.cwrow{display:flex;gap:8px}
+.cwmain{flex:none;width:38px;height:26px;border-radius:8px;background:var(--m)} /* the stronger main color, shown apart from the eight theme colors */
+.cwbar{flex:1;display:flex;height:26px;border-radius:8px;overflow:hidden}.cwbar i{flex:1}
+.cwkey{display:flex;gap:8px;margin-top:4px;font-size:12px;color:var(--mute)}.cwkey span:first-child{width:38px;flex:none}
+.switchrow{display:flex;gap:12px;align-items:flex-start;margin-top:16px;cursor:pointer}
+.switchrow input{width:22px;min-height:22px;margin-top:2px;flex:none}
+.switchrow span{display:flex;flex-direction:column;gap:2px}.switchrow small{color:var(--mute);font-size:14px}
+.guidesub{margin:8px 0 0;padding-left:18px}.guidesub li{margin:0 0 6px}.guidesub code{word-break:break-all}

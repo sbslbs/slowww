@@ -25,4 +25,19 @@ try {
 } catch (Throwable $e) {
     $log[] = 'error: ' . $e->getMessage();
 }
+// automatic updates (opt-in): check GitHub once a day and install a newer release; a backup is made first
+try {
+    $s = load_state();
+    if (!empty($s['settings']['autoUpdate']) && time() - (int)$s['update']['checkedAt'] > 20 * 3600) {
+        $info = check_update($s);
+        mutate(function (array &$x) use ($info) { $x['update']['checkedAt'] = time(); $x['update']['latest'] = $info; });
+        if ($info['newer']) {
+            $res = install_update(load_state());
+            mutate(function (array &$x) use ($res) { $x['update']['log'][] = ['from' => $res['from'], 'to' => $res['to'], 'at' => time(), 'how' => 'auto']; $x['update']['log'] = array_slice($x['update']['log'], -20); $x['update']['checkedAt'] = 0; if (is_array($x['update']['latest'])) $x['update']['latest']['newer'] = false; });
+            $log[] = 'update: installed v' . $res['to'];
+        } else $log[] = 'update: up to date';
+    }
+} catch (Throwable $e) {
+    $log[] = 'update error: ' . $e->getMessage();
+}
 echo date('c') . ' ' . implode(' | ', $log) . "\n";

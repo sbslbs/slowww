@@ -2,6 +2,16 @@
 
 All notable changes to slowww. Versions follow `MAJOR.MINOR.PATCH`; while the major version is 0, anything can still change.
 
+## 0.10.0 · 2026-12-01
+
+- Three colorways under Settings → Colors: Ultramarine (standard), Neon and Greyscale, each with a main color and eight theme colors; the logo's www and the app icon follow the main color
+- Ultramarine reordered so neighboring colors are easier to tell apart; your themes keep their colors
+- Text on the taste-map bubbles turns dark where white would be hard to read
+- Taste details are shorter: since when, how many channels, why, and a few channel names
+- The axis words on the "why" field are set apart as small labels
+- Optional automatic updates: the scheduled refresh installs new versions once a day, with a backup first
+- The setup guide explains how to block youtube.com on computer, iPhone and Android while slowww keeps working
+
 ## 0.9.4 · 2026-12-01
 
 - Video titles stop after two lines
