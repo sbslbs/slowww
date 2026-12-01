@@ -493,6 +493,9 @@ function meter() {
     + (d.w > b ? `<b class="ov" style="left:${b / range * 100}%;width:${(d.w - b) / range * 100}%"></b>` : '');
   $('#dateline').textContent = new Date().toLocaleDateString('en-GB', {weekday: 'long', day: 'numeric', month: 'long'});
 }
+// point each note's spike at the middle of its card's first button
+function placeTails() { document.querySelectorAll('.card .why').forEach(w => { const b = w.parentElement.querySelector('.acts .primary'); if (b) w.style.setProperty('--tail', Math.max(8, b.offsetLeft - w.offsetLeft + b.offsetWidth / 2 - 6) + 'px'); }); }
+window.addEventListener('resize', () => requestAnimationFrame(placeTails));
 function render() {
   if (!S) return;
   let v = location.hash.slice(1) || 'feed'; if (v === 'later') v = 'list'; if (v === 'discover' || v === 'picks') v = 'feed'; if (v === 'you') v = 'taste';
@@ -503,6 +506,7 @@ function render() {
   const keep = {}; [].forEach(id => { const e = document.getElementById(id); if (e && e.dataset.dirty) keep[id] = e.value; });
   $('#main').innerHTML = views[view]();
   if (view === 'taste') { drawTaste(); markGenre(tOpen); }
+  placeTails();
   Object.entries(keep).forEach(([id, val]) => { const e = document.getElementById(id); if (e) { e.value = val; e.dataset.dirty = 1; } });
   meter();
 }

@@ -61,10 +61,12 @@ h2{font-stretch:115%;font-size:26px;line-height:1.1;margin:0 0 6px}
 .card:hover .thumb img{filter:none}
 .prog{position:absolute;left:0;bottom:0;height:4px;background:var(--hl);border-radius:0 2px 2px 0}
 .dur{position:absolute;right:6px;bottom:8px;background:#000c;color:#fff;font-size:12px;padding:1px 6px;border-radius:4px;white-space:nowrap}
-.card h3{margin:0 0 4px;font-size:17px;line-height:1.3;font-weight:600}
+.card h3{margin:0 0 4px;font-size:17px;line-height:1.3;font-weight:600;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden}
 .card p{margin:0;color:var(--mute);font-size:14px}
-.card .why{position:relative;display:inline-block;max-width:100%;margin:12px 0 0;padding:7px 13px;border-radius:14px;background:var(--soft);color:var(--ink);font-size:14px;line-height:1.4}
-.card .why::before{content:'';position:absolute;left:18px;top:-6px;border:6px solid transparent;border-top:0;border-bottom-color:var(--soft)}
+/* a pick's note: a lightly tinted bubble whose spike points at the middle of the Watch button (--tail is set from the button's position) */
+:root{--note:light-dark(color-mix(in srgb,var(--hl) 9%,#fff),color-mix(in srgb,var(--hl) 22%,#1c1c1e))}
+.card .why{position:relative;display:inline-block;max-width:100%;margin:12px 0 0;padding:7px 13px;border-radius:14px;background:var(--note);color:var(--ink);font-size:14px;line-height:1.4}
+.card .why::before{content:'';position:absolute;left:var(--tail,18px);top:-6px;border:6px solid transparent;border-top:0;border-bottom-color:var(--note)}
 .acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;align-items:center}
 .vote{padding:6px 10px;min-width:44px;display:inline-grid;place-items:center}
 .vote svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round}
@@ -288,7 +290,7 @@ button.icon svg.i{fill:none}
   .card{position:relative}
   /* the circle sits in the thumbnail's corner: 4px in, radius 8, so it shares the corner's 12px curve */
   .qmark{display:block;position:absolute;top:4px;left:4px;width:16px;height:16px;border-radius:50%;background:#000b;color:#fff;font:700 15px/22px Georgia,serif;text-align:center;cursor:help}
-  .card .why{position:absolute;top:4px;left:26px;max-width:min(340px,calc(100% - 36px));margin:0;z-index:3;opacity:0;transform:translateY(-3px);transition:opacity .15s,transform .15s;pointer-events:none;background:var(--bg);border:1px solid var(--line);box-shadow:0 8px 24px #0003}
+  .card .why{position:absolute;top:4px;left:26px;max-width:min(340px,calc(100% - 36px));margin:0;z-index:3;opacity:0;transform:translateY(-3px);transition:opacity .15s,transform .15s;pointer-events:none;background:var(--note);border:1px solid color-mix(in srgb,var(--hl) 25%,transparent);box-shadow:0 8px 24px #0003}
   .card .why::before{display:none}
   .card:has(.qmark:hover) .why{opacity:1;transform:none}
 }

@@ -2,6 +2,11 @@
 
 All notable changes to slowww. Versions follow `MAJOR.MINOR.PATCH`; while the major version is 0, anything can still change.
 
+## 0.9.4 · 2026-12-01
+
+- Video titles stop after two lines
+- A pick's note sits in a lightly tinted bubble; on phones its spike points at the Watch button
+
 ## 0.9.3 · 2026-12-01
 
 - The watch screen is simpler: no title, just today's time as a bar with this video added as a light block that grows in ("22 + 12 min of 60 min today")
