@@ -115,8 +115,8 @@ const trialDue = () => S.channels.filter(c => c.trial && Date.now() / 1000 - c.t
 const hueOf = h => { const f = c => { c /= 255; return c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4; }; const r = f(parseInt(h.slice(1, 3), 16)), g = f(parseInt(h.slice(3, 5), 16)), b = f(parseInt(h.slice(5, 7), 16));
   const l = Math.cbrt(.4122214708 * r + .5363325363 * g + .0514459929 * b), m = Math.cbrt(.2119034982 * r + .6806995451 * g + .1073969566 * b), q = Math.cbrt(.0883024619 * r + .2817188376 * g + .6299787005 * b);
   return (Math.atan2(.0259040371 * l + .7827717662 * m - .8086757660 * q, 1.9779984951 * l - 2.4285922050 * m + .4505937099 * q) * 180 / Math.PI + 360) % 360; };
-const themeCol = hex => `oklch(.74 .13 ${hueOf(hex).toFixed(1)})`;
-const genreCol = hex => `oklch(.5 .15 ${hueOf(hex).toFixed(1)})`;
+const themeCol = hex => `oklch(.68 .14 ${hueOf(hex).toFixed(1)})`;
+const genreCol = themeCol; // micro-genres share their theme's color and brightness
 const genreDot = (g, thById) => { const c = g.themes.map(t => genreCol(thById[t].color)); return `<i class="gdot" style="background:${c[1] ? `conic-gradient(${c[1]} 0 50%,${c[0]} 0 100%)` : c[0]}"></i>`; };
 let tmapNodes = [];
 // theme outline sits TPAD outside its bubbles; bubbles keep 3 × TPAD apart, so between two themes bubble, outline, outline, bubble are evenly spaced
@@ -340,6 +340,7 @@ settings() {
    ${row('updates', 'Updates', u && u.newer ? `v${esc(u.version)} is available` : `You're on v${esc(S.version)}`, !!(u && u.newer))}
    ${row('backups', 'Backups', `Your data${nb ? ` · ${nb} earlier version${nb === 1 ? '' : 's'}` : ''}`)}
    ${row('schedule', 'Scheduled refresh', 'Checks your channels in the background')}
+   ${row('colors', 'Theme colors', `${S.themeColors.length} colors · ${S.taste.themes.length} in use`)}
   </div>
   <p class="lede" style="margin-top:22px">slowww v${esc(S.version)} · <a href="./?logout" style="color:var(--mute)">Log out on this device</a></p>`;
 },
@@ -369,6 +370,11 @@ backups() {
    <div class="bar"><a class="btnlink" href="api.php?a=export">Download data</a><label class="filebtn"><input type="file" id="imp" accept=".json" hidden><span>Restore from a file</span></label></div></section>
   <section class="box"><h4>Earlier versions</h4><p class="lede">Before every update, the version you had is saved here (the newest five), so you can go back. Your data isn't part of these.</p>
    ${nbList(working)}</section>`;
+},
+colors() {
+  const used = Object.fromEntries(S.taste.themes.map(t => [t.color.toLowerCase(), t.label]));
+  return `${subHead('Theme colors')}<p class="lede">Each theme on your taste map gets one of these colors, in this order. Its micro-genres share it.</p>
+   <div class="swatches">${S.themeColors.map((hex, i) => `<div class="swatch"><i style="background:${themeCol(hex)}"></i><span>${used[hex.toLowerCase()] ? esc(used[hex.toLowerCase()]) : 'free'}<small>color ${i + 1}</small></span></div>`).join('')}</div>`;
 },
 schedule() {
   return `${subHead('Scheduled refresh')}<p class="lede">Have your host call this address every few hours (a cron job). It checks your channels and, with a Claude key, makes new picks once a week. Without it, this happens when you open the page.</p>
@@ -476,7 +482,7 @@ const dayName = d => d === today() ? 'today' : d === dayOffset(1) ? 'yesterday' 
 const themeById = id => S.taste.themes.find(t => t.id === id);
 const themeColor = (id, light = false) => {
   if (id.includes('+')) { const [a, b] = id.split('+').map(x => themeColor(x, light)); return `linear-gradient(${a} 50%,${b} 50%)`; } // two themes: top half and bottom half
-  const t = themeById(id), c = t ? themeCol(t.color) : 'var(--hl)';
+  const t = themeById(id), c = t ? themeCol(t.color) : 'var(--unsorted)';
   return light ? `color-mix(in oklab,${c} 42%,#fff)` : c; // light: the color laid over white, the same in light and dark mode
 };
 const themeName = id => id.includes('+') ? id.split('+').map(themeName).join(' + ') : (themeById(id) || {label: 'Not sorted yet'}).label;
@@ -499,7 +505,7 @@ window.addEventListener('resize', () => requestAnimationFrame(placeTails));
 function render() {
   if (!S) return;
   let v = location.hash.slice(1) || 'feed'; if (v === 'later') v = 'list'; if (v === 'discover' || v === 'picks') v = 'feed'; if (v === 'you') v = 'taste';
-  const view = views[v] ? v : 'feed', tab = ['channels', 'keys', 'limits', 'updates', 'backups', 'schedule'].includes(view) ? 'settings' : view;
+  const view = views[v] ? v : 'feed', tab = ['channels', 'keys', 'limits', 'updates', 'backups', 'schedule', 'colors'].includes(view) ? 'settings' : view;
   document.querySelectorAll('#nav a').forEach(a => a.toggleAttribute('aria-current', a.hash === '#' + tab));
   const upd = $('#nav a[href="#settings"]'); if (upd) upd.classList.toggle('dot', !!(S.update.latest && S.update.latest.newer));
   // keep typed text in textareas across re-renders
@@ -548,13 +554,13 @@ function ask(vid) {
   const rem = Math.max(0, durOf(v) - (S.pos[vid] || 0)), range = Math.max(b, d.w + rem) * 1.05, over = d.w >= b; // only what's left of a started video counts
   intent = ''; ixy = null;
   // today's time by theme, then this video as a light block that grows in; the budget is marked under the bar
-  const vt = videoTheme(v), vc = vt ? themeColor(vt.split('+')[0]) : 'var(--hl)';
+  const vt = videoTheme(v), vc = vt ? themeColor(vt.split('+')[0]) : 'var(--mute)';
   $('#dlgBody').innerHTML = `<p class="aread"><b>${mins(d.w)}</b>${rem ? ` + <b style="color:${vc}">${Math.max(1, mins(rem))}</b>` : ''} min of ${S.settings.budget} min today</p>
-   <div class="abar">${themeSplit(today()).map(([t, secs]) => `<i style="width:${secs / range * 100}%;background:${themeColor(t)}"></i>`).join('')}${rem ? `<i class="add" data-w="${rem / range * 100}" style="width:0;background:${themeColor(vt, true)}"></i>` : ''}<s style="left:${b / range * 100}%"></s></div>
+   <div class="abar">${themeSplit(today()).map(([t, secs]) => `<i style="width:${secs / range * 100}%;background:${themeColor(t)}"></i>`).join('')}${rem ? `<i class="add" data-w="${rem / range * 100}" style="width:0;background:${themeColor(vt)}"></i>` : ''}${d.w + rem > b ? `<b class="ov" data-w="${(d.w + rem - b) / range * 100}" style="left:${b / range * 100}%;width:${Math.max(0, d.w - b) / range * 100}%"></b>` : '<s style="left:' + b / range * 100 + '%"></s>'}</div>
    ${intentPad()}
    <div class="ipick"><span id="iword" class="sub">Why are you watching? Tap where it sits.</span><div class="acts" style="margin:0"><button class="ghost" data-act="cancel">Not now</button><button class="${over ? 'warn' : 'primary'}" data-go="${esc(vid)}">${over ? 'Watch anyway' : 'Watch'}</button></div></div>`;
   dlg.showModal();
-  const add = $('#dlgBody .add'); if (add) requestAnimationFrame(() => requestAnimationFrame(() => { add.style.width = add.dataset.w + '%'; }));
+  requestAnimationFrame(() => requestAnimationFrame(() => document.querySelectorAll('#dlgBody .add, #dlgBody .ov[data-w]').forEach(el => { el.style.width = el.dataset.w + '%'; }))); // grow in
 }
 
 /* ---------- player + tracking ---------- */

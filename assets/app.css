@@ -37,7 +37,7 @@ h1 small{display:block;font-stretch:100%;font-weight:400;font-size:12px;color:va
 .scale{position:relative;display:flex;height:14px;background:var(--soft);border-radius:3px;overflow:hidden}
 .scale i{flex:none;height:100%;transition:width .4s}
 .scale i+i,.day .bars i+i{box-shadow:inset 1px 0 var(--bg)}
-.scale .ov,.day .bars .ov{position:absolute;top:0;bottom:0;background:var(--bg);opacity:.55;border-left:2px solid var(--ink)}
+.scale .ov,.day .bars .ov,.abar .ov{position:absolute;top:0;bottom:0;background:repeating-linear-gradient(135deg,var(--bg) 0 1.5px,transparent 1.5px 4.5px);border-left:2px solid var(--ink);pointer-events:none}
 nav{display:flex;gap:4px;margin-top:18px;overflow-x:auto}
 nav a{flex:none;text-decoration:none;padding:9px 14px 9px 12px;border-radius:8px 8px 0 0;color:var(--mute);font-weight:600;white-space:nowrap;display:flex;align-items:center;gap:7px}
 nav a:hover{color:var(--ink)}
@@ -64,7 +64,7 @@ h2{font-stretch:115%;font-size:26px;line-height:1.1;margin:0 0 6px}
 .card h3{margin:0 0 4px;font-size:17px;line-height:1.3;font-weight:600;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden}
 .card p{margin:0;color:var(--mute);font-size:14px}
 /* a pick's note: a lightly tinted bubble whose spike points at the middle of the Watch button (--tail is set from the button's position) */
-:root{--note:light-dark(color-mix(in srgb,var(--hl) 9%,#fff),color-mix(in srgb,var(--hl) 22%,#1c1c1e))}
+:root{--note:light-dark(#ececee,#2c2c2e);--unsorted:light-dark(#c7c7cc,#aeaeb2)}
 .card .why{position:relative;display:inline-block;max-width:100%;margin:12px 0 0;padding:7px 13px;border-radius:14px;background:var(--note);color:var(--ink);font-size:14px;line-height:1.4}
 .card .why::before{content:'';position:absolute;left:var(--tail,18px);top:-6px;border:6px solid transparent;border-top:0;border-bottom-color:var(--note)}
 .acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;align-items:center}
@@ -74,7 +74,7 @@ h2{font-stretch:115%;font-size:26px;line-height:1.1;margin:0 0 6px}
 .vote.down[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--bg)}
 .empty{padding:36px 24px;border:1px dashed var(--line);border-radius:12px;text-align:center;color:var(--mute)}
 .empty b{display:block;color:var(--ink);font-size:18px;margin-bottom:4px}
-.end{margin-top:22px;padding:18px;text-align:center;color:var(--mute);border-top:3px double var(--line)}
+.end{margin-top:8px;padding:18px;text-align:center;color:var(--mute)}
 .note{background:var(--soft);border-radius:10px;padding:12px 14px;font-size:15px;margin-bottom:18px}
 .note.alert{background:var(--hl-soft)}
 .note .acts{margin-top:8px}
@@ -128,7 +128,7 @@ h4{margin:0 0 10px;font-size:18px}
 .srow small{color:var(--mute);font-size:14px}.srow small.hot{color:var(--hl);font-weight:600}
 .srow svg{width:18px;height:18px;flex:none;color:var(--mute)}
 .srow:hover{background:color-mix(in srgb,var(--ink) 4%,transparent)}
-.legend i.overkey{background:color-mix(in srgb,var(--hl) 45%,var(--bg));border-left:2px solid var(--ink)}
+.legend i.overkey{background:repeating-linear-gradient(135deg,var(--bg) 0 1.5px,transparent 1.5px 4.5px),var(--hl);border-left:2px solid var(--ink)}
 .logform{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,120px) minmax(0,180px) auto;gap:10px;padding:12px;background:var(--soft);border-radius:10px;margin-top:6px}
 @media(max-width:520px){.logform{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.logform .acts{grid-column:1/-1}}
 .day .bars s{position:absolute;top:-3px;bottom:-3px;border-left:1px dashed var(--mute)}
@@ -201,6 +201,7 @@ dialog::backdrop{background:#000a}
 /* v0.4: header rows, segmented control, icon buttons */
 .headrow{display:flex;align-items:center;gap:12px 18px;flex-wrap:wrap;margin-bottom:6px}
 .headrow h2{margin:0}
+.headrow .tools{position:relative;top:-3px} /* optically centred: the buttons are taller than the capitals they sit next to */
 .headrow .tools{margin-left:auto;display:flex;gap:6px}
 .seg{display:inline-flex;background:var(--soft);border-radius:10px;padding:3px}
 .seg a{text-decoration:none;padding:7px 16px;border-radius:8px;font-weight:600;font-size:15px;color:var(--mute)}
@@ -272,10 +273,10 @@ button.icon svg.i{fill:none}
 #iword{flex:1 1 100%}
 .ipick .acts{margin-left:auto!important}
 /* watch sheet: today's time and how much this video adds */
-.aread{margin:2px 0 8px;font-size:15px;color:var(--mute)}.aread b{color:var(--ink);font-weight:700}
+.aread{margin:2px 0 8px;font-size:15px;color:var(--mute)}.aread b{color:var(--ink);font-weight:400}
 .abar{position:relative;display:flex;height:12px;border-radius:4px;background:var(--soft);overflow:hidden;margin-bottom:16px}
 .abar i{flex:none;height:100%}.abar i+i{box-shadow:inset 1px 0 var(--bg)}
-.abar .add{transition:width .9s cubic-bezier(.2,.7,.2,1)}
+.abar .add,.abar .ov{transition:width .9s cubic-bezier(.2,.7,.2,1)}
 .abar s{position:absolute;top:0;bottom:0;border-left:2px solid var(--ink);box-shadow:0 0 0 1px var(--bg)}
 
 /* desktop: buttons sit at the bottom edge of the thumbnail; a note opens from the quote mark in its corner */
@@ -290,7 +291,7 @@ button.icon svg.i{fill:none}
   .card{position:relative}
   /* the circle sits in the thumbnail's corner: 4px in, radius 8, so it shares the corner's 12px curve */
   .qmark{display:block;position:absolute;top:4px;left:4px;width:16px;height:16px;border-radius:50%;background:#000b;color:#fff;font:700 15px/22px Georgia,serif;text-align:center;cursor:help}
-  .card .why{position:absolute;top:4px;left:26px;max-width:min(340px,calc(100% - 36px));margin:0;z-index:3;opacity:0;transform:translateY(-3px);transition:opacity .15s,transform .15s;pointer-events:none;background:var(--note);border:1px solid color-mix(in srgb,var(--hl) 25%,transparent);box-shadow:0 8px 24px #0003}
+  .card .why{position:absolute;top:4px;left:26px;max-width:min(340px,calc(100% - 36px));margin:0;z-index:3;opacity:0;transform:translateY(-3px);transition:opacity .15s,transform .15s;pointer-events:none;background:var(--note);border:1px solid var(--line);box-shadow:0 8px 24px #0003}
   .card .why::before{display:none}
   .card:has(.qmark:hover) .why{opacity:1;transform:none}
 }
@@ -329,3 +330,9 @@ button.icon svg.i{fill:none}
 }
 
 .cdot .gdot{width:9px;height:9px;margin-right:6px;vertical-align:0}
+
+/* theme colors page */
+.swatches{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-top:14px}
+.swatch{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:12px;background:var(--soft);font-size:15px}
+.swatch i{width:26px;height:26px;border-radius:50%;flex:none}
+.swatch small{display:block;color:var(--mute);font-size:13px}
