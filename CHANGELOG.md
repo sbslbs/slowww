@@ -2,6 +2,10 @@
 
 All notable changes to slowww. Versions follow `MAJOR.MINOR.PATCH`; while the major version is 0, anything can still change.
 
+## 0.10.2 · 2026-12-01
+
+- Taste details show a single line: since when, how many channels and the trend
+
 ## 0.10.1 · 2026-12-01
 
 - Fixed: the browser tab icon didn't show on many servers, because the folder `/icons/` is reserved by Apache; the icons now live in `assets/icons/`
