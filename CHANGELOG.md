@@ -5,7 +5,9 @@ All notable changes to slowww. Versions follow `MAJOR.MINOR.PATCH`; while the ma
 ## 0.11.0 · 2026-12-01
 
 - Once today's budget is used up, Discover shows "That's it for today" instead of the list; "Show the list anyway" brings it back for the rest of the day
-- Stats starts with a short look back on your week from Sunday to Tuesday: watch time compared with the week before, days within budget, what you mostly watched for and which theme grew
+- A third rating, two thumbs up, for videos that were really good; it counts more for your taste map and picks
+- Manage channels lists channels you haven't watched in three months under "Quiet lately", to keep or remove (channels from before this version count from today, unless you watched them earlier)
+- The player's buttons follow the colorway
 
 ## 0.10.2 · 2026-12-01
 
