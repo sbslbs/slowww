@@ -42,6 +42,7 @@ try {
                     elseif ($k === 'timezone') { $tz = str_clean($v, 60); if ($tz === '' || in_array($tz, timezone_identifiers_list(), true)) $s['settings'][$k] = $tz; else throw new RuntimeException('Unknown timezone. Use a name like Europe/Paris or America/New_York.'); }
                     elseif ($k === 'interests') $s['settings'][$k] = str_clean($v, 3000);
                     elseif ($k === 'palette') { if (isset(PALETTES[$v])) $s['settings'][$k] = $v; }
+                    elseif ($k === 'appearance') { if (in_array($v, ['auto', 'light', 'dark'], true)) $s['settings'][$k] = $v; }
                     elseif ($k === 'autoUpdate') $s['settings'][$k] = (bool)$v;
                 }
             });

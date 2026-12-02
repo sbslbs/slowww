@@ -41,8 +41,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $in = !$setup && authed($s);
 $v = fn($f) => $f . '?v=' . @filemtime(__DIR__ . '/' . $f);
 $pid = isset(PALETTES[$s['settings']['palette'] ?? '']) ? $s['settings']['palette'] : 'ultramarine'; $pal = PALETTES[$pid];
+$mode = in_array($s['settings']['appearance'] ?? '', ['light', 'dark'], true) ? $s['settings']['appearance'] : ''; // empty: follow the device
 ?><!DOCTYPE html>
-<html lang="en">
+<html lang="en"<?= $mode ? ' data-mode="' . $mode . '"' : '' ?>>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">

@@ -2,6 +2,12 @@
 
 All notable changes to slowww. Versions follow `MAJOR.MINOR.PATCH`; while the major version is 0, anything can still change.
 
+## 0.11.3 · 2026-12-02
+
+- The www in the logo at the top left is no longer colored; the app icon still follows the colorway
+- Light or dark: under Settings → Colors, choose Automatic (like your device), Light or Dark
+- Saved only shows "Continue watching" when there's a video to continue
+
 ## 0.11.2 · 2026-12-02
 
 - The rating is one rounded control with three parts and new, rounder thumbs, ordered from not worth it to really good
