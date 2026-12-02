@@ -2,6 +2,10 @@
 
 All notable changes to slowww. Versions follow `MAJOR.MINOR.PATCH`; while the major version is 0, anything can still change.
 
+## 0.11.6 · 2026-12-02
+
+- Stats: the bars under "By theme, last 7 days" all start and end at the same place
+
 ## 0.11.5 · 2026-12-02
 
 - slowww no longer follows the device's Reduce Motion setting, so the bar always grows in slowly before a video
