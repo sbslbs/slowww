@@ -4,7 +4,7 @@ All notable changes to slowww. Versions follow `MAJOR.MINOR.PATCH`; while the ma
 
 ## 0.11.5 · 2026-12-02
 
-- Before a video, its minutes grow into the bar slowly even when "Reduce Motion" is turned on
+- slowww no longer follows the device's Reduce Motion setting, so the bar always grows in slowly before a video
 
 ## 0.11.4 · 2026-12-02
 
