@@ -121,11 +121,11 @@ h4{margin:0 0 10px;font-size:18px}
 .day .bars{position:relative;display:flex;height:12px}
 .day .bars i{display:block;height:100%}
 .day .bars i:first-child{border-radius:2px 0 0 2px}
-.shares{display:grid;gap:8px;margin-bottom:24px}
-.share{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) auto;gap:10px;align-items:center;font-size:14px}
+.shares{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) auto;gap:8px 10px;align-items:center;font-size:14px;margin-bottom:24px} /* one grid for all rows, so every bar starts and ends at the same place */
+.share{display:contents}
 .share span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.share span i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:7px;vertical-align:-1px}
 .sbar{height:10px;background:var(--soft);border-radius:3px;overflow:hidden}.sbar i{display:block;height:100%}
-.share em{font-style:normal;color:var(--mute);white-space:nowrap}
+.share em{font-style:normal;color:var(--mute);white-space:nowrap;text-align:right}
 /* settings: grouped rows that open a page */
 .srows{background:var(--soft);border-radius:14px;margin:14px 0;overflow:hidden}
 .srow{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px 16px;color:var(--ink);text-decoration:none}
