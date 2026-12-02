@@ -2,6 +2,10 @@
 
 All notable changes to slowww. Versions follow `MAJOR.MINOR.PATCH`; while the major version is 0, anything can still change.
 
+## 0.11.11 · 2026-12-02
+
+- Videos that aren't sorted into your taste yet get a grey dot in Discover and Saved, like unsorted time in the bars
+
 ## 0.11.10 · 2026-12-02
 
 - The tab highlight on phones is filled with the main color (icon and label white) and slides with a gentle ease instead of a bounce
