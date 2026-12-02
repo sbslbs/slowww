@@ -2,6 +2,11 @@
 
 All notable changes to slowww. Versions follow `MAJOR.MINOR.PATCH`; while the major version is 0, anything can still change.
 
+## 0.11.8 · 2026-12-02
+
+- The dot that marks a new version sits right after the word "Settings", centered on it, and also appears next to "Updates" in Settings
+- Older watch history is completed once: sessions get back their channel (so their theme color shows everywhere) and their start time, which was hidden in the session id all along
+
 ## 0.11.7 · 2026-12-02
 
 - Today's bar shows each video as its own block, in the order you watched, with a thin line between videos; sessions of the same video in a row join into one block

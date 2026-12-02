@@ -11,6 +11,7 @@ $s = load_state();
 if (!authed($s)) { http_response_code(401); echo '{"error":"Not logged in"}'; exit; }
 cleanup_retired($s);
 stamp_channels($s);
+backfill_history($s);
 
 if (($_GET['a'] ?? '') === 'export') {
     header('Content-Disposition: attachment; filename="slowww-backup-' . date('Y-m-d') . '.json"');
