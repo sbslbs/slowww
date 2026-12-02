@@ -308,10 +308,10 @@ button.icon svg.i{fill:none}
   .meter .read{grid-area:read;justify-content:flex-end;margin:0;font-size:13px;color:var(--mute)}.meter .read b{font-size:15px;color:var(--ink)}
   .scale{grid-area:scale;height:8px;border-radius:4px}
   h2{font-size:32px;letter-spacing:-.01em}
-  nav{bottom:max(8px,calc(env(safe-area-inset-bottom) - 14px));padding:5px}
-  nav a{border-radius:22px;padding:5px 0 4px}
-  nav a svg{width:24px;height:24px;padding:0}
-  nav a[aria-current]{background:light-dark(#e9e9eb,#3a3a3c)!important;color:var(--hl)}
+  nav{left:20px;right:20px;bottom:max(8px,calc(env(safe-area-inset-bottom) - 14px));padding:4px;border-radius:999px} /* like iOS: fully round, the same small gap all around the selected tab */
+  nav a{border-radius:999px;padding:7px 0 6px;gap:2px;font-size:12px;font-weight:500}
+  nav a svg{width:26px;height:26px;padding:0}
+  nav a[aria-current]{background:light-dark(#e3e3e8,#0f0f10)!important;color:var(--hl)}
   nav a[aria-current] svg{background:none;color:var(--hl)}
 }
 
