@@ -775,6 +775,19 @@ function stamp_channels(array $s): void {
     }
 }
 
+// Older history entries only kept the channel's name. Fill in its id from newer entries and the followed channels,
+// once it can be told, so themes and colors work for them too. (Session times can't be recovered.)
+function backfill_history(array $s): void {
+    $need = false; foreach ($s['history'] as $h) if (empty($h['cid']) && ($h['channel'] ?? '') !== '') { $need = true; break; }
+    if (!$need) return;
+    $map = [];
+    foreach ($s['channels'] as $c) if (($c['title'] ?? '') !== '') $map[mb_strtolower($c['title'])] = $c['id'];
+    foreach ($s['history'] as $h) if (!empty($h['cid']) && ($h['channel'] ?? '') !== '') $map[mb_strtolower($h['channel'])] = $h['cid'];
+    $hit = false; foreach ($s['history'] as $h) if (empty($h['cid']) && isset($map[mb_strtolower($h['channel'] ?? '')])) { $hit = true; break; }
+    if (!$hit) return;
+    mutate(function (array &$s) use ($map) { foreach ($s['history'] as &$h) if (empty($h['cid']) && isset($map[mb_strtolower($h['channel'] ?? '')])) $h['cid'] = $map[mb_strtolower($h['channel'])]; });
+}
+
 // Files and folders earlier versions shipped that are no longer used. The updater only adds and
 // replaces files, so the version that retires something removes it once after it's installed.
 const RETIRED = ['icons', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'];
