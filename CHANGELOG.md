@@ -5,6 +5,7 @@ All notable changes to slowww. Versions follow `MAJOR.MINOR.PATCH`; while the ma
 ## 0.11.8 · 2026-12-02
 
 - The dot that marks a new version sits right after the word "Settings", centered on it, and also appears next to "Updates" in Settings
+- Recently watched: videos from before channel ids were saved keep their theme color, and sessions from before times were saved share one line ("4 sessions · wind down")
 
 ## 0.11.7 · 2026-12-02
 

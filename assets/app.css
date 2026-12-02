@@ -44,7 +44,7 @@ nav{display:flex;gap:4px;margin-top:18px;overflow-x:auto}
 nav a{flex:none;text-decoration:none;padding:9px 14px 9px 12px;border-radius:8px 8px 0 0;color:var(--mute);font-weight:600;white-space:nowrap;display:flex;align-items:center;gap:7px}
 nav a:hover{color:var(--ink)}
 nav svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round;flex:none}
-nav a.dot span,.srow b.dot{position:relative}nav a.dot span{margin-right:10px}.srow b.dot{align-self:flex-start}nav a.dot span::after,.srow b.dot::after{content:'';position:absolute;left:calc(100% + 4px);top:50%;width:6px;height:6px;margin-top:-3px;border-radius:50%;background:var(--hl)} /* an update is waiting: a small dot after the word, centered on it */
+nav a.dot span,.srow b.dot{position:relative}nav a.dot span{margin-right:10px}.srow b.dot{align-self:flex-start}nav a.dot span::after,.srow b.dot::after{content:'';position:absolute;left:calc(100% + 4px);top:50%;width:6px;height:6px;margin-top:-2px;border-radius:50%;background:var(--hl)} /* an update is waiting: a small dot after the word, centered on it */
 nav a[aria-current]{background:var(--ink);color:var(--bg)}
 nav a[aria-current] svg{color:var(--hl)}
 main.wrap{padding-top:22px;padding-bottom:80px}
