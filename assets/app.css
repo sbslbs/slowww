@@ -282,7 +282,7 @@ button.icon svg.i{fill:none}
 .aread{margin:2px 0 8px;font-size:15px;color:var(--mute)}.aread b{color:var(--ink);font-weight:400}
 .abar{position:relative;display:flex;height:12px;border-radius:4px;background:var(--soft);overflow:hidden;margin-bottom:16px}
 .abar i{flex:none;height:100%}.abar i+i{box-shadow:inset 1px 0 var(--bg)}
-.abar .add,.abar .ov{transition:width .9s cubic-bezier(.2,.7,.2,1)}
+.abar .add,.abar .ov{transition:width 1.6s cubic-bezier(.45,0,.25,1)}
 .abar s{position:absolute;top:0;bottom:0;border-left:2px solid var(--ink);box-shadow:0 0 0 1px var(--bg)}
 
 /* desktop: buttons sit at the bottom edge of the thumbnail; a note opens from the quote mark in its corner */
@@ -308,7 +308,7 @@ button.icon svg.i{fill:none}
   .top h1{grid-area:logo;font-size:22px}.top h1 small{display:none}
   .meter{display:contents}
   .meter .read{grid-area:read;justify-content:flex-end;margin:0;font-size:13px;color:var(--mute)}.meter .read b{font-size:15px;color:var(--ink)}
-  .scale{grid-area:scale;height:5px;border-radius:3px}
+  .scale{grid-area:scale;height:8px;border-radius:4px}
   h2{font-size:32px;letter-spacing:-.01em}
   nav{bottom:max(8px,calc(env(safe-area-inset-bottom) - 14px));padding:5px}
   nav a{border-radius:22px;padding:5px 0 4px}
