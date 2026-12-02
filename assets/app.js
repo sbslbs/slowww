@@ -68,7 +68,7 @@ const leaving = {};
 const LEAVE_MS = 5000;
 const inList = v => S.watchlist.some(x => x.vid === v);
 const visible = v => leaving[v.vid] || (!isWatched(v.vid) && !isDismissed(v.vid) && voteOf(v.vid) >= 0);
-const cardDot = v => { const T = S.taste, gs = genresOf(v).map(id => T.genres.find(g => g.id === id)).filter(Boolean); if (!gs.length) return '';
+const cardDot = v => { const T = S.taste, gs = genresOf(v).map(id => T.genres.find(g => g.id === id)).filter(Boolean); if (!gs.length) return '<span class="cdot" title="Not sorted into your taste yet"><i class="gdot" style="background:var(--unsorted)"></i></span>'; // grey, like unsorted time in the bars
   const thById = Object.fromEntries(T.themes.map(t => [t.id, t])); return `<span class="cdot" title="${esc(gs.map(g => g.label).join(', '))}">${genreDot(gs[0], thById)}</span>`; };
 const card = (v, extra = '', why = '', label = 'Watch') => {
   if (leaving[v.vid]) return `<article class="card gone" data-vid="${esc(v.vid)}"><div class="gonebar"><span>${esc(leaving[v.vid].label)}</span><span class="gtitle">${esc(v.title)}</span><button data-undo="${esc(v.vid)}">Undo</button><i class="countdown" style="animation-duration:${LEAVE_MS}ms"></i></div></article>`;
