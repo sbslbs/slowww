@@ -311,10 +311,10 @@ button.icon svg.i{fill:none}
   nav{left:20px;right:20px;bottom:max(8px,calc(env(safe-area-inset-bottom) - 14px));padding:4px 12px;border-radius:999px} /* like iOS: fully round; the tabs sit a little in from the ends */
   nav a{position:relative;z-index:1;border-radius:999px;padding:7px 0 6px;gap:2px;font-size:12px;font-weight:500}
   nav a svg{width:26px;height:26px;padding:0}
-  nav a[aria-current]{color:var(--hl)}
-  nav .pill{display:block;position:absolute;top:4px;bottom:4px;left:4px;width:0;border-radius:999px;background:light-dark(#e3e3e8,#0f0f10)}
-  nav .pill.on{transition:left .38s cubic-bezier(.3,1.25,.4,1),width .38s cubic-bezier(.3,1.25,.4,1)}
-  nav a[aria-current] svg{background:none;color:var(--hl)}
+  nav .pill{display:block;position:absolute;top:4px;bottom:4px;left:4px;width:0;border-radius:999px;background:var(--hl)}
+  nav .pill.on{transition:left .35s ease-in-out,width .35s ease-in-out}
+  nav a[aria-current],nav a[aria-current] svg{background:none;color:var(--hl-ink)}
+  nav a.dot[aria-current] span::after{background:var(--hl-ink)} /* the update dot stays visible on the highlight */
 }
 
 /* taste: list of themes and micro-genres; next to the map from 1140px, under it on smaller screens */
