@@ -203,6 +203,7 @@ dialog::backdrop{background:#000a}
   .day{grid-template-columns:52px minmax(0,1fr) 74px}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+@media(prefers-reduced-motion:reduce){.abar .add,.abar .ov{transition:width 1.6s cubic-bezier(.45,0,.25,1)!important}} /* the video's minutes still grow in: slow, in place, and it's the point of the bar */
 
 /* v0.4: header rows, segmented control, icon buttons */
 .headrow{display:flex;align-items:center;gap:12px 18px;flex-wrap:wrap;margin-bottom:6px}

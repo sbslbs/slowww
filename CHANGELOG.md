@@ -2,6 +2,10 @@
 
 All notable changes to slowww. Versions follow `MAJOR.MINOR.PATCH`; while the major version is 0, anything can still change.
 
+## 0.11.5 · 2026-12-02
+
+- Before a video, its minutes grow into the bar slowly even when "Reduce Motion" is turned on
+
 ## 0.11.4 · 2026-12-02
 
 - Today's bar fills up in the order you watched, so new minutes are added on the right
