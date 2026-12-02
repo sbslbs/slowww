@@ -522,7 +522,12 @@ function themeSplit(k) {
   const w = day(k).w, src = Object.entries((S.byTheme || {})[k] || {}).filter(([, v]) => v > 0), sum = src.reduce((a, [, v]) => a + v, 0);
   if (!w) return [];
   if (!sum) return [['', w]];
-  return src.sort((a, c) => (a[0] === '') - (c[0] === '') || c[1] - a[1]).map(([t, v]) => [t, v / sum * w]); // scaled to the day's tracked total
+  // in the order you watched: history is newest first, the video playing right now comes last
+  const order = [];
+  S.history.filter(h => h.date === k).reverse().forEach(h => { const t = videoTheme({channelId: h.cid || '', g: h.g}); if (!order.includes(t)) order.push(t); });
+  if (P && cur && k === today()) { const t = videoTheme(cur); if (!order.includes(t)) order.push(t); }
+  const pos = t => { const i = order.indexOf(t); return i < 0 ? 99 : i; };
+  return src.sort((a, c) => pos(a[0]) - pos(c[0]) || c[1] - a[1]).map(([t, v]) => [t, v / sum * w]); // scaled to the day's tracked total
 }
 function meter() {
   const d = day(today()), b = S.settings.budget * 60, range = Math.max(b, d.w);
@@ -596,7 +601,8 @@ function budgetBar(parts, base, add, vt) {
   return `${budgetRead(base, add, vt)}
    <div class="abar">${parts.map(([t, secs]) => `<i style="width:${secs / range * 100}%;background:${themeColor(t)}"></i>`).join('')}${add ? `<i class="add" data-w="${add / range * 100}" style="width:0;background:${themeColor(vt)}"></i>` : ''}${base + add > b ? `<b class="ov" data-w="${(base + add - b) / range * 100}" style="left:${b / range * 100}%;width:${Math.max(0, base - b) / range * 100}%"></b>` : '<s style="left:' + b / range * 100 + '%"></s>'}</div>`;
 }
-const growIn = root => requestAnimationFrame(() => requestAnimationFrame(() => document.querySelectorAll(`${root} .add, ${root} .ov[data-w]`).forEach(el => { el.style.width = el.dataset.w + '%'; })));
+// the video's minutes grow in slowly once the sheet is on screen
+const growIn = root => setTimeout(() => document.querySelectorAll(`${root} .add, ${root} .ov[data-w]`).forEach(el => { void el.offsetWidth; el.style.width = el.dataset.w + '%'; }), 250);
 function ask(vid) {
   const v = lookup(vid) || {vid, title: 'Video'}, d = day(today()), b = S.settings.budget * 60;
   const rem = Math.max(0, durOf(v) - (S.pos[vid] || 0)), range = Math.max(b, d.w + rem) * 1.05, over = d.w >= b; // only what's left of a started video counts
@@ -635,6 +641,8 @@ function tick() {
   if (!P || !P.getPlayerState || P.getPlayerState() !== 1) return;
   sess++; pending++;
   S.days[today()] = S.days[today()] || {w: 0, l: 0}; const d = S.days[today()]; d.w++;
+  if (!S.byTheme || Array.isArray(S.byTheme)) S.byTheme = {}; // keep the colors of today's bar current while watching
+  const bt = S.byTheme[today()] = S.byTheme[today()] && !Array.isArray(S.byTheme[today()]) ? S.byTheme[today()] : {}, vk = videoTheme(cur); bt[vk] = (bt[vk] || 0) + 1;
   const b = S.settings.budget * 60;
   if (d.w >= b) $('#budgetHit').style.display = 'block';
   if (d.w === b && S.settings.hardStop) { P.pauseVideo(); toast('Budget reached. Video paused.'); }
@@ -669,9 +677,16 @@ function gone(vid) {
 }
 // YouTube answers a deleted video's thumbnail with a small grey placeholder (120×90), so such cards can say so before you tap them
 document.addEventListener('load', e => { const i = e.target; if (i.tagName === 'IMG' && i.naturalWidth === 120 && i.naturalHeight === 90 && i.closest('.thumb')) i.closest('.card')?.classList.add('unavail'); }, true);
-function closePlayer() { $('#player').classList.remove('on'); $('#stage').innerHTML = ''; render(); }
+function closePlayer() { $('#player').classList.remove('on'); $('#stage').innerHTML = ''; render(); setTimeout(() => freshen(0), 1500); } // fresh numbers once the last minutes are saved
 window.addEventListener('pagehide', flush);
-document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); else if (!P) refreshState(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); else freshen(0); });
+// keep the bar and lists current: when slowww comes back to the front (also as a home-screen app), when you switch tabs, and every few minutes
+let lastFresh = Date.now();
+function freshen(maxAge) { if (document.hidden || P || $('#dlg').open || Date.now() - lastFresh < maxAge) return; refreshState(); }
+window.addEventListener('pageshow', e => { if (e.persisted) freshen(0); });
+window.addEventListener('focus', () => freshen(30e3));
+window.addEventListener('hashchange', () => freshen(60e3));
+setInterval(() => { freshen(5 * 60e3); if (S && !P) meter(); }, 60e3); // the minute check also moves the bar to a new day after midnight
 
 /* ---------- events ---------- */
 document.addEventListener('click', async e => {
@@ -769,7 +784,7 @@ window.addEventListener('hashchange', render);
 let resizeT; window.addEventListener('resize', () => { clearTimeout(resizeT); resizeT = setTimeout(() => { if (document.getElementById('tmap')) drawTaste(); }, 200); });
 
 /* ---------- start ---------- */
-async function refreshState() { try { S = (await api('state')).state; render(); } catch (e) { toast(e.message); } }
+async function refreshState() { lastFresh = Date.now(); try { S = (await api('state')).state; render(); } catch (e) { toast(e.message); } }
 (async () => {
   await refreshState(); if (!S) return;
   const now = Date.now() / 1000;

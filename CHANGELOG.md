@@ -2,6 +2,13 @@
 
 All notable changes to slowww. Versions follow `MAJOR.MINOR.PATCH`; while the major version is 0, anything can still change.
 
+## 0.11.4 · 2026-12-02
+
+- Today's bar fills up in the order you watched, so new minutes are added on the right
+- The bar stays current: it updates while you watch, when you come back to slowww (also as a home-screen app), when you switch tabs and every few minutes
+- The bar at the top is a little thicker on phones
+- Before a video, its minutes grow into the bar slowly
+
 ## 0.11.3 · 2026-12-02
 
 - The www in the logo at the top left is no longer colored; the app icon still follows the colorway
