@@ -775,17 +775,27 @@ function stamp_channels(array $s): void {
     }
 }
 
-// Older history entries only kept the channel's name. Fill in its id from newer entries and the followed channels,
-// once it can be told, so themes and colors work for them too. (Session times can't be recovered.)
+// Older history entries only kept the channel's name and the day. Complete them once it can be told:
+// the channel id from newer entries and the followed channels, and the start time from the session id,
+// which has always begun with the start time in milliseconds (base 36, first 8 characters).
+function sid_time(string $sid): int {
+    if (!preg_match('/^[0-9a-z]{8}/', $sid)) return 0;
+    $t = (int)(intval(base_convert(substr($sid, 0, 8), 36, 10)) / 1000);
+    return $t > 1600000000 && $t < time() + 86400 ? $t : 0;
+}
 function backfill_history(array $s): void {
-    $need = false; foreach ($s['history'] as $h) if (empty($h['cid']) && ($h['channel'] ?? '') !== '') { $need = true; break; }
-    if (!$need) return;
     $map = [];
     foreach ($s['channels'] as $c) if (($c['title'] ?? '') !== '') $map[mb_strtolower($c['title'])] = $c['id'];
     foreach ($s['history'] as $h) if (!empty($h['cid']) && ($h['channel'] ?? '') !== '') $map[mb_strtolower($h['channel'])] = $h['cid'];
-    $hit = false; foreach ($s['history'] as $h) if (empty($h['cid']) && isset($map[mb_strtolower($h['channel'] ?? '')])) { $hit = true; break; }
+    $todo = fn($h) => (empty($h['cid']) && isset($map[mb_strtolower($h['channel'] ?? '')])) || (empty($h['at']) && sid_time((string)($h['sid'] ?? '')));
+    $hit = false; foreach ($s['history'] as $h) if ($todo($h)) { $hit = true; break; }
     if (!$hit) return;
-    mutate(function (array &$s) use ($map) { foreach ($s['history'] as &$h) if (empty($h['cid']) && isset($map[mb_strtolower($h['channel'] ?? '')])) $h['cid'] = $map[mb_strtolower($h['channel'])]; });
+    mutate(function (array &$s) use ($map) {
+        foreach ($s['history'] as &$h) {
+            if (empty($h['cid']) && isset($map[mb_strtolower($h['channel'] ?? '')])) $h['cid'] = $map[mb_strtolower($h['channel'])];
+            if (empty($h['at']) && ($t = sid_time((string)($h['sid'] ?? '')))) $h['at'] = $t;
+        }
+    });
 }
 
 // Files and folders earlier versions shipped that are no longer used. The updater only adds and

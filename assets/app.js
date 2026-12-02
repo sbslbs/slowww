@@ -548,15 +548,12 @@ function recentDays() {
     it.secs += h.secs;
     it.sess.push({at: h.at || 0, why: h.ix !== undefined ? nearestWord(h.ix, h.iy) : h.intent || ''});
   }
-  days.forEach(d => d.items.forEach(it => it.sess.reverse())); // sessions in the order they happened
+  days.forEach(d => d.items.forEach(it => { it.sess.reverse(); if (it.sess.every(x => x.at)) it.sess.sort((a, b) => a.at - b.at); })); // sessions in the order they happened
   return days;
 }
-// one line per session with its time; sessions from before times were saved share one line ("8 sessions · wind down")
+// one line per session: its time and why
 function sessLines(sess, hhmm) {
-  const timed = sess.filter(x => x.at), old = sess.filter(x => !x.at), whys = [...new Set(old.map(x => x.why).filter(Boolean))];
-  const lines = timed.map(x => [hhmm(x.at), esc(x.why)].filter(Boolean).join(' · '));
-  if (old.length && (old.length > 1 || whys.length)) lines.unshift([old.length > 1 ? `${old.length} sessions` : '', esc(whys.join(', '))].filter(Boolean).join(' · '));
-  return lines.map(l => `<div class="rs">${l}</div>`).join('');
+  return sess.map(x => [x.at ? hhmm(x.at) : '', esc(x.why)].filter(Boolean).join(' · ')).filter(Boolean).map(l => `<div class="rs">${l}</div>`).join('');
 }
 function recentHtml() {
   const t0 = today(), t1 = dayOffset(1), fmt = k => { const x = new Date(k + 'T12:00'); return `${x.toLocaleDateString('en-GB', {weekday: 'short'})} ${x.getDate()} ${x.toLocaleDateString('en-GB', {month: 'short'})}`; };
