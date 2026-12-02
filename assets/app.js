@@ -348,7 +348,7 @@ channels() {
 },
 settings() {
   const st = S.settings, u = S.update.latest, nb = S.backups.length;
-  const row = (href, title, sub, hot = false) => `<a class="srow" href="#${href}"><span><b>${title}</b><small${hot ? ' class="hot"' : ''}>${sub}</small></span>${ico(I.chev)}</a>`;
+  const row = (href, title, sub, hot = false) => `<a class="srow" href="#${href}"><span><b${hot ? ' class="dot"' : ''}>${title}</b><small${hot ? ' class="hot"' : ''}>${sub}</small></span>${ico(I.chev)}</a>`;
   return `<div class="headrow"><h2>Settings</h2><div class="tools"><button class="${has('yt') ? '' : 'primary'}" data-act="guide">Setup guide</button></div></div>
   <div class="srows">
    ${row('channels', 'Channels', `You follow ${S.channels.length} channel${S.channels.length === 1 ? '' : 's'}`)}
