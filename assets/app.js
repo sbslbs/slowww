@@ -313,11 +313,11 @@ stats() {
   ${twL.length ? `<h4>By theme, last 7 days</h4><div class="shares">${twL.map(([t, v]) => `<div class="share"><span><i style="background:${themeColor(t)}"></i>${esc(themeName(t))}</span><div class="sbar"><i style="width:${v / twL[0][1] * 100}%;background:${themeColor(t)}"></i></div><em>${mins(v)} min · ${Math.round(v / twSum * 100)}%</em></div>`).join('')}</div>` : ''}
   <h4>Last 14 days</h4>
   <div class="days">${last.map(k => { const x = day(k), lbl = new Date(k + 'T12:00').toLocaleDateString('en-GB', {weekday: 'short', day: 'numeric'});
-    return `<div class="day"><span>${lbl}</span><div class="bars" title="${mins(x.w)} min watched">${themeSplit(k).map(([t, secs]) => `<i style="width:${secs / max * 100}%;background:${themeColor(t)}"></i>`).join('')}${x.w > b ? `<b class="ov" style="left:${b / max * 100}%;width:${(x.w - b) / max * 100}%"></b>` : ''}<s style="left:${b / max * 100}%"></s></div><em>${mins(x.w)} min</em></div>`; }).join('')}</div>
+    return `<div class="day"><span>${lbl}</span><div class="bars" title="${mins(x.w)} min watched">${daySegments(k).map(([t, secs]) => `<i style="width:${secs / max * 100}%;background:${themeColor(t)}"></i>`).join('')}${x.w > b ? `<b class="ov" style="left:${b / max * 100}%;width:${(x.w - b) / max * 100}%"></b>` : ''}<s style="left:${b / max * 100}%"></s></div><em>${mins(x.w)} min</em></div>`; }).join('')}</div>
   <div class="legend"><span><i class="overkey"></i>over budget</span><span><i style="border-left:1px dashed var(--mute);width:1px"></i>budget</span></div>
   ${whyBox(last)}
   ${topL.length ? `<section class="box"><h4>Most watched channels, 7 days</h4>${topL.map(([c, v]) => `<div class="chan"><span>${esc(c)}</span><span class="info">${mins(v)} min</span></div>`).join('')}</section>` : ''}
-  ${S.history.length ? `<section class="box"><h4>Recently watched</h4>${S.history.slice(0, 15).map(h => `<div class="chan"><span>${esc(h.title)}<br><small>${esc(h.channel)} · ${esc(h.date)}${h.ix !== undefined ? ' · ' + esc(nearestWord(h.ix, h.iy)) : h.intent ? ' · ' + esc(h.intent) : ''}</small></span><span class="acts" style="margin:0">${voteBtns(h)}</span></div>`).join('')}</section>` : ''}`;
+  ${S.history.length ? `<section class="box recent"><h4>Recently watched</h4>${recentHtml()}</section>` : ''}`;
 },
 list() {
   const cont = startedList(), all = S.watchlist.filter(visible).map(tagThemes), saved = applyThemeFilter(all, lTheme, lGenre), chips = themeChips(all, lTheme, lGenre, 'ltheme', 'lgenre');
@@ -529,10 +529,57 @@ function themeSplit(k) {
   const pos = t => { const i = order.indexOf(t); return i < 0 ? 99 : i; };
   return src.sort((a, c) => pos(a[0]) - pos(c[0]) || c[1] - a[1]).map(([t, v]) => [t, v / sum * w]); // scaled to the day's tracked total
 }
+// today's bar as the videos you watched, in order: one block per video (sessions of the same video in a row join up),
+// a thin line between videos; days the history doesn't fully cover fall back to blocks per theme
+// recently watched, by day: all sessions of a video on one day become one entry (one rating), newest first; up to 15 entries
+function recentDays() {
+  const days = [], all = {}; let n = 0;
+  for (const h of S.history) {
+    let d = days.find(x => x.date === h.date);
+    if (!d) { if (n >= 15) break; d = {date: h.date, items: []}; days.push(d); }
+    const key = h.date + '|' + h.vid; let it = all[key];
+    if (!it) { if (n >= 15) continue; it = all[key] = {vid: h.vid, title: h.title, channel: h.channel, cid: h.cid, g: h.g, secs: 0, sess: []}; d.items.push(it); n++; }
+    it.secs += h.secs;
+    it.sess.push({at: h.at || 0, why: h.ix !== undefined ? nearestWord(h.ix, h.iy) : h.intent || ''});
+  }
+  days.forEach(d => d.items.forEach(it => it.sess.reverse())); // sessions in the order they happened
+  return days;
+}
+function recentHtml() {
+  const t0 = today(), t1 = dayOffset(1), fmt = k => { const x = new Date(k + 'T12:00'); return `${x.toLocaleDateString('en-GB', {weekday: 'short'})} ${x.getDate()} ${x.toLocaleDateString('en-GB', {month: 'short'})}`; };
+  const hhmm = at => new Date(at * 1000).toLocaleTimeString('en-GB', {hour: '2-digit', minute: '2-digit'});
+  return recentDays().map(d => `<div class="dayh"><b>${d.date === t0 ? 'Today' : d.date === t1 ? 'Yesterday' : fmt(d.date)}</b>${d.date === t0 || d.date === t1 ? `<span>${fmt(d.date)}</span>` : ''}</div>
+    ${d.items.map(it => `<div class="rw"><div class="rt" title="${esc(it.title)}">${esc(it.title)}</div>
+      <div class="rc"><i style="background:${themeColor(videoTheme({channelId: it.cid || '', g: it.g}))}"></i><span>${esc(it.channel)}</span><em>· ${Math.max(1, mins(it.secs))} min</em></div>
+      ${it.sess.filter(x => x.at || x.why).map(x => `<div class="rs">${[x.at ? hhmm(x.at) : '', esc(x.why)].filter(Boolean).join(' · ')}</div>`).join('')}
+      ${voteBtns(it)}</div>`).join('')}`).join('');
+}
+// today's bar as the videos you watched, in order: one block per video (sessions of the same video in a row join up),
+// a thin line between videos; days the history doesn't fully cover fall back to blocks per theme
+// recently watched: sessions of the same video in a row become one entry with one rating
+function recent() {
+  const out = [];
+  for (const h of S.history) {
+    const why = h.ix !== undefined ? nearestWord(h.ix, h.iy) : h.intent || '', l = out[out.length - 1];
+    if (l && l.vid === h.vid) { l.n++; l.secs += h.secs; if (why && !l.why.includes(why)) l.why.push(why); continue; }
+    if (out.length === 15) break;
+    out.push({vid: h.vid, title: h.title, channel: h.channel, date: h.date, secs: h.secs, n: 1, why: why ? [why] : []});
+  }
+  return out;
+}
+function daySegments(k) {
+  const w = day(k).w; if (!w) return [];
+  const hs = S.history.filter(h => h.date === k).reverse().map(h => ({vid: h.vid, title: h.title, t: videoTheme({channelId: h.cid || '', g: h.g}), secs: h.secs}));
+  if (P && cur && pending && k === today()) hs.push({vid: cur.vid, title: cur.title, t: videoTheme(cur), secs: pending});
+  const sum = hs.reduce((a, h) => a + h.secs, 0);
+  if (!sum || sum < w * 0.9) return themeSplit(k);
+  const segs = []; hs.forEach(h => { const l = segs[segs.length - 1]; if (l && l.vid === h.vid) l.secs += h.secs; else segs.push({...h}); });
+  return segs.map(x => [x.t, x.secs * w / sum, x.title]);
+}
 function meter() {
   const d = day(today()), b = S.settings.budget * 60, range = Math.max(b, d.w);
   $('#mToday').textContent = mins(d.w); $('#mBudget').textContent = S.settings.budget;
-  $('#mScale').innerHTML = themeSplit(today()).map(([t, secs]) => `<i style="width:${secs / range * 100}%;background:${themeColor(t)}" title="${esc(themeName(t))}: ${mins(secs)} min"></i>`).join('')
+  $('#mScale').innerHTML = daySegments(today()).map(([t, secs, title]) => `<i style="width:${secs / range * 100}%;background:${themeColor(t)}" title="${esc(title || themeName(t))}: ${mins(secs)} min"></i>`).join('')
     + (d.w > b ? `<b class="ov" style="left:${b / range * 100}%;width:${(d.w - b) / range * 100}%"></b>` : '');
   $('#dateline').textContent = new Date().toLocaleDateString('en-GB', {weekday: 'long', day: 'numeric', month: 'long'});
 }
@@ -608,7 +655,7 @@ function ask(vid) {
   const rem = Math.max(0, durOf(v) - (S.pos[vid] || 0)), range = Math.max(b, d.w + rem) * 1.05, over = d.w >= b; // only what's left of a started video counts
   intent = ''; ixy = null;
   // today's time by theme, then this video as a light block that grows in; the budget is marked under the bar
-  $('#dlgBody').innerHTML = `${budgetBar(themeSplit(today()), d.w, rem, videoTheme(v))}
+  $('#dlgBody').innerHTML = `${budgetBar(daySegments(today()), d.w, rem, videoTheme(v))}
    ${intentPad()}
    <div class="ipick"><span id="iword" class="sub">Why are you watching? Tap where it sits.</span><div class="acts" style="margin:0"><button class="ghost" data-act="cancel">Not now</button><button class="${over ? 'warn' : 'primary'}" data-go="${esc(vid)}">${over ? 'Watch anyway' : 'Watch'}</button></div></div>`;
   dlg.showModal();
@@ -625,6 +672,8 @@ function flush() {
   let dur = 0; try { dur = Math.round(P.getDuration()) || 0; } catch (e) {}
   if (dur && !cur.dur) cur.dur = dur;
   api('watch', {vid: cur.vid, secs, d: today(), sid, t: cur.title, c: cur.channel || '', cid: cur.channelId || '', dur: cur.dur || dur, intent, ...(ixy ? {ix: ixy[0], iy: ixy[1]} : {}), pos: curPos()}).catch(() => { pending += secs; });
+  const he = S.history.slice(0, 30).find(h => h.sid === sid); // the same entry the server keeps, so lists and bars don't wait for a reload
+  if (he) he.secs += secs; else S.history.unshift({sid, vid: cur.vid, title: cur.title, channel: cur.channel || '', cid: cur.channelId || '', date: today(), at: Math.round(Date.now() / 1000), secs, intent, ...(ixy ? {ix: ixy[0], iy: ixy[1]} : {})});
   if (!isWatched(cur.vid)) { S.started = S.started && !Array.isArray(S.started) ? S.started : {}; S.started[cur.vid] = {vid: cur.vid, title: cur.title, channel: cur.channel || '', channelId: cur.channelId || '', dur: cur.dur || dur, at: Date.now() / 1000}; }
 }
 async function play(vid) {
@@ -702,7 +751,7 @@ document.addEventListener('click', async e => {
     const v = lookup(ds.vid) || {vid: ds.vid}; const nv = voteOf(ds.vid) === +ds.vote ? 0 : +ds.vote;
     S.votes = S.votes && !Array.isArray(S.votes) ? S.votes : {};
     if (nv) S.votes[ds.vid] = {v: nv, q: v.q || ''}; else delete S.votes[ds.vid];
-    t.parentElement.querySelectorAll('.vote').forEach(b => b.setAttribute('aria-pressed', voteOf(ds.vid) === +b.dataset.vote));
+    document.querySelectorAll('.vote[data-vote]').forEach(b => { if (b.dataset.vid === ds.vid) b.setAttribute('aria-pressed', voteOf(ds.vid) === +b.dataset.vote); }); // every place the video shows up
     act('vote', {vid: ds.vid, v: nv, t: v.title || '', c: v.channel || '', cid: v.channelId || '', q: v.q || ''}, {quiet: true, noRender: true});
     if (nv < 0 && !$('#player').classList.contains('on')) toast('Noted. Fewer like this.');
     if (t.getAttribute('role') === 'menuitem') render();

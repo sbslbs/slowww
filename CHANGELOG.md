@@ -2,6 +2,12 @@
 
 All notable changes to slowww. Versions follow `MAJOR.MINOR.PATCH`; while the major version is 0, anything can still change.
 
+## 0.11.7 · 2026-12-02
+
+- Today's bar shows each video as its own block, in the order you watched, with a thin line between videos; sessions of the same video in a row join into one block
+- Recently watched is grouped by day: each video appears once per day with one rating, the total minutes and a line per session with its time and why (times are saved from this version on)
+- A rating shows up the same everywhere the video is listed
+
 ## 0.11.6 · 2026-12-02
 
 - Stats: the bars under "By theme, last 7 days" all start and end at the same place
