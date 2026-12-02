@@ -45,7 +45,7 @@ nav a{flex:none;text-decoration:none;padding:9px 14px 9px 12px;border-radius:8px
 nav a:hover{color:var(--ink)}
 nav svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round;flex:none}
 nav a.dot span,.srow b.dot{position:relative}nav a.dot span{margin-right:8px}.srow b.dot{align-self:flex-start}nav a.dot span::after,.srow b.dot::after{content:'';position:absolute;left:calc(100% + 2px);top:50%;width:5px;height:5px;margin-top:-2px;border-radius:50%;background:var(--hl)}.srow b.dot::after{left:calc(100% + 4px);width:6px;height:6px} /* an update is waiting: a small dot after the word, centered on it */
-nav a[aria-current]{background:var(--ink);color:var(--bg)}
+nav a[aria-current]{background:var(--ink);color:var(--bg)}nav .pill{display:none}
 nav a[aria-current] svg{color:var(--hl)}
 main.wrap{padding-top:22px;padding-bottom:80px}
 h2{font-stretch:115%;font-size:26px;line-height:1.1;margin:0 0 6px}
@@ -308,10 +308,12 @@ button.icon svg.i{fill:none}
   .meter .read{grid-area:read;justify-content:flex-end;margin:0;font-size:13px;color:var(--mute)}.meter .read b{font-size:15px;color:var(--ink)}
   .scale{grid-area:scale;height:8px;border-radius:4px}
   h2{font-size:32px;letter-spacing:-.01em}
-  nav{left:20px;right:20px;bottom:max(8px,calc(env(safe-area-inset-bottom) - 14px));padding:4px;border-radius:999px} /* like iOS: fully round, the same small gap all around the selected tab */
-  nav a{border-radius:999px;padding:7px 0 6px;gap:2px;font-size:12px;font-weight:500}
+  nav{left:20px;right:20px;bottom:max(8px,calc(env(safe-area-inset-bottom) - 14px));padding:4px 12px;border-radius:999px} /* like iOS: fully round; the tabs sit a little in from the ends */
+  nav a{position:relative;z-index:1;border-radius:999px;padding:7px 0 6px;gap:2px;font-size:12px;font-weight:500}
   nav a svg{width:26px;height:26px;padding:0}
-  nav a[aria-current]{background:light-dark(#e3e3e8,#0f0f10)!important;color:var(--hl)}
+  nav a[aria-current]{color:var(--hl)}
+  nav .pill{display:block;position:absolute;top:4px;bottom:4px;left:4px;width:0;border-radius:999px;background:light-dark(#e3e3e8,#0f0f10)}
+  nav .pill.on{transition:left .38s cubic-bezier(.3,1.25,.4,1),width .38s cubic-bezier(.3,1.25,.4,1)}
   nav a[aria-current] svg{background:none;color:var(--hl)}
 }
 

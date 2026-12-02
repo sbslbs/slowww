@@ -601,11 +601,21 @@ function applyPalette() {
   $('#palette').textContent = `:root{--hl:light-dark(${p.hl[0]},${p.hl[1]});--hl-ink:light-dark(${p.ink[0]},${p.ink[1]})}`;
   $('#favicon').href = `assets/icons/${id}.svg`; $('#touchicon').href = `assets/icons/${id}-180.png`;
 }
+// phones: one pill slides behind the selected tab, a little wider than the tab (like iOS), never past the bar's edge
+function placePill() {
+  const nav = $('#nav'), pill = nav && nav.querySelector('.pill'), a = nav && nav.querySelector('a[aria-current]');
+  if (!pill || !a || !pill.offsetParent) return;
+  const out = 8, gap = 4, l = Math.max(gap, a.offsetLeft - out), r = Math.min(nav.clientWidth - gap, a.offsetLeft + a.offsetWidth + out);
+  pill.style.left = l + 'px'; pill.style.width = (r - l) + 'px';
+  if (!pill.classList.contains('on')) requestAnimationFrame(() => pill.classList.add('on')); // no slide on the first placement
+}
+window.addEventListener('resize', () => placePill());
 function render() {
   if (!S) return;
   let v = location.hash.slice(1) || 'feed'; if (v === 'later') v = 'list'; if (v === 'discover' || v === 'picks') v = 'feed'; if (v === 'you') v = 'taste';
   const view = views[v] ? v : 'feed', tab = ['channels', 'keys', 'limits', 'updates', 'backups', 'schedule', 'colors'].includes(view) ? 'settings' : view;
   document.querySelectorAll('#nav a').forEach(a => a.toggleAttribute('aria-current', a.hash === '#' + tab));
+  placePill();
   const upd = $('#nav a[href="#settings"]'); if (upd) upd.classList.toggle('dot', !!(S.update.latest && S.update.latest.newer));
   // keep typed text in textareas across re-renders
   const keep = {}; [].forEach(id => { const e = document.getElementById(id); if (e && e.dataset.dirty) keep[id] = e.value; });

@@ -4,7 +4,7 @@ All notable changes to slowww. Versions follow `MAJOR.MINOR.PATCH`; while the ma
 
 ## 0.11.9 · 2026-12-02
 
-- The tab bar on phones looks like iOS: fully round, the selected tab darker than the bar in dark mode, slightly larger icons and labels
+- The tab bar on phones looks like iOS: fully round, with a slightly wider highlight that slides from tab to tab (darker than the bar in dark mode), and slightly larger icons and labels
 - The Taste icon is a simpler fingerprint whose lines don't touch
 
 ## 0.11.8 · 2026-12-02
