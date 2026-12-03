@@ -2,7 +2,7 @@
 declare(strict_types=1);
 if (!defined('DL')) { http_response_code(404); exit; }
 
-const VERSION = '0.11.13';
+const VERSION = '0.12.0';
 const DEFAULT_REPO = '';   // e.g. 'yourname/slowww' — used when Settings → Updates is empty
 const DATA_DIR = __DIR__ . '/data';
 const STATE_FILE = DATA_DIR . '/state.php';
@@ -227,7 +227,7 @@ function resolve_channel(string $q, string $key): ?array {
 }
 
 /** Newest long-form video ids per channel. Tries the "long videos only" playlist, falls back to all uploads. */
-function channel_uploads(array $channelIds, string $key, int $n = 6): array {
+function channel_uploads(array $channelIds, string $key, int $n = 10): array { // 10 costs the same quota as 6
     $ids = []; $fails = 0; $retry = []; $missing = []; $ok = [];
     $urls = [];
     foreach ($channelIds as $cid) $urls[$cid] = yt_url('playlistItems', ['part' => 'contentDetails', 'playlistId' => 'UULF' . substr($cid, 2), 'maxResults' => $n], $key);
@@ -250,7 +250,7 @@ function refresh_feed(array $s): array {
     foreach ($meta as $v) if (($v['channelId'] ?? '') !== '' && ($v['channel'] ?? '') !== '') $titles[$v['channelId']] ??= $v['channel'];
     $items = array_values(array_filter($meta, fn($v) => ok_video($v, $s) && strtotime($v['published']) >= $cut));
     usort($items, fn($a, $b) => strcmp($b['published'], $a['published']));
-    return ['at' => time(), 'items' => array_slice($items, 0, 150), 'fails' => $fails, 'missing' => $missing, 'ok' => $ok, 'titles' => $titles];
+    return ['at' => time(), 'items' => $items, 'fails' => $fails, 'missing' => $missing, 'ok' => $ok, 'titles' => $titles];
 }
 
 /** Store a refreshed feed; channels take their current names, and ones that can't be found are marked with the date it started. */
@@ -262,6 +262,16 @@ function apply_feed(array &$s, array $feed): void {
     }
     unset($c, $feed['titles'], $feed['ok']);
     usort($s['channels'], fn($x, $y) => strcasecmp($x['title'], $y['title']));
+    // Videos stay in the feed until you watch them, hide them or unfollow their channel: a refresh only adds and updates
+    $followed = array_flip(array_column($s['channels'], 'id')); $byVid = [];
+    foreach (array_merge($feed['items'], $s['feed']['items'] ?? []) as $v) {
+        if (isset($byVid[$v['vid']]) || !isset($followed[$v['channelId'] ?? ''])) continue;
+        if (!empty($s['watched'][$v['vid']]) || isset($s['dismissed'][$v['vid']])) continue;
+        $byVid[$v['vid']] = $v;
+    }
+    $items = array_values($byVid);
+    usort($items, fn($a, $b) => strcmp($b['published'] ?? '', $a['published'] ?? ''));
+    $feed['items'] = array_slice($items, 0, 600);
     $s['feed'] = $feed;
 }
 
@@ -320,10 +330,10 @@ function prompt_refs(array $s): array {
     };
     foreach (array_slice($s['history'], 0, 50) as $h) {
         $v = $s['votes'][$h['vid']]['v'] ?? 0;
-        $add($h['vid'], $h['title'], $h['channel'], '', max(1, (int)round($h['secs'] / 60)) . ' min watched' . (!empty($h['intent']) ? ', reason: ' . $h['intent'] : '') . ($v > 1 ? ', rated really good' : ($v > 0 ? ', rated worth it' : ($v < 0 ? ', rated not worth it' : ''))));
+        $add($h['vid'], $h['title'], $h['channel'], '', max(1, (int)round($h['secs'] / 60)) . ' min watched' . (!empty($h['intent']) ? ', reason: ' . $h['intent'] : '') . ($v > 1 ? ', rated really good' : ($v >= 1 ? ', rated worth it' : ($v > 0 ? ', rated okay' : ($v < 0 ? ', rated not worth it' : '')))));
     }
     $votes = $s['votes']; uasort($votes, fn($a, $b) => ($b['at'] ?? 0) <=> ($a['at'] ?? 0));
-    foreach (array_slice($votes, 0, 40, true) as $vid => $v) $add((string)$vid, $v['t'] ?? '', $v['c'] ?? '', $v['cid'] ?? '', $v['v'] > 0 ? ($v['v'] > 1 ? 'loved' : 'liked') . (!empty($v['q']) ? ' (found via "' . $v['q'] . '")' : '') : 'disliked' . (!empty($v['q']) ? ' (found via "' . $v['q'] . '")' : ''));
+    foreach (array_slice($votes, 0, 40, true) as $vid => $v) $add((string)$vid, $v['t'] ?? '', $v['c'] ?? '', $v['cid'] ?? '', ($v['v'] > 1 ? 'loved' : ($v['v'] >= 1 ? 'liked' : ($v['v'] > 0 ? 'found it okay, nothing more' : 'disliked'))) . (!empty($v['q']) ? ' (found via "' . $v['q'] . '")' : ''));
     foreach (array_slice($s['watchlist'], 0, 15) as $w) $add($w['vid'], $w['title'] ?? '', $w['channel'] ?? '', $w['channelId'] ?? '', 'saved for later' . (!empty($w['why']) ? ': ' . $w['why'] : ''));
     $dis = $s['dismissed']; uasort($dis, fn($a, $b) => ($b['at'] ?? 0) <=> ($a['at'] ?? 0));
     foreach (array_slice($dis, 0, 20, true) as $vid => $d) if (!empty($d['t'])) $add((string)$vid, $d['t'], $d['c'] ?? '', '', 'marked not interested');
@@ -332,7 +342,7 @@ function prompt_refs(array $s): array {
 
 function query_scores(array $s): array {
     $sc = [];
-    foreach ($s['votes'] as $v) if (!empty($v['q'])) { $sc[$v['q']] ??= [0, 0]; $sc[$v['q']][$v['v'] > 0 ? 0 : 1]++; }
+    foreach ($s['votes'] as $v) if (!empty($v['q']) && ($v['v'] >= 1 || $v['v'] < 0)) { $sc[$v['q']] ??= [0, 0]; $sc[$v['q']][$v['v'] > 0 ? 0 : 1]++; } // "okay" counts for neither
     return $sc;
 }
 
@@ -508,7 +518,7 @@ function taste_view(array $s): array {
         $score = 0; $r = 0; $p = 0;
         foreach ($g['vids'] as $vid) {
             $score += $mins[$vid] ?? 0;
-            $v = $s['votes'][$vid] ?? null; if ($v) $score += ($v['v'] > 1 ? 14 : ($v['v'] > 0 ? 8 : -8)) * 0.5 ** ((($now - ($v['at'] ?? $now)) / $day) / 60);
+            $v = $s['votes'][$vid] ?? null; if ($v) $score += ($v['v'] > 1 ? 14 : ($v['v'] >= 1 ? 8 : ($v['v'] > 0 ? 2 : -8))) * 0.5 ** ((($now - ($v['at'] ?? $now)) / $day) / 60);
             if (isset($saved[$vid])) $score += 3;
         }
         foreach ($g['ch'] as $cid => $title) { if (isset($followed[$cid])) $score += 6; $score += ($byChannel[$title] ?? 0) * 0.5; $r += $recent[$title] ?? 0; $p += $prior[$title] ?? 0; }

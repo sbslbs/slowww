@@ -14,7 +14,8 @@ const ago = iso => { const d = (Date.now() - new Date(iso)) / 864e5, m = Math.fl
   return plural(Math.floor(m / 12), 'year') + (m % 12 ? ' ' + plural(m % 12, 'month') : '') + ' ago'; };
 const sinceS = at => { const h = (Date.now() / 1000 - at) / 3600; return !at ? 'never' : h < 1 ? 'just now' : h < 36 ? Math.round(h) + ' h ago' : Math.round(h / 24) + ' days ago'; };
 const thumb = v => `https://i.ytimg.com/vi/${encodeURIComponent(v)}/mqdefault.jpg`;
-const toast = t => { const e = $('#toast'); e.textContent = t; e.classList.add('on'); clearTimeout(e._t); e._t = setTimeout(() => e.classList.remove('on'), 3200); };
+const toast = (t, undo = '') => { const e = $('#toast'); e.innerHTML = esc(t) + (undo ? `<button data-undo="${esc(undo)}">Undo</button>` : ''); e.classList.toggle('undo', !!undo); e.classList.add('on'); clearTimeout(e._t); e._t = setTimeout(() => e.classList.remove('on'), undo ? LEAVE_MS : 3200); };
+const untoast = () => { const e = $('#toast'); e.classList.remove('on'); clearTimeout(e._t); };
 const has = k => S.has && S.has[k];
 const isWatched = v => !!(S.watched && S.watched[v]);
 const isDismissed = v => !!(S.dismissed && S.dismissed[v]);
@@ -45,25 +46,32 @@ const I = {
   eye: '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/>',
   x: '<path d="M6 6l12 12M18 6 6 18"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
+  tryc: '<circle class="disc" cx="12" cy="12" r="8.5"/><path class="mark" d="M12 8.2v7.6M8.2 12h7.6"/>',
   refresh: '<path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4.5V9h-4.5"/>',
   bookmark: '<path d="M7 3.5h10a1 1 0 0 1 1 1v16l-6-4-6 4v-16a1 1 0 0 1 1-1z"/>',
   check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
   search: '<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/>',
   chev: '<path d="m9 6 6 6-6 6"/>',
   tune: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
+  unsave: '<path d="M7 3.5h10a1 1 0 0 1 1 1v16l-6-4-6 4v-16a1 1 0 0 1 1-1z"/><path d="m4 3 16 18"/>',
+  more: '<circle cx="5.5" cy="12" r="1.3" fill="currentColor"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/><circle cx="18.5" cy="12" r="1.3" fill="currentColor"/>',
 };
 // rounded thumbs: a fist with the thumb up; down is the same shape turned around
 const THUMB = 'M6.5 11C8 10 9.4 8.6 9.9 6.6C10.3 4.9 10.9 3.6 12.2 3.6C13.7 3.6 14.1 5.1 13.7 6.9L13.3 9H17.6C19.1 9 19.7 10.6 18.7 11.6C19.9 12.3 19.9 14 18.7 14.6C19.7 15.4 19.5 17 18.3 17.4C19.1 18.3 18.5 20 17.1 20H10.2C8.1 20 6.5 18.9 6.5 17.4Z';
 const thumbSvg = up => `<svg viewBox="0 0 24 24" aria-hidden="true"${up ? '' : ' style="transform:rotate(180deg)"'}><path d="${THUMB}" transform="translate(-1.05 .2)"/></svg>`; // shifted so the shape sits in the middle, turned or not
 // two thumbs for "really good": a second one behind, up and to the right
 const loveSvg = () => `<svg class="two" viewBox="4.05 -.05 26 24" aria-hidden="true"><path d="${THUMB}" transform="translate(7 -1.2)"/><path class="front" d="${THUMB}" transform="translate(1 1.5)"/></svg>`;
-const RATE = [[-1, 'Not worth it', thumbSvg(false), ' down'], [1, 'Worth it', thumbSvg(true), ''], [2, 'Really good', loveSvg(), ' love']]; // from worst to best
+// "okay": the same thumb turned on its side
+const midSvg = () => `<svg viewBox="0 0 24 24" aria-hidden="true" style="transform:rotate(90deg)"><path d="${THUMB}" transform="translate(-1.05 .2)"/></svg>`;
+const RATE = [[-1, 'Not worth it', thumbSvg(false), ' down'], [0.5, 'Okay', midSvg(), ' mid'], [1, 'Worth it', thumbSvg(true), ''], [2, 'Really good', loveSvg(), ' love']]; // from worst to best
 // one rounded control with three parts
 const rateBar = attr => `<span class="rate" role="group" aria-label="Was it worth it?">${RATE.map(([n, label, svg, cls]) => `<button class="vote${cls}" ${attr(n)} aria-label="${label}" title="${label}">${svg}</button>`).join('')}</span>`;
 const voteBtns = v => { const cur = voteOf(v.vid); return rateBar(n => `data-vote="${n}" data-vid="${esc(v.vid)}" aria-pressed="${cur === n}"`); };
 
 /* ---------- cards ---------- */
-// Videos that were just rated stay visible for a few seconds with an Undo button.
+// A video that was just saved, unsaved or hidden with a button on its card stays a few seconds: that button turns active and a
+// thin line runs out under it (tap again to undo), then the card fades out. Actions from the ⋯ menu fade the card out at once
+// and show a short note with Undo; nothing is sent until that note is gone.
 const leaving = {};
 const LEAVE_MS = 5000;
 const inList = v => S.watchlist.some(x => x.vid === v);
@@ -71,16 +79,33 @@ const visible = v => leaving[v.vid] || (!isWatched(v.vid) && !isDismissed(v.vid)
 const cardDot = v => { const T = S.taste, gs = genresOf(v).map(id => T.genres.find(g => g.id === id)).filter(Boolean); if (!gs.length) return '<span class="cdot" title="Not sorted into your taste yet"><i class="gdot" style="background:var(--unsorted)"></i></span>'; // grey, like unsorted time in the bars
   const thById = Object.fromEntries(T.themes.map(t => [t.id, t])); return `<span class="cdot" title="${esc(gs.map(g => g.label).join(', '))}">${genreDot(gs[0], thById)}</span>`; };
 const card = (v, extra = '', why = '', label = 'Watch') => {
-  if (leaving[v.vid]) return `<article class="card gone" data-vid="${esc(v.vid)}"><div class="gonebar"><span>${esc(leaving[v.vid].label)}</span><span class="gtitle">${esc(v.title)}</span><button data-undo="${esc(v.vid)}">Undo</button><i class="countdown" style="animation-duration:${LEAVE_MS}ms"></i></div></article>`;
+  const lv = leaving[v.vid]; if (lv && lv.gone) return '';
   const d = durOf(v), p = S.pos[v.vid] || 0, pc = pct(v);
-  return `<article class="card${why ? ' hasnote' : ''}" data-vid="${esc(v.vid)}">
+  return `<article class="card${why ? ' hasnote' : ''}${lv && lv.fade ? ' fadeout' : ''}" data-vid="${esc(v.vid)}">
   <button class="thumb" data-play="${esc(v.vid)}" aria-label="${label} ${esc(v.title)}"><img src="${thumb(v.vid)}" alt="" loading="lazy">${why ? '<span class="qmark" aria-hidden="true">“</span>' : ''}${d ? `<span class="dur">${clock(d)}</span>` : ''}${pc ? `<i class="prog" style="width:${pc.toFixed(1)}%"></i>` : ''}</button>
   <div><h3>${esc(v.title)}</h3><p>${cardDot(v)}${esc(v.channel || '')}${v.published ? ' · ' + ago(v.published) : ''}${p && d ? ' · ' + Math.max(1, mins(d - p)) + ' min left' : p ? ' · resume at ' + clock(p) : ''}</p>
   <div class="acts"><button class="primary" data-play="${esc(v.vid)}">${label}</button>${extra}</div>${why ? `<p class="why">${esc(why)}</p>` : ''}</div></article>`;
 };
-const laterBtn = (v, src = '') => inList(v.vid) ? `<button class="act saved" data-gotolist aria-label="In Saved">${ico(I.check)}<span>Saved</span></button>` : `<button class="act" data-later="${esc(v.vid)}" data-src="${src}">${ico(I.bookmark)}<span>Save</span></button>`;
-const seenBtn = (v, src) => `<button class="act" data-seen="${esc(v.vid)}" data-src="${src}" title="I've seen this">${ico(I.eye)}<span>Seen</span></button>`;
-const rateBtns = (v, src) => `<button class="act" data-seen="${esc(v.vid)}" data-src="${src}" title="I've seen this">${ico(I.eye)}<span>Seen</span></button><button class="act icononly" data-hide="${esc(v.vid)}" data-src="${src}" aria-label="Not interested" title="Not interested">${ico(I.x)}</button>`;
+const onSaved = () => location.hash.startsWith('#list');
+const pendBar = () => `<i class="countdown" style="animation-duration:${LEAVE_MS}ms"></i>`;
+// Save (in Discover) and Saved (in Saved) keep their words; the bookmark shows the state and hovering shows what a tap does.
+// The tapped button turns active with a thin line under it (tap again to undo); the other buttons stay as they are.
+const laterBtn = (v, src = '') => {
+  const lv = leaving[v.vid], vid = esc(v.vid);
+  if (lv && lv.kind === 'unlater') return `<button class="act active pending" data-undo="${vid}" title="Undo">${ico(I.bookmark)}<span>Saved</span>${pendBar()}</button>`;
+  if (lv && lv.kind === 'later') return `<button class="act active on pending" data-undo="${vid}" title="Undo">${ico(I.bookmark)}<span>Save</span>${pendBar()}</button>`;
+  if (inList(v.vid)) return `<button class="act on" data-unsave="${vid}" data-src="${src}" title="Saved · tap to remove">${ico(I.bookmark)}<span>Saved</span></button>`;
+  return `<button class="act" data-later="${vid}" data-src="${src}" title="Save for later">${ico(I.bookmark)}<span>Save</span></button>`;
+};
+const xBtn = (v, src) => leaving[v.vid] && leaving[v.vid].kind === 'hidden'
+  ? `<button class="act active pending" data-undo="${esc(v.vid)}" title="Undo">${ico(I.x)}<span>Not interested</span>${pendBar()}</button>`
+  : `<button class="act" data-hide="${esc(v.vid)}" data-src="${src}" title="Not interested">${ico(I.x)}<span>Not interested</span></button>`;
+// ⋯ on a card: try the channel, and depending on the list: rate, save, remove, not interested. No menu when it would be empty
+function moreMenu(v, items = []) {
+  const list = [...items]; if (v.channelId && !following(v.channelId)) list.unshift(`<button role="menuitem" data-follow="${esc(v.vid)}">Try channel</button>`);
+  return list.length ? `<div class="more"><button class="act icononly" data-menu="1" aria-haspopup="true" aria-expanded="false" aria-label="More" title="More">${ico(I.more)}</button><div class="menu" role="menu">${list.join('')}</div></div>` : '';
+};
+const discoverActs = (v, src) => laterBtn(v, src) + xBtn(v, src) + moreMenu(v);
 
 /* Discover: channel videos and picks in one list, ordered by when they arrived.
  * Channel videos arrive when they're published; picks arrive with their round and are spread over
@@ -258,7 +283,7 @@ feed() {
      <div class="menu stack" role="menu"><button role="menuitem" data-act="refresh">Check your channels<span>checked ${sinceS(S.feed.at)}</span></button><button role="menuitem" data-act="picksDialog">New picks from Claude<span>${d.at ? 'last round ' + sinceS(d.at) : 'no picks yet'}</span></button></div></div></div></div>`;
   const search = searchOpen ? `<form id="searchForm" class="row two searchrow"><input name="q" type="search" enterkeyhint="search" placeholder="Search for a specific video" value="${esc(searchQ)}" aria-label="Search for a specific video"><button class="primary" ${busy.search ? 'disabled' : ''}>${busy.search ? '<span class="busy"></span>' : 'Search'}</button></form>` : '';
   if (found) return `${head}${search}<div class="bar" style="justify-content:space-between;margin:6px 0 10px"><h4 style="margin:0">${found.length} result${found.length === 1 ? '' : 's'} for “${esc(searchQ)}”</h4><button class="ghost" data-act="searchClose">Back to Discover</button></div>
-    <div class="list">${found.filter(visible).map(v => card(v, laterBtn(v) + rateBtns(v, 'search'))).join('') || '<div class="empty"><b>Nothing found</b>Try other words.</div>'}</div>`;
+    <div class="list">${found.filter(visible).map(v => card(v, discoverActs(v, 'search'))).join('') || '<div class="empty"><b>Nothing found</b>Try other words.</div>'}</div>`;
   if (!has('yt') || !S.channels.length) return `${head}
     <div class="empty"><b>Set up first</b>Add your YouTube API key in <a href="#settings">Settings</a>, then your channels under <a href="#channels">Manage channels</a>.</div>`;
   if (day(today()).w >= S.settings.budget * 60 && !moreToday()) return `${head}${search}${dayEnd()}`;
@@ -281,15 +306,15 @@ feed() {
   ${run ? '<div class="note"><span class="busy"></span>Claude is updating your taste map and searching for new picks. This takes about 30 seconds.</div>' : ''}
   ${chips.length > 1 || fSrc || fTheme ? `<div class="filters" role="group" aria-label="Filter">${chips.join('')}</div>` : ''}
   <div class="list">${list.map(v => v._src === 'pick'
-      ? card(v, laterBtn(v, 'picks') + (following(v.channelId) ? '' : `<button class="act" data-follow="${esc(v.vid)}" title="Follow this channel for three weeks">${ico(I.plus)}<span>Try</span></button>`) + rateBtns(v, 'picks'), v.why)
-      : card(v, laterBtn(v, 'feed') + rateBtns(v, 'feed'))).join('')
+      ? card(v, discoverActs(v, 'picks'), v.why)
+      : card(v, discoverActs(v, 'feed'))).join('')
     || `<div class="empty"><b>${all.length ? 'Nothing for this filter' : 'Nothing new'}</b>${all.length ? 'Tap the selected filter again to see everything.' : 'No unwatched videos right now. Good moment for something else.'}</div>`}</div>
   ${list.length ? '<div class="end">That\'s the whole list. No more scrolling.</div>' : ''}`;
 },
 taste() {
   const T = S.taste, sc = {};
-  Object.values(S.votes || {}).forEach(v => { if (v.q) { sc[v.q] = sc[v.q] || [0, 0]; sc[v.q][v.v > 0 ? 0 : 1]++; } });
-  const kinds = {hidden: 'Not interested', seen: 'Seen', 'seen-love': 'Seen · really good', 'seen-up': 'Seen · worth it', 'seen-down': 'Seen · not worth it', love: 'Really good', up: 'Worth it', down: 'Not worth it'};
+  Object.values(S.votes || {}).forEach(v => { if (v.q && (v.v >= 1 || v.v < 0)) { sc[v.q] = sc[v.q] || [0, 0]; sc[v.q][v.v > 0 ? 0 : 1]++; } });
+  const kinds = {hidden: 'Not interested', seen: 'Seen', 'seen-love': 'Seen · really good', 'seen-up': 'Seen · worth it', 'seen-mid': 'Seen · okay', 'seen-down': 'Seen · not worth it', love: 'Really good', up: 'Worth it', mid: 'Okay', down: 'Not worth it'};
   const gById = Object.fromEntries(T.genres.map(g => [g.id, g])), thById = Object.fromEntries(T.themes.map(t => [t.id, t]));
   const qs = S.discover.queries || [];
   return `<div class="headrow"><h2>Taste</h2><div class="tools"><button class="iconbtn" data-act="picksDialog" title="New picks from Claude" aria-label="New picks from Claude">${ico(I.refresh)}</button></div></div>
@@ -324,16 +349,17 @@ stats() {
   <div class="legend"><span><i class="overkey"></i>over budget</span><span><i style="border-left:1px dashed var(--mute);width:1px"></i>budget</span></div>
   ${whyBox(last)}
   ${topL.length ? `<section class="box"><h4>Most watched channels, 7 days</h4>${topL.map(([c, v]) => `<div class="chan"><span>${esc(c)}</span><span class="info">${mins(v)} min</span></div>`).join('')}</section>` : ''}
-  ${S.history.length ? `<section class="box recent"><h4>Recently watched</h4>${recentHtml()}</section>` : ''}`;
+  ${S.history.length ? `<section class="box recent"><h4>Recently watched</h4>${recentHtml(4)}
+   <a class="srow" href="#history"><span><b>Watch history</b><small>every video you watched, by day, with search</small></span>${ico(I.chev)}</a></section>` : ''}`;
 },
 list() {
-  const cont = startedList(), all = S.watchlist.filter(visible).map(tagThemes), saved = applyThemeFilter(all, lTheme, lGenre), chips = themeChips(all, lTheme, lGenre, 'ltheme', 'lgenre');
+  const cont = startedList(), all = S.watchlist.filter(v => visible(v) && !cont.some(c => c.vid === v.vid)).map(tagThemes), saved = applyThemeFilter(all, lTheme, lGenre), chips = themeChips(all, lTheme, lGenre, 'ltheme', 'lgenre');
   return `<div class="headrow"><h2>Saved</h2><div class="tools"><button class="iconbtn" data-act="addLater" title="Add a video by link" aria-label="Add a video by link">${ico(I.plus)}</button></div></div>
   ${cont.length ? `<h4>Continue watching</h4>
-  <div class="list">${cont.map(v => card(v, seenBtn(v, 'list') + `<button class="ghost" data-unstart="${esc(v.vid)}">Remove</button>`, '', 'Resume')).join('')}</div>` : ''}
+  <div class="list">${cont.map(v => card(v, moreMenu(v, [`<button role="menuitem" data-seen="${esc(v.vid)}" data-src="cont">Rate</button>`, inList(v.vid) ? `<button role="menuitem" data-unsave="${esc(v.vid)}" data-src="cont">Unsave</button>` : `<button role="menuitem" data-later="${esc(v.vid)}" data-src="cont">Save</button>`, `<button role="menuitem" data-unstart="${esc(v.vid)}">Remove</button>`]), '', 'Resume')).join('')}</div>` : ''}
   <section${cont.length ? ' class="box"' : ''}><h4>Saved for later</h4>
   ${chips.length > 1 || lTheme ? `<div class="filters" role="group" aria-label="Filter">${chips.join('')}</div>` : ''}
-  <div class="list">${saved.map(v => card(v, seenBtn(v, 'list') + `<button class="ghost" data-unlater="${esc(v.vid)}">Remove</button>`, v.why || '')).join('') || '<p class="lede">Tap Later on any video to save it here.</p>'}</div></section>`;
+  <div class="list">${saved.map(v => card(v, laterBtn(v, 'list') + moreMenu(v, [`<button role="menuitem" data-hidesaved="${esc(v.vid)}">Not interested</button>`]), v.why || '')).join('') || '<p class="lede">Tap Save on any video to keep it here.</p>'}</div></section>`;
 },
 channels() {
   const st = S.settings;
@@ -381,7 +407,7 @@ limits() {
   return `${subHead('Limits and lists')}<div class="grid2">
    <label><span>Daily budget (minutes)</span><input data-set="budget" type="number" min="5" step="5" value="${st.budget}"></label>
    <label><span>Hide videos shorter than (minutes)</span><input data-set="minDur" type="number" min="0" value="${st.minDur}"></label>
-   <label><span>Channel videos from the last (days)</span><input data-set="maxAge" type="number" min="1" value="${st.maxAge}"></label>
+   <label><span>Pick up new channel videos from the last (days)</span><input data-set="maxAge" type="number" min="1" value="${st.maxAge}"></label>
    <label><span>Videos in the channel list</span><input data-set="feedSize" type="number" min="3" max="50" value="${st.feedSize}"></label>
    <label><span>Picks per Discover round</span><input data-set="discoverSize" type="number" min="4" max="30" value="${st.discoverSize}"></label>
    <label><span>Timezone</span>${tzSelect(st.timezone || '')}</label>
@@ -396,6 +422,11 @@ backups() {
    <div class="bar"><a class="btnlink" href="api.php?a=export">Download data</a><label class="filebtn"><input type="file" id="imp" accept=".json" hidden><span>Restore from a file</span></label></div></section>
   <section class="box"><h4>Earlier versions</h4><p class="lede">Before every update, the version you had is saved here (the newest five), so you can go back. Your data isn't part of these.</p>
    ${nbList(working)}</section>`;
+},
+history() {
+  return `<a href="#stats" class="back">← Stats</a><h2>Watch history</h2>
+   <input type="search" id="histQ" class="histq" placeholder="Search titles and channels" value="${esc(histQ)}" autocomplete="off">
+   <section class="recent" id="histList">${recentHtml(400, histQ) || '<p class="lede">Nothing found.</p>'}</section>`;
 },
 colors() {
   const cur = S.settings.palette in S.palettes ? S.settings.palette : 'ultramarine';
@@ -448,22 +479,44 @@ function openAddLater() {
 }
 function startLeaving(vid, label, kind = 'rate') {
   if (leaving[vid]) clearTimeout(leaving[vid].timer);
-  leaving[vid] = {label, kind, timer: setTimeout(() => { delete leaving[vid]; render(); }, LEAVE_MS)};
+  leaving[vid] = {label, kind, timer: setTimeout(() => finishLeaving(vid), LEAVE_MS)};
   render();
+}
+// from the ⋯ menu: the card fades out now, a note offers Undo, and apply() runs once the note is gone
+function startGone(vid, label, kind, apply) {
+  if (leaving[vid]) clearTimeout(leaving[vid].timer);
+  const lv = leaving[vid] = {label, kind, gone: true, timer: setTimeout(() => { if (leaving[vid] !== lv) return; delete leaving[vid]; apply(); render(); }, LEAVE_MS)};
+  document.querySelectorAll(`.card[data-vid="${CSS.escape(vid)}"]`).forEach(c => c.classList.add('fadeout'));
+  setTimeout(() => { if (leaving[vid] === lv) render(); }, 320);
+  toast(label, vid);
+}
+function finishLeaving(vid) { // fade the card out, then do what was decided
+  const lv = leaving[vid]; if (!lv) return;
+  lv.fade = true; document.querySelectorAll(`.card[data-vid="${CSS.escape(vid)}"]`).forEach(c => c.classList.add('fadeout'));
+  setTimeout(() => {
+    if (leaving[vid] !== lv) return;
+    delete leaving[vid];
+    if (lv.kind === 'unlater') { S.watchlist = S.watchlist.filter(x => x.vid !== vid); act('laterRemove', {vid}, {quiet: true, noRender: true}); }
+    render();
+  }, 320);
 }
 function rate(vid, kind, src) {
   const v = lookup(vid) || {vid};
-  if (kind === 'hidden') S.dismissed[vid] = {t: v.title};
-  else { S.watched[vid] = true; if (S.started) delete S.started[vid]; }
-  const sv = {'seen-love': 2, 'seen-up': 1, 'seen-down': -1}[kind];
-  if (sv) { S.votes = S.votes && !Array.isArray(S.votes) ? S.votes : {}; S.votes[vid] = {v: sv, q: v.q || ''}; }
-  startLeaving(vid, {hidden: 'Hidden', seen: 'Marked as seen', 'seen-love': 'Seen · really good', 'seen-up': 'Seen · worth it', 'seen-down': 'Seen · not worth it'}[kind]);
-  act('rate', {vid, kind, src, t: v.title || '', c: v.channel || '', cid: v.channelId || '', q: v.q || ''}, {quiet: true, noRender: true});
+  const send = () => act('rate', {vid, kind, src, t: v.title || '', c: v.channel || '', cid: v.channelId || '', q: v.q || ''}, {quiet: true, noRender: true});
+  if (kind === 'hidden') { S.dismissed[vid] = {t: v.title}; startLeaving(vid, 'Not interested', 'hidden'); send(); return; }
+  startGone(vid, {seen: 'Marked as watched', 'seen-love': 'Rated · really good', 'seen-up': 'Rated · worth it', 'seen-mid': 'Rated · okay', 'seen-down': 'Rated · not worth it'}[kind], kind, () => {
+    S.watched[vid] = true; if (S.started) delete S.started[vid]; delete S.pos[vid];
+    const sv = {'seen-love': 2, 'seen-up': 1, 'seen-mid': 0.5, 'seen-down': -1}[kind];
+    if (sv) { S.votes = S.votes && !Array.isArray(S.votes) ? S.votes : {}; S.votes[vid] = {v: sv, q: v.q || ''}; }
+    send();
+  });
 }
 async function unrate(vid) {
-  const kind = leaving[vid] && leaving[vid].kind;
-  if (leaving[vid]) { clearTimeout(leaving[vid].timer); delete leaving[vid]; }
+  const lv = leaving[vid], kind = lv && lv.kind;
+  if (lv) { clearTimeout(lv.timer); delete leaving[vid]; }
+  if (lv && lv.gone) { untoast(); render(); return; } // nothing was sent yet
   if (kind === 'later') { S.watchlist = S.watchlist.filter(x => x.vid !== vid); render(); await act('laterRemove', {vid}, {quiet: true}); return; }
+  if (kind === 'unlater') { render(); return; } // nothing was sent yet
   delete S.dismissed[vid]; delete S.watched[vid]; if (S.votes) delete S.votes[vid];
   render();
   await act('unrate', {vid}, {quiet: true});
@@ -545,13 +598,15 @@ function cidOf(h) {
   return cidOf.map[(h.channel || '').toLowerCase()] || '';
 }
 // recently watched, by day: all sessions of a video on one day become one entry (one rating), newest first; up to 15 entries
-function recentDays() {
-  const days = [], all = {}; let n = 0;
+let histQ = ''; // the search on the Watch history page
+function recentDays(limit = 15, q = '') {
+  const days = [], all = {}; let n = 0; q = q.trim().toLowerCase();
   for (const h of S.history) {
+    if (q && !((h.title || '') + ' ' + (h.channel || '')).toLowerCase().includes(q)) continue;
     let d = days.find(x => x.date === h.date);
-    if (!d) { if (n >= 15) break; d = {date: h.date, items: []}; days.push(d); }
+    if (!d) { if (n >= limit) break; d = {date: h.date, items: []}; days.push(d); }
     const key = h.date + '|' + h.vid; let it = all[key];
-    if (!it) { if (n >= 15) continue; it = all[key] = {vid: h.vid, title: h.title, channel: h.channel, cid: cidOf(h), g: h.g, secs: 0, sess: []}; d.items.push(it); n++; }
+    if (!it) { if (n >= limit) continue; it = all[key] = {vid: h.vid, title: h.title, channel: h.channel, cid: cidOf(h), g: h.g, secs: 0, sess: []}; d.items.push(it); n++; }
     it.secs += h.secs;
     it.sess.push({at: h.at || 0, why: h.ix !== undefined ? nearestWord(h.ix, h.iy) : h.intent || ''});
   }
@@ -560,16 +615,22 @@ function recentDays() {
 }
 // one line per session: its time and why
 function sessLines(sess, hhmm) {
-  return sess.map(x => [x.at ? hhmm(x.at) : '', esc(x.why)].filter(Boolean).join(' · ')).filter(Boolean).map(l => `<div class="rs">${l}</div>`).join('');
+  return sess.map(x => [x.at ? hhmm(x.at) : '', esc(x.why)].filter(Boolean).join(' · ')).filter(Boolean).map(l => `<span class="rs">${l}</span>`).join('');
 }
-function recentHtml() {
+// once rated, Recently watched shows just your rating; "…" (or tapping it) brings back all four to change it
+function rateCell(v) {
+  const cur = voteOf(v.vid), r = RATE.find(x => x[0] === cur);
+  if (!r) return voteBtns(v);
+  return `<span class="rated"><span class="rate"><button class="vote${r[3]}" aria-pressed="true" data-rerate="${esc(v.vid)}" title="${r[1]} · tap to change">${r[2]}</button></span><button class="rerate" data-rerate="${esc(v.vid)}" aria-label="Change rating" title="Change rating">${ico(I.more)}</button></span>`;
+}
+function recentHtml(limit, q) {
   const t0 = today(), t1 = dayOffset(1), fmt = k => { const x = new Date(k + 'T12:00'); return `${x.toLocaleDateString('en-GB', {weekday: 'short'})} ${x.getDate()} ${x.toLocaleDateString('en-GB', {month: 'short'})}`; };
   const hhmm = at => new Date(at * 1000).toLocaleTimeString('en-GB', {hour: '2-digit', minute: '2-digit'});
-  return recentDays().map(d => `<div class="dayh"><b>${d.date === t0 ? 'Today' : d.date === t1 ? 'Yesterday' : fmt(d.date)}</b>${d.date === t0 || d.date === t1 ? `<span>${fmt(d.date)}</span>` : ''}</div>
-    ${d.items.map(it => `<div class="rw"><div class="rt" title="${esc(it.title)}">${esc(it.title)}</div>
-      <div class="rc"><i style="background:${themeColor(videoTheme({vid: it.vid, channelId: it.cid || '', g: it.g}))}"></i><span>${esc(it.channel)}</span><em>· ${Math.max(1, mins(it.secs))} min</em></div>
-      ${sessLines(it.sess, hhmm)}
-      ${voteBtns(it)}</div>`).join('')}`).join('');
+  return recentDays(limit, q).map(d => `<div class="dayh"><b>${d.date === t0 ? 'Today' : d.date === t1 ? 'Yesterday' : fmt(d.date)}</b>${d.date === t0 || d.date === t1 ? `<span>${fmt(d.date)}</span>` : ''}</div>
+    ${d.items.map(it => `<div class="rw"><button class="rplay" data-play="${esc(it.vid)}" title="Watch again"><span class="rt">${esc(it.title)}</span>
+      <span class="rc"><i style="background:${themeColor(videoTheme({vid: it.vid, channelId: it.cid || '', g: it.g}))}"></i><span>${esc(it.channel)}</span><em>· ${Math.max(1, mins(it.secs))} min</em></span>
+      ${sessLines(it.sess, hhmm)}</button>
+      ${rateCell(it)}</div>`).join('')}`).join('');
 }
 // today's bar as the videos you watched, in order: one block per video (sessions of the same video in a row join up),
 // a thin line between videos; days the history doesn't fully cover fall back to blocks per theme
@@ -620,7 +681,7 @@ window.addEventListener('resize', () => placePill());
 function render() {
   if (!S) return;
   let v = location.hash.slice(1) || 'feed'; if (v === 'later') v = 'list'; if (v === 'discover' || v === 'picks') v = 'feed'; if (v === 'you') v = 'taste';
-  const view = views[v] ? v : 'feed', tab = ['channels', 'keys', 'limits', 'updates', 'backups', 'schedule', 'colors'].includes(view) ? 'settings' : view;
+  const view = views[v] ? v : 'feed', tab = ['channels', 'keys', 'limits', 'updates', 'backups', 'schedule', 'colors'].includes(view) ? 'settings' : view === 'history' ? 'stats' : view;
   document.querySelectorAll('#nav a').forEach(a => a.toggleAttribute('aria-current', a.hash === '#' + tab));
   placePill();
   const upd = $('#nav a[href="#settings"]'); if (upd) upd.classList.toggle('dot', !!(S.update.latest && S.update.latest.newer));
@@ -733,12 +794,11 @@ function finish(ended) {
   flush();
   api('pos', done ? {vid: cur.vid, done: 1} : {vid: cur.vid, t: curPos()}).catch(() => {});
   if (done) { S.watched[cur.vid] = true; if (S.started) delete S.started[cur.vid]; } else S.pos[cur.vid] = curPos();
-  if (sess > 5) S.history.unshift({sid, vid: cur.vid, title: cur.title, channel: cur.channel || '', date: today(), secs: sess, intent, ...(ixy ? {ix: ixy[0], iy: ixy[1]} : {})});
   try { P.destroy(); } catch (e) {} P = null; // remove the player before YouTube's end screen can show suggestions
   if (ended) {
     $('#stage').innerHTML = `<div class="done"><h2>Done.</h2>${budgetRead(Math.max(0, day(today()).w - sess), sess, videoTheme(cur))}
      <p class="dq">Was it worth your time?</p><div class="acts" style="margin-top:16px">${voteBtns(cur)}</div>
-     <div class="acts" style="margin-top:22px"><button class="primary" data-act="close">Back to the list</button></div></div>`;
+     <div class="acts" style="margin-top:22px"><button class="primary" data-act="close">Go back</button>${cur.channelId && !following(cur.channelId) ? `<button class="act" data-follow="${esc(cur.vid)}" title="Follow ${esc(cur.channel || 'this channel')} for three weeks, then decide">${ico(I.tryc)}<span>Try channel</span></button>` : ''}</div></div>`;
   } else closePlayer();
 }
 // a video that was deleted or made private: say so, and offer to clear it out of Saved and Continue watching
@@ -765,6 +825,7 @@ window.addEventListener('hashchange', () => freshen(60e3));
 setInterval(() => { freshen(5 * 60e3); if (S && !P) meter(); }, 60e3); // the minute check also moves the bar to a new day after midnight
 
 /* ---------- events ---------- */
+document.addEventListener('input', e => { if (e.target.id === 'histQ') { histQ = e.target.value; const l = $('#histList'); if (l) l.innerHTML = recentHtml(400, histQ) || '<p class="lede">Nothing found.</p>'; } });
 document.addEventListener('click', async e => {
   if (!e.target.closest('.more')) closeMenus();
   const bub = e.target.closest('#tmap .b'); if (bub) { const n = tmapNodes[+bub.dataset.i]; if (n) openGenre(n.id, true); return; }
@@ -808,25 +869,27 @@ document.addEventListener('click', async e => {
   else if (ds.ignoresub) { subs = subs.filter(x => x.id !== ds.ignoresub); act('subsIgnore', {id: ds.ignoresub}, {quiet: true}); }
   else if (ds.clear) act('secrets', {[ds.clear]: ''});
   else if (ds.menu) { const m = t.parentElement, open = !m.classList.contains('open'); closeMenus(); m.classList.toggle('open', open); t.setAttribute('aria-expanded', open); }
-  else if (ds.seen) { const acts = t.closest('.acts'); acts.innerHTML = `<span class="ask">Was it worth it?</span>${rateBar(n => `data-seenrate="seen-${{2: 'love', 1: 'up', '-1': 'down'}[n]}" data-vid="${esc(ds.seen)}" data-src="${esc(ds.src || '')}"`)}<button class="ghost" data-seenrate="seen" data-vid="${esc(ds.seen)}" data-src="${esc(ds.src || '')}">Skip</button>`; }
+  else if (ds.seen) { const acts = t.closest('.acts'); acts.innerHTML = `<span class="ask">How was it?</span>${rateBar(n => `data-seenrate="seen-${{2: 'love', 1: 'up', 0.5: 'mid', '-1': 'down'}[n]}" data-vid="${esc(ds.seen)}" data-src="${esc(ds.src || '')}"`)}<button class="ghost" data-seenrate="seen" data-vid="${esc(ds.seen)}" data-src="${esc(ds.src || '')}">Skip</button>`; }
   else if (ds.seenrate) rate(ds.vid, ds.seenrate, ds.src || '');
   else if (ds.hide) rate(ds.hide, 'hidden', ds.src || '');
   else if (ds.undo) unrate(ds.undo);
   else if (ds.unrate) unrate(ds.unrate);
   else if (ds.gotolist !== undefined) location.hash = 'list';
   else if (ds.palette) { S.settings.palette = ds.palette; applyPalette(); act('settings', {settings: {palette: ds.palette}}); }
-  else if (ds.unstart) { if (S.started) delete S.started[ds.unstart]; delete S.pos[ds.unstart]; render(); act('startedRemove', {vid: ds.unstart}, {quiet: true}); }
+  else if (ds.unstart) { const vid = ds.unstart; startGone(vid, 'Removed', 'unstart', () => { if (S.started) delete S.started[vid]; delete S.pos[vid]; act('startedRemove', {vid}, {quiet: true, noRender: true}); }); }
   else if (ds.act === 'guide') openGuide();
   else if (ds.later) { const v = lookup(ds.later); if (v) { const item = {...v}; Object.keys(item).forEach(k => { if (k[0] === '_') delete item[k]; }); S.watchlist.unshift(item);
-    if (ds.src === 'feed' || ds.src === 'picks') startLeaving(v.vid, 'Saved', 'later'); else { t.outerHTML = laterBtn(v); toast('Saved'); }
+    if (ds.src === 'feed' || ds.src === 'picks' || ds.src === 'search') startLeaving(v.vid, 'Saved', 'later'); else { render(); toast('Saved'); }
     act('laterAdd', {item}, {quiet: true, noRender: true}); } }
   else if (ds.f) { const cur = {src: fSrc, theme: fTheme, genre: fGenre, ltheme: lTheme, lgenre: lGenre}[ds.f], nv = cur === ds.v ? '' : ds.v;
     if (ds.f === 'src') fSrc = nv; else if (ds.f === 'theme') { fTheme = nv; fGenre = ''; } else if (ds.f === 'genre') fGenre = nv; else if (ds.f === 'ltheme') { lTheme = nv; lGenre = ''; } else lGenre = nv; render(); }
   else if (ds.act === 'searchToggle') { searchOpen = !searchOpen; if (!searchOpen) found = null; render(); if (searchOpen) { const i = $('#searchForm input'); if (i) i.focus(); } }
   else if (ds.act === 'searchClose') { found = null; render(); }
-  else if (ds.follow) { const v = lookup(ds.follow); if (v) act('channelAdd', {id: v.channelId, title: v.channel, trial: 1}); }
+  else if (ds.follow) { const v = lookup(ds.follow) || (cur && cur.vid === ds.follow ? cur : null); if (v) { act('channelAdd', {id: v.channelId, title: v.channel, trial: 1}); toast(`Trying ${v.channel || 'this channel'} for three weeks`); if (t.closest('.done')) { t.classList.add('active', 'on'); delete t.dataset.follow; t.title = `Trying ${v.channel || 'this channel'} for three weeks`; } } }
   else if (ds.dismiss) { const v = lookup(ds.dismiss) || {}; S.dismissed[ds.dismiss] = {t: v.title}; render(); act('dismiss', {vid: ds.dismiss, t: v.title || '', c: v.channel || ''}, {quiet: true}); }
-  else if (ds.unlater) act('laterRemove', {vid: ds.unlater});
+  else if (ds.unsave) { if (ds.src === 'list') startLeaving(ds.unsave, 'Removed', 'unlater'); else { S.watchlist = S.watchlist.filter(x => x.vid !== ds.unsave); render(); toast('Removed from Saved'); act('laterRemove', {vid: ds.unsave}, {quiet: true, noRender: true}); } }
+  else if (ds.hidesaved) { const vid = ds.hidesaved, v = lookup(vid) || {vid}; startGone(vid, 'Not interested', 'hiddenSaved', () => { S.dismissed[vid] = {t: v.title}; S.watchlist = S.watchlist.filter(x => x.vid !== vid); act('laterRemove', {vid}, {quiet: true, noRender: true}); act('rate', {vid, kind: 'hidden', src: 'list', t: v.title || '', c: v.channel || '', cid: v.channelId || '', q: v.q || ''}, {quiet: true, noRender: true}); }); }
+  else if (ds.rerate) { const c = t.closest('.rated'); if (c) c.outerHTML = voteBtns(lookup(ds.rerate) || {vid: ds.rerate}); }
   else if (ds.unchan) act('channelRemove', {id: ds.unchan});
   else if (ds.keep) act('channelKeep', {id: ds.keep});
 });

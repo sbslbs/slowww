@@ -10,12 +10,12 @@ Early and changing. See [CHANGELOG.md](CHANGELOG.md) for what's new in each vers
 
 ## Features
 
-- **Discover:** new long-form uploads from your hand-picked channels and a weekly round of picks from channels you don't follow yet, in one short list that ends. Picks come with a reason and are made by Claude from your taste map (automatic with an API key, or by hand by copying a prompt into any Claude chat). Filter by channels or picks, by theme and then by micro-genre. Saving a video takes it out of Discover
+- **Discover:** new long-form uploads from your hand-picked channels and a weekly round of picks from channels you don't follow yet, in one short list that ends. Picks come with a reason and are made by Claude from your taste map (automatic with an API key, or by hand by copying a prompt into any Claude chat). Filter by channels or picks, by theme and then by micro-genre. Saving a video takes it out of Discover; channel videos otherwise stay until you watch them, hide them with × or unfollow the channel. A card's "…" menu lets you try out a channel you don't follow for three weeks
 - **Search:** look up one specific video when you know what you want (longer videos only)
 - **Taste:** a map of your interests (themes as soft areas, micro-genres as bubbles inside them, genres that belong to two themes as yin-yang bubbles). Next to it (under it on phones), the list of themes and micro-genres; tap a bubble or a row to see since when it's there, how many channels and the trend. Below: the searches behind your picks and your rating history with undo
 - **Channels:** add channels by handle or link, check your subscriptions or import them; channels you haven't watched in three months show up under "Quiet lately" to keep or remove
 - **Stats:** today's watch time split by theme, shares per theme over the last week, the last 14 days, why you watched, top channels and recently watched
-- **Calm cards:** watch, save for later, mark as seen (and say whether it was really good, worth it or not), or hide; every rating can be undone
+- **Calm cards:** watch, save for later, mark as seen (and say whether it was really good, worth it, okay or not), or hide; every rating can be undone
 - **Saved:** continue videos you've started and keep videos for later, filtered by theme like Discover; add any YouTube link
 - **Mindful playback:** a short pause before each video showing your daily budget, and a field where you tap why you're watching (from relaxed to focused, from feeling to mind; saved as a position, with words Claude freshens each round); the player closes when the video ends, so no end-screen suggestions appear; once the budget is used up, Discover rests until the next day (you can still show the list)
 - **Colorways:** Ultramarine, Neon or Greyscale for the whole app, including the app icon; light or dark like your device, or always light or always dark
