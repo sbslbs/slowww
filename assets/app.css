@@ -223,8 +223,9 @@ button.icon svg.i{fill:none}
 .fchip{display:inline-flex;align-items:center;gap:0}
 .act.on svg path,.act[data-later]:hover svg path{fill:currentColor} /* the bookmark fills when saved; hovering shows what a tap does */
 .act.on[data-unsave]:hover svg path,.act.on[data-savetoggle]:hover svg path{fill:none}.act[data-savetoggle]:not(.on):hover svg path{fill:currentColor}
-.act .disc{fill:none;transition:fill .15s}.act.on .disc,.act[data-follow]:hover .disc{fill:currentColor}.act.on[data-untry]:hover .disc{fill:none}.act.on[data-untry]:hover .mark{stroke:currentColor} /* Try channel: the circle fills, the plus is cut out of it */
-.act.on .mark,.act[data-follow]:hover .mark{stroke:var(--b,var(--bg))}.act.active{--b:var(--hl-soft)}#player .act{--b:#1c1c1c}#player .act.active{--b:color-mix(in srgb,var(--hl) 14%,#1c1c1c);background:var(--b);color:var(--hl);border-color:color-mix(in srgb,var(--hl) 40%,#1c1c1c)}
+.act .disc{fill:none;transition:fill .15s}.act.on .disc,.act[data-follow]:hover .disc{fill:currentColor} /* Try channel: the little flag fills */
+.act.active{--b:var(--hl-soft)}.tflag{display:inline-flex;vertical-align:-2px;margin-left:5px;color:var(--hl)}.tflag svg{width:15px;height:15px}.tflag .disc{fill:currentColor}
+#player .act{--b:#1c1c1c}#player .act.active{--b:color-mix(in srgb,var(--hl) 14%,#1c1c1c);background:var(--b);color:var(--hl);border-color:color-mix(in srgb,var(--hl) 40%,#1c1c1c)}
 .act.active{color:var(--hl);background:var(--hl-soft);border-color:color-mix(in srgb,var(--hl) 35%,var(--bg))} /* a tapped secondary button: a light tint of the main color, so it never looks like Watch */
 .act.pending{position:relative;overflow:hidden}
 .act .countdown{height:3px;background:currentColor;opacity:.75}

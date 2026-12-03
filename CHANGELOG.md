@@ -2,6 +2,12 @@
 
 All notable changes to slowww. Versions follow `MAJOR.MINOR.PATCH`; while the major version is 0, anything can still change.
 
+## 0.12.2 · 2026-12-04
+
+- Try channel has a new symbol, a little flag like the one on a first bike
+- Tapping Try channel works like the other buttons: the line runs for 3 seconds (tap again to undo), then the button goes
+- A channel you're trying gets the flag after its name everywhere its videos show up; "…" has Stop trying
+
 ## 0.12.1 · 2026-12-03
 
 - Continue watching: Save and Try channel are buttons on the card; "…" has Rate and Stop watching

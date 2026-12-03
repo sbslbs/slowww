@@ -49,7 +49,7 @@ const I = {
   back: '<path d="M19 12H5M11 6l-6 6 6 6"/>',
   undo: '<path d="M3 4.5v5h5"/><path d="M4.6 14.5A8 8 0 1 0 6.3 6.4L3 9.5"/>',
   minus: '<circle cx="12" cy="12" r="8.5"/><path d="M8.2 12h7.6"/>',
-  tryc: '<circle class="disc" cx="12" cy="12" r="8.5"/><path class="mark" d="M12 8.2v7.6M8.2 12h7.6"/>',
+  flag: '<path d="M6.5 21V3"/><path class="disc" d="M6.5 4 18 7.8 6.5 11.6z"/>', // the little flag on a first bike: a channel you're trying
   refresh: '<path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4.5V9h-4.5"/>',
   bookmark: '<path d="M7 3.5h10a1 1 0 0 1 1 1v16l-6-4-6 4v-16a1 1 0 0 1 1-1z"/>',
   check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
@@ -87,7 +87,7 @@ const card = (v, extra = '', why = '', label = 'Watch') => {
   const d = durOf(v), p = S.pos[v.vid] || 0, pc = pct(v);
   return `<article class="card${why ? ' hasnote' : ''}${lv && lv.fade ? ' fadeout' : ''}" data-vid="${esc(v.vid)}">
   <button class="thumb" data-play="${esc(v.vid)}" aria-label="${label} ${esc(v.title)}"><img src="${thumb(v.vid)}" alt="" loading="lazy">${why ? '<span class="qmark" aria-hidden="true">“</span>' : ''}${d ? `<span class="dur">${clock(d)}</span>` : ''}${pc ? `<i class="prog" style="width:${pc.toFixed(1)}%"></i>` : ''}</button>
-  <div><h3>${esc(v.title)}</h3><p>${cardDot(v)}${esc(v.channel || '')}${v.published ? ' · ' + ago(v.published) : ''}${p && d ? ' · ' + Math.max(1, mins(d - p)) + ' min left' : p ? ' · resume at ' + clock(p) : ''}</p>
+  <div><h3>${esc(v.title)}</h3><p>${cardDot(v)}${esc(v.channel || '')}${flagMark(v)}${v.published ? ' · ' + ago(v.published) : ''}${p && d ? ' · ' + Math.max(1, mins(d - p)) + ' min left' : p ? ' · resume at ' + clock(p) : ''}</p>
   <div class="acts"><button class="primary" data-play="${esc(v.vid)}">${label}</button>${extra}</div>${why ? `<p class="why">${esc(why)}</p>` : ''}</div></article>`;
 };
 const onSaved = () => location.hash.startsWith('#list');
@@ -108,13 +108,31 @@ const xBtn = (v, src) => leaving[v.vid] && leaving[v.vid].kind === 'hidden'
   : `<button class="act" data-hide="${esc(v.vid)}" data-src="${src}" title="Not interested">${ico(I.x)}<span>Not interested</span></button>`;
 // ⋯ on a card: try the channel, and depending on the list: rate, save, remove, not interested. No menu when it would be empty
 const mi = (icon, label, attrs) => `<button role="menuitem" class="mi" ${attrs}>${icon}<span>${label}</span></button>`; // a menu item with its symbol
-// Try channel: shown for channels you don't follow, and filled while you're trying one (tap again to stop trying)
+// Try channel: a button for channels you don't follow. The tapped button gets the line (tap again to undo); then the button
+// goes and a small flag sits after the channel's name for as long as you're trying it. Stop trying from ⋯ or Manage channels.
+const tryPend = {}; // channel id → {vid, title, start, timer}, until the line has run out
 const trying = v => { const c = v.channelId && S.channels.find(x => x.id === v.channelId); return !!(c && c.trial); };
-const tryBtn = v => !v.channelId || (following(v.channelId) && !trying(v)) ? ''
-  : trying(v) ? `<button class="act active on" data-untry="${esc(v.channelId)}" title="Trying for three weeks · tap to stop">${ico(I.tryc)}<span>Try channel</span></button>`
-  : `<button class="act" data-follow="${esc(v.vid)}" title="Follow for three weeks, then decide">${ico(I.tryc)}<span>Try channel</span></button>`;
+const flagMark = v => { if (!trying(v)) return ''; const c = S.channels.find(x => x.id === v.channelId), left = Math.max(1, Math.ceil(21 - (Date.now() / 1000 - c.trial) / 86400));
+  return `<span class="tflag" title="Trying this channel · ${left} day${left === 1 ? '' : 's'} left" aria-label="Trying this channel">${ico(I.flag)}</span>`; };
+const tryBtn = v => { const p = v.channelId && tryPend[v.channelId];
+  if (p) return `<button class="act active on pending" data-trycancel="${esc(v.channelId)}" title="Undo">${ico(I.flag)}<span>Try channel</span>${pendBar(p)}</button>`;
+  return !v.channelId || following(v.channelId) ? '' : `<button class="act" data-follow="${esc(v.vid)}" data-btn="1" title="Follow for three weeks, then decide">${ico(I.flag)}<span>Try channel</span></button>`; };
+function startTry(v, quiet) {
+  const cid = v.channelId; if (!cid || tryPend[cid]) return;
+  const p = tryPend[cid] = {vid: v.vid, title: v.channel || 'this channel', start: Date.now(), timer: setTimeout(() => {
+    if (tryPend[cid] !== p) return; delete tryPend[cid];
+    const b = document.querySelector('.done [data-trycancel]'); if (b) b.remove(); // the end screen isn't redrawn
+    act('channelAdd', {id: cid, title: v.channel, trial: 1});
+  }, LEAVE_MS)};
+  if (quiet) toast(`Trying ${p.title} for three weeks`, 'try:' + cid);
+  const b = document.querySelector(`.done [data-follow="${CSS.escape(v.vid)}"]`);
+  if (b) b.outerHTML = tryBtn(v); else render();
+}
+function cancelTry(cid) { const p = tryPend[cid]; if (!p) return; clearTimeout(p.timer); delete tryPend[cid];
+  const b = document.querySelector('.done [data-trycancel]'); if (b) b.outerHTML = tryBtn(lookup(p.vid) || cur || {vid: p.vid, channelId: cid}); else render(); untoast(); }
 function moreMenu(v, items = [], withTry = true) {
-  const list = [...items]; if (withTry && v.channelId && !following(v.channelId)) list.unshift(mi(ico(I.tryc), 'Try channel', `data-follow="${esc(v.vid)}"`));
+  const list = [...items]; if (withTry && v.channelId && !following(v.channelId) && !tryPend[v.channelId]) list.unshift(mi(ico(I.flag), 'Try channel', `data-follow="${esc(v.vid)}"`));
+  if (trying(v)) list.push(mi(ico(I.flag), 'Stop trying', `data-untry="${esc(v.channelId)}"`));
   return list.length ? `<div class="more"><button class="act icononly" data-menu="1" aria-haspopup="true" aria-expanded="false" aria-label="More" title="More">${ico(I.more)}</button><div class="menu" role="menu">${list.join('')}</div></div>` : '';
 };
 const discoverActs = (v, src) => laterBtn(v, src) + xBtn(v, src) + moreMenu(v);
@@ -519,6 +537,7 @@ function rate(vid, kind, src) {
   S.dismissed[vid] = {t: v.title}; startLeaving(vid, 'Not interested', kind); send();
 }
 async function unrate(vid) {
+  if (vid.startsWith('try:')) { cancelTry(vid.slice(4)); return; }
   const lv = leaving[vid], kind = lv && lv.kind;
   if (lv) { clearTimeout(lv.timer); delete leaving[vid]; }
   if (lv && lv.gone) { untoast(); render(); return; } // nothing was sent yet
@@ -805,7 +824,7 @@ function finish(ended) {
   if (ended) {
     $('#stage').innerHTML = `<div class="done"><h2>Done.</h2>${budgetRead(Math.max(0, day(today()).w - sess), sess, videoTheme(cur))}
      <p class="dq">Was it worth your time?</p><div class="acts" style="margin-top:16px">${voteBtns(cur)}</div>
-     <div class="acts" style="margin-top:22px"><button class="primary" data-act="close">Go back</button>${cur.channelId && !following(cur.channelId) ? `<button class="act" data-follow="${esc(cur.vid)}" title="Follow ${esc(cur.channel || 'this channel')} for three weeks, then decide">${ico(I.tryc)}<span>Try channel</span></button>` : ''}</div></div>`;
+     <div class="acts" style="margin-top:22px"><button class="primary" data-act="close">Go back</button>${tryBtn(cur)}</div></div>`;
   } else closePlayer();
 }
 // a video that was deleted or made private: say so, and offer to clear it out of Saved and Continue watching
@@ -897,7 +916,8 @@ document.addEventListener('click', async e => {
     if (ds.f === 'src') fSrc = nv; else if (ds.f === 'theme') { fTheme = nv; fGenre = ''; } else if (ds.f === 'genre') fGenre = nv; else if (ds.f === 'ltheme') { lTheme = nv; lGenre = ''; } else lGenre = nv; render(); }
   else if (ds.act === 'searchToggle') { searchOpen = !searchOpen; if (!searchOpen) found = null; render(); if (searchOpen) { const i = $('#searchForm input'); if (i) i.focus(); } }
   else if (ds.act === 'searchClose') { found = null; render(); }
-  else if (ds.follow) { const v = lookup(ds.follow) || (cur && cur.vid === ds.follow ? cur : null); if (v) { act('channelAdd', {id: v.channelId, title: v.channel, trial: 1}); toast(`Trying ${v.channel || 'this channel'} for three weeks`); if (t.closest('.done')) { t.classList.add('active', 'on'); delete t.dataset.follow; t.title = `Trying ${v.channel || 'this channel'} for three weeks`; } } }
+  else if (ds.follow) { const v = lookup(ds.follow) || (cur && cur.vid === ds.follow ? cur : null); if (v) startTry(v, !ds.btn); }
+  else if (ds.trycancel) cancelTry(ds.trycancel);
   else if (ds.dismiss) { const v = lookup(ds.dismiss) || {}; S.dismissed[ds.dismiss] = {t: v.title}; render(); act('dismiss', {vid: ds.dismiss, t: v.title || '', c: v.channel || ''}, {quiet: true}); }
   else if (ds.unsave) { if (ds.src === 'list') startLeaving(ds.unsave, 'Removed', 'unlater'); else { S.watchlist = S.watchlist.filter(x => x.vid !== ds.unsave); render(); toast('Removed from Saved'); act('laterRemove', {vid: ds.unsave}, {quiet: true, noRender: true}); } }
   else if (ds.hidesaved) { const vid = ds.hidesaved, v = lookup(vid) || {vid}; startGone(vid, 'Not interested', 'hiddenSaved', () => { S.dismissed[vid] = {t: v.title}; S.watchlist = S.watchlist.filter(x => x.vid !== vid); act('laterRemove', {vid}, {quiet: true, noRender: true}); act('rate', {vid, kind: 'hidden', src: 'list', t: v.title || '', c: v.channel || '', cid: v.channelId || '', q: v.q || ''}, {quiet: true, noRender: true}); }); }
