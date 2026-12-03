@@ -227,7 +227,7 @@ function resolve_channel(string $q, string $key): ?array {
 }
 
 /** Newest long-form video ids per channel. Tries the "long videos only" playlist, falls back to all uploads. */
-function channel_uploads(array $channelIds, string $key, int $n = 6): array {
+function channel_uploads(array $channelIds, string $key, int $n = 10): array { // 10 costs the same quota as 6
     $ids = []; $fails = 0; $retry = []; $missing = []; $ok = [];
     $urls = [];
     foreach ($channelIds as $cid) $urls[$cid] = yt_url('playlistItems', ['part' => 'contentDetails', 'playlistId' => 'UULF' . substr($cid, 2), 'maxResults' => $n], $key);
@@ -250,7 +250,7 @@ function refresh_feed(array $s): array {
     foreach ($meta as $v) if (($v['channelId'] ?? '') !== '' && ($v['channel'] ?? '') !== '') $titles[$v['channelId']] ??= $v['channel'];
     $items = array_values(array_filter($meta, fn($v) => ok_video($v, $s) && strtotime($v['published']) >= $cut));
     usort($items, fn($a, $b) => strcmp($b['published'], $a['published']));
-    return ['at' => time(), 'items' => array_slice($items, 0, 150), 'fails' => $fails, 'missing' => $missing, 'ok' => $ok, 'titles' => $titles];
+    return ['at' => time(), 'items' => $items, 'fails' => $fails, 'missing' => $missing, 'ok' => $ok, 'titles' => $titles];
 }
 
 /** Store a refreshed feed; channels take their current names, and ones that can't be found are marked with the date it started. */
@@ -262,6 +262,16 @@ function apply_feed(array &$s, array $feed): void {
     }
     unset($c, $feed['titles'], $feed['ok']);
     usort($s['channels'], fn($x, $y) => strcasecmp($x['title'], $y['title']));
+    // Videos stay in the feed until you watch them, hide them or unfollow their channel: a refresh only adds and updates
+    $followed = array_flip(array_column($s['channels'], 'id')); $byVid = [];
+    foreach (array_merge($feed['items'], $s['feed']['items'] ?? []) as $v) {
+        if (isset($byVid[$v['vid']]) || !isset($followed[$v['channelId'] ?? ''])) continue;
+        if (!empty($s['watched'][$v['vid']]) || isset($s['dismissed'][$v['vid']])) continue;
+        $byVid[$v['vid']] = $v;
+    }
+    $items = array_values($byVid);
+    usort($items, fn($a, $b) => strcmp($b['published'] ?? '', $a['published'] ?? ''));
+    $feed['items'] = array_slice($items, 0, 600);
     $s['feed'] = $feed;
 }
 

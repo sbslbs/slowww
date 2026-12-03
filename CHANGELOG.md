@@ -7,7 +7,14 @@ All notable changes to slowww. Versions follow `MAJOR.MINOR.PATCH`; while the ma
 - A fourth rating, "okay" (a thumb on its side), for videos that were fine but nothing more; it counts only a little for your taste and tells Claude not to look for more of the same
 - Watch history is its own page under Stats, with a search; tap any video there to watch it again. Stats keeps the latest few
 - Once a video is rated, history shows just your rating; tap it or "…" to change it
-- Saved: "Unsave" and "Remove" are real buttons; an unsaved video can show up in Discover again
+- Calmer card buttons: the button you tap turns on in a light tint of the main color, a thin line runs out under it (tap again to undo), then the card fades away. No more undo boxes with a timer
+- Discover: Save and "× Not interested". Hovering Save fills the bookmark
+- Saved: the Saved button has a filled bookmark (hovering empties it) and removes the video; "…" has "Not interested", which also keeps it out of Discover
+- Continue watching: "…" has Rate, Save or Unsave, and Remove. A saved video you remove from Continue watching goes back to Saved, and a started video no longer shows up in both lists
+- Actions from a "…" menu take the card away at once, with a short note to undo
+- "Try channel" in a card's "…" menu for channels you don't follow
+- When a video from a channel you don't follow ends, a "Try channel" button sits next to "Go back"
+- Channel videos stay in Discover until you watch them, hide them with × or unfollow the channel; each refresh only adds new ones. Up to 10 recent videos are checked per channel (was 6)
 - Saving a video in Discover no longer shows its undo countdown in Saved as well
 
 ## 0.11.13 · 2026-12-03
