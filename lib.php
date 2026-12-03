@@ -2,7 +2,7 @@
 declare(strict_types=1);
 if (!defined('DL')) { http_response_code(404); exit; }
 
-const VERSION = '0.11.11';
+const VERSION = '0.11.12';
 const DEFAULT_REPO = '';   // e.g. 'yourname/slowww' — used when Settings → Updates is empty
 const DATA_DIR = __DIR__ . '/data';
 const STATE_FILE = DATA_DIR . '/state.php';
@@ -516,7 +516,7 @@ function taste_view(array $s): array {
         $score = max(0.5, $score);
         $item = ['id' => $g['id'], 'label' => $g['label'], 'themes' => array_values(array_filter($g['themes'], fn($t) => isset($T['themes'][$t]))), 'why' => $g['why'],
                  'score' => $score, 'since' => date('M Y', $g['first']), 'first' => $g['first'], 'born' => (int)($g['born'] ?? 1), 'last' => $g['last'], 'rounds' => $g['rounds'],
-                 'channels' => array_values(array_slice($g['ch'], 0, 8)), 'cids' => array_keys($g['ch']), 'nc' => count($g['ch']), 'nv' => count($g['vids']),
+                 'channels' => array_values(array_slice($g['ch'], 0, 8)), 'cids' => array_keys($g['ch']), 'vids' => array_values($g['vids']), 'nc' => count($g['ch']), 'nv' => count($g['vids']),
                  'queries' => array_map(fn($q) => ['q' => $q, 'up' => $sc[$q][0] ?? 0, 'down' => $sc[$q][1] ?? 0], $g['queries']),
                  'trend' => $r > $p * 1.25 + 5 ? 'rising' : ($p > 5 && $r < $p * 0.6 ? 'fading' : 'steady'),
                  'locked' => !empty($g['locked']), 'hidden' => !empty($g['hidden'])];

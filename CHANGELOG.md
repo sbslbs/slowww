@@ -2,6 +2,10 @@
 
 All notable changes to slowww. Versions follow `MAJOR.MINOR.PATCH`; while the major version is 0, anything can still change.
 
+## 0.11.12 · 2026-12-03
+
+- A video found for one of your micro-genres keeps that genre's color everywhere (Saved, Continue watching, Recently watched, the bars), not only in Discover and before watching
+
 ## 0.11.11 · 2026-12-02
 
 - Videos that aren't sorted into your taste yet get a grey dot in Discover and Saved, like unsorted time in the bars
