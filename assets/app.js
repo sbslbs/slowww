@@ -925,6 +925,8 @@ document.addEventListener('click', async e => {
   else if (ds.unchan) act('channelRemove', {id: ds.unchan});
   else if (ds.keep) act('channelKeep', {id: ds.keep});
 });
+// tapping the tab you're already on scrolls back to the top
+$('#nav').addEventListener('click', e => { const a = e.target.closest('a'); if (a && a.hash === (location.hash || '#feed')) { e.preventDefault(); window.scrollTo({top: 0, behavior: 'smooth'}); } });
 $('#pClose').onclick = () => P ? finish(false) : closePlayer();
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('#player').classList.contains('on') && !dlg.open) P ? finish(false) : closePlayer(); });
 document.addEventListener('mouseover', e => { const r = e.target.closest('.trow'); if (r) markGenre(r.dataset.gopen); });
