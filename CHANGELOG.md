@@ -2,6 +2,15 @@
 
 All notable changes to slowww. Versions follow `MAJOR.MINOR.PATCH`; while the major version is 0, anything can still change.
 
+## 0.12.1 · 2026-12-03
+
+- Continue watching: Save and Try channel are buttons on the card; "…" has Rate and Stop watching
+- Rate in Continue watching only rates: the thumbs appear in the card (Save and Try channel step aside), a round arrow closes them, and the video stays where it is
+- Saved: the button says Remove (the filled bookmark shows it's saved), and Try channel is a button on the card
+- A channel you're trying shows a filled Try channel button; tap it again to stop trying
+- Symbols next to every item in the "…" menus
+- The line under a tapped button runs 3 seconds instead of 5 (the undo note too), and no longer starts over when you switch tabs
+
 ## 0.12.0 · 2026-12-03
 
 - A fourth rating, "okay" (a thumb on its side), for videos that were fine but nothing more; it counts only a little for your taste and tells Claude not to look for more of the same
