@@ -2,6 +2,13 @@
 
 All notable changes to slowww. Versions follow `MAJOR.MINOR.PATCH`; while the major version is 0, anything can still change.
 
+## 0.12.3 · 2026-12-04
+
+- Saving or removing a video: the line runs only where you tapped; in the other list the video is already there as a normal card
+- Continue watching: Save works like the other buttons (the line, then it says Remove), and Stop watching moves a saved video to Saved right away
+- Lists no longer flicker when they're redrawn, for example when a channel gets its trying flag
+- Captions start off; YouTube's CC button still turns them on
+
 ## 0.12.2 · 2026-12-04
 
 - Try channel has a new symbol, a little flag like the one on a first bike
