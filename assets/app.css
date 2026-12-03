@@ -110,8 +110,9 @@ h4{margin:0 0 10px;font-size:18px}
 .menu button{border:0;text-align:left;border-radius:6px;padding:10px 12px;min-height:40px;display:flex;justify-content:space-between;gap:12px}
 .menu button:hover{background:var(--soft)}
 .menu button span{color:var(--hl)}
+.menu button.mi{justify-content:flex-start;align-items:center;gap:10px}.menu .mi span{color:inherit}.menu .mi svg{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 .menu.stack{min-width:250px}.menu.stack button{flex-direction:column;align-items:flex-start;gap:2px}.menu.stack button span{color:var(--mute);font-size:13px}
-.acts .more{margin-left:auto}
+.acts .more,.acts .rateback{margin-left:auto}.card .acts .rate{align-self:stretch;margin:0 auto}.card .acts .rate+.rateback{margin-left:0}.card .acts .rate .vote{min-height:0;padding-top:0;padding-bottom:0} /* thumbs in a card: as tall as the buttons beside them */
 .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:24px}
 .stat{background:var(--soft);border-radius:10px;padding:14px}
 .stat b{display:block;font-size:30px;font-stretch:115%;line-height:1.1}
@@ -221,9 +222,9 @@ button.icon svg.i{fill:none}
 .filters{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 14px}
 .fchip{display:inline-flex;align-items:center;gap:0}
 .act.on svg path,.act[data-later]:hover svg path{fill:currentColor} /* the bookmark fills when saved; hovering shows what a tap does */
-.act.on[data-unsave]:hover svg path{fill:none}
-.act .disc{fill:none;transition:fill .15s}.act.on .disc,.act[data-follow]:hover .disc{fill:currentColor} /* Try channel: the circle fills, the plus is cut out of it */
-.act.on .mark,.act[data-follow]:hover .mark{stroke:var(--b,#1c1c1c)}#player .act{--b:#1c1c1c}#player .act.active{--b:color-mix(in srgb,var(--hl) 14%,#1c1c1c);background:var(--b);color:var(--hl);border-color:color-mix(in srgb,var(--hl) 40%,#1c1c1c)}
+.act.on[data-unsave]:hover svg path,.act.on[data-savetoggle]:hover svg path{fill:none}.act[data-savetoggle]:not(.on):hover svg path{fill:currentColor}
+.act .disc{fill:none;transition:fill .15s}.act.on .disc,.act[data-follow]:hover .disc{fill:currentColor}.act.on[data-untry]:hover .disc{fill:none}.act.on[data-untry]:hover .mark{stroke:currentColor} /* Try channel: the circle fills, the plus is cut out of it */
+.act.on .mark,.act[data-follow]:hover .mark{stroke:var(--b,var(--bg))}.act.active{--b:var(--hl-soft)}#player .act{--b:#1c1c1c}#player .act.active{--b:color-mix(in srgb,var(--hl) 14%,#1c1c1c);background:var(--b);color:var(--hl);border-color:color-mix(in srgb,var(--hl) 40%,#1c1c1c)}
 .act.active{color:var(--hl);background:var(--hl-soft);border-color:color-mix(in srgb,var(--hl) 35%,var(--bg))} /* a tapped secondary button: a light tint of the main color, so it never looks like Watch */
 .act.pending{position:relative;overflow:hidden}
 .act .countdown{height:3px;background:currentColor;opacity:.75}
