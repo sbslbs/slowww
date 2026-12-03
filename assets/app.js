@@ -698,9 +698,9 @@ function flush() {
   const secs = pending; pending = 0;
   let dur = 0; try { dur = Math.round(P.getDuration()) || 0; } catch (e) {}
   if (dur && !cur.dur) cur.dur = dur;
-  api('watch', {vid: cur.vid, secs, d: today(), sid, t: cur.title, c: cur.channel || '', cid: cur.channelId || '', dur: cur.dur || dur, intent, ...(ixy ? {ix: ixy[0], iy: ixy[1]} : {}), pos: curPos()}).catch(() => { pending += secs; });
-  const he = S.history.slice(0, 30).find(h => h.sid === sid); // the same entry the server keeps, so lists and bars don't wait for a reload
-  if (he) he.secs += secs; else S.history.unshift({sid, vid: cur.vid, title: cur.title, channel: cur.channel || '', cid: cur.channelId || '', date: today(), at: Math.round(Date.now() / 1000), secs, intent, ...(ixy ? {ix: ixy[0], iy: ixy[1]} : {})});
+  api('watch', {vid: cur.vid, secs, d: today(), sid, t: cur.title, c: cur.channel || '', cid: cur.channelId || '', g: cur.g || '', dur: cur.dur || dur, intent, ...(ixy ? {ix: ixy[0], iy: ixy[1]} : {}), pos: curPos()}).catch(() => { pending += secs; });
+  const he = S.history.slice(0, 30).find(h => h.sid === sid && h.date === today()); // the same entry the server keeps, so lists and bars don't wait for a reload
+  if (he) he.secs += secs; else S.history.unshift({sid, vid: cur.vid, title: cur.title, channel: cur.channel || '', cid: cur.channelId || '', date: today(), at: Math.round(Date.now() / 1000), secs, intent, ...(cur.g ? {g: cur.g} : {}), ...(ixy ? {ix: ixy[0], iy: ixy[1]} : {})});
   if (!isWatched(cur.vid)) { S.started = S.started && !Array.isArray(S.started) ? S.started : {}; S.started[cur.vid] = {vid: cur.vid, title: cur.title, channel: cur.channel || '', channelId: cur.channelId || '', dur: cur.dur || dur, at: Date.now() / 1000}; }
 }
 async function play(vid) {

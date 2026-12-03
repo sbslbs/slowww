@@ -2,6 +2,12 @@
 
 All notable changes to slowww. Versions follow `MAJOR.MINOR.PATCH`; while the major version is 0, anything can still change.
 
+## 0.11.13 · 2026-12-03
+
+- A session that runs past midnight continues as a new entry for the new day, so day totals, bars and Recently watched agree; an earlier session that crossed midnight is split once
+- Videos remember the micro-genre they were found for when you save, start or watch them, so they keep their color after Discover moves on
+- The leftover data of the old Learn list is removed
+
 ## 0.11.12 · 2026-12-03
 
 - A video found for one of your micro-genres keeps that genre's color everywhere (Saved, Continue watching, Recently watched, the bars), not only in Discover and before watching

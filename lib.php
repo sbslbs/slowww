@@ -2,7 +2,7 @@
 declare(strict_types=1);
 if (!defined('DL')) { http_response_code(404); exit; }
 
-const VERSION = '0.11.12';
+const VERSION = '0.11.13';
 const DEFAULT_REPO = '';   // e.g. 'yourname/slowww' — used when Settings → Updates is empty
 const DATA_DIR = __DIR__ . '/data';
 const STATE_FILE = DATA_DIR . '/state.php';
@@ -25,8 +25,7 @@ function defaults(): array {
             'discoverSize' => 12, 'model' => 'claude-sonnet-5-5', 'myChannel' => '', 'interests' => '', 'timezone' => '', 'updateRepo' => '', 'palette' => 'ultramarine', 'appearance' => 'auto', 'autoUpdate' => false,
         ],
         'channels' => [], 'ignoredSubs' => [], 'watchlist' => [],
-        'learn' => [],
-        'watched' => [], 'dismissed' => [], 'pos' => [], 'started' => [], 'learnLog' => [], 'ratings' => [], 'days' => [], 'history' => [], 'votes' => [], 'chanSeen' => [],
+        'watched' => [], 'dismissed' => [], 'pos' => [], 'started' => [], 'ratings' => [], 'days' => [], 'history' => [], 'votes' => [], 'chanSeen' => [],
         'feed' => ['at' => 0, 'items' => [], 'fails' => 0],
         'discover' => ['at' => 0, 'items' => [], 'queries' => [], 'avoid' => [], 'via' => ''],
         // words on the "why are you watching" field, one list per corner; Claude freshens them each round
@@ -668,17 +667,20 @@ function rate_log(array &$s, string $vid, string $kind, string $t, string $c, st
 
 /** Seconds watched per day and theme over the last 15 days, worked out from the history and the register. */
 function watch_by_theme(array $s): array {
-    $byVid = $byCid = $byName = [];
-    foreach ($s['taste']['genres'] ?? [] as $g) {
+    $byG = $byVid = $byCid = $byName = [];
+    foreach ($s['taste']['genres'] ?? [] as $gid => $g) {
         if (!empty($g['hidden']) || !empty($g['archived']) || empty($g['themes'])) continue;
         $t = implode('+', array_slice($g['themes'], 0, 2)); // a micro-genre in two themes counts as a mix of both
+        $byG[$g['id'] ?? $gid] = $t;
         foreach ($g['vids'] ?? [] as $v) $byVid[$v] ??= $t;
         foreach ($g['ch'] ?? [] as $cid => $name) { $byCid[$cid] ??= $t; $byName[mb_strtolower((string)$name)] ??= $t; }
     }
+    $vg = []; // the genre a video was found for, from Discover, Saved and Continue watching
+    foreach (array_merge($s['discover']['items'] ?? [], $s['watchlist'] ?? [], array_values($s['started'] ?? [])) as $v) if (!empty($v['g']) && isset($byG[$v['g']])) $vg[$v['vid']] ??= $byG[$v['g']];
     $since = date('Y-m-d', time() - 15 * 86400); $out = [];
     foreach ($s['history'] as $h) {
         if (($h['date'] ?? '') < $since) continue;
-        $t = $byVid[$h['vid'] ?? ''] ?? $byCid[$h['cid'] ?? ''] ?? $byName[mb_strtolower($h['channel'] ?? '')] ?? '';
+        $t = $byG[$h['g'] ?? ''] ?? $byVid[$h['vid'] ?? ''] ?? $vg[$h['vid'] ?? ''] ?? $byCid[$h['cid'] ?? ''] ?? $byName[mb_strtolower($h['channel'] ?? '')] ?? '';
         $out[$h['date']][$t] = ($out[$h['date']][$t] ?? 0) + (int)$h['secs'];
     }
     return $out;
@@ -800,6 +802,8 @@ function backfill_history(array $s): void {
 
 // Files and folders earlier versions shipped that are no longer used. The updater only adds and
 // replaces files, so the version that retires something removes it once after it's installed.
+const DAY_RE = '/^\d{4}-\d{2}-\d{2}$/';
+
 const RETIRED = ['icons', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'];
 
 function cleanup_retired(array $s): void {
@@ -809,7 +813,33 @@ function cleanup_retired(array $s): void {
         if (is_link($p)) continue;
         try { if (is_dir($p)) rrmdir($p); elseif (is_file($p)) @unlink($p); } catch (Throwable) {}
     }
-    mutate(function (array &$s) { $s['update']['cleaned'] = VERSION; });
+    mutate(function (array &$s) { repair_once($s); $s['update']['cleaned'] = VERSION; });
+}
+
+// One-time data repairs, run with the cleanup above once per version (each repair checks itself, so running it again changes nothing)
+function repair_once(array &$s): void {
+    unset($s['learn'], $s['learnLog']); // the Learn list was removed in 0.8
+    // Sessions that ran past midnight used to stay whole on their first day, while the day totals moved on.
+    // Move the part after midnight to a new entry for the next day: what the first day has too much and the next day too little.
+    try { $tz = new DateTimeZone(($s['settings']['timezone'] ?? '') ?: date_default_timezone_get()); } catch (Throwable) { $tz = new DateTimeZone('UTC'); }
+    $sum = [];
+    foreach ($s['history'] as $h) $sum[$h['date'] ?? ''] = ($sum[$h['date'] ?? ''] ?? 0) + (int)($h['secs'] ?? 0);
+    $out = [];
+    foreach ($s['history'] as $h) {
+        $d = $h['date'] ?? ''; $at = (int)($h['at'] ?? 0);
+        if ($at && preg_match(DAY_RE, $d)) {
+            $mid = (new DateTimeImmutable($d . ' 00:00', $tz))->modify('+1 day'); $next = $mid->format('Y-m-d'); $m = $mid->getTimestamp();
+            $after = $at + (int)$h['secs'] - $m;
+            $over = $sum[$d] - (int)($s['days'][$d]['w'] ?? 0); $under = (int)($s['days'][$next]['w'] ?? 0) - ($sum[$next] ?? 0);
+            if ($at < $m && $after > 0 && $over > 0 && $under > 0) {
+                $move = min((int)$h['secs'] - 1, $over, $under); // the day totals say how much ran past midnight; pauses make the clock alone unreliable
+                $out[] = ['date' => $next, 'at' => $m, 'secs' => $move] + $h; // newer first, like the rest of the history
+                $h['secs'] -= $move; $sum[$d] -= $move; $sum[$next] = ($sum[$next] ?? 0) + $move;
+            }
+        }
+        $out[] = $h;
+    }
+    $s['history'] = array_slice($out, 0, 400);
 }
 
 function rrmdir(string $d): void {
