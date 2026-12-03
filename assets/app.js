@@ -85,10 +85,17 @@ const rateBtns = (v, src) => `<button class="act" data-seen="${esc(v.vid)}" data
 /* Discover: channel videos and picks in one list, ordered by when they arrived.
  * Channel videos arrive when they're published; picks arrive with their round and are spread over
  * the following week (strongest first), so they mix in with new uploads instead of piling up on top. */
+// a video's micro-genres, the same way everywhere (cards, bars, lists, the sheet): the genre it was found for,
+// the genre Claude filed the video itself under, the genre of the same video in Discover, then its channel's genres
 function genresOf(v) {
-  const G = S.taste.genres;
-  if (v.g && G.some(g => g.id === v.g)) return [v.g];
-  return v.channelId ? G.filter(g => (g.cids || []).includes(v.channelId)).map(g => g.id) : [];
+  const G = S.taste.genres, ok = id => id && G.some(g => g.id === id);
+  if (ok(v.g)) return [v.g];
+  const byVid = v.vid ? G.filter(g => (g.vids || []).includes(v.vid)) : [];
+  if (byVid.length) return byVid.map(g => g.id);
+  const d = v.vid && S.discover.items.find(x => x.vid === v.vid && ok(x.g));
+  if (d) return [d.g];
+  const cid = v.channelId || cidOf({cid: v.cid, channel: v.channel});
+  return cid ? G.filter(g => (g.cids || []).includes(cid)).map(g => g.id) : [];
 }
 const tagThemes = v => { const gs = genresOf(v); return {...v, _g: gs, _t: [...new Set(gs.flatMap(id => (S.taste.genres.find(g => g.id === id) || {themes: []}).themes))]}; };
 // theme chips, then micro-genre chips once a theme is picked; a picked chip hides its siblings until it's tapped again
@@ -524,7 +531,7 @@ function themeSplit(k) {
   if (!sum) return [['', w]];
   // in the order you watched: history is newest first, the video playing right now comes last
   const order = [];
-  S.history.filter(h => h.date === k).reverse().forEach(h => { const t = videoTheme({channelId: cidOf(h), g: h.g}); if (!order.includes(t)) order.push(t); });
+  S.history.filter(h => h.date === k).reverse().forEach(h => { const t = videoTheme({vid: h.vid, channelId: cidOf(h), g: h.g}); if (!order.includes(t)) order.push(t); });
   if (P && cur && k === today()) { const t = videoTheme(cur); if (!order.includes(t)) order.push(t); }
   const pos = t => { const i = order.indexOf(t); return i < 0 ? 99 : i; };
   return src.sort((a, c) => pos(a[0]) - pos(c[0]) || c[1] - a[1]).map(([t, v]) => [t, v / sum * w]); // scaled to the day's tracked total
@@ -560,7 +567,7 @@ function recentHtml() {
   const hhmm = at => new Date(at * 1000).toLocaleTimeString('en-GB', {hour: '2-digit', minute: '2-digit'});
   return recentDays().map(d => `<div class="dayh"><b>${d.date === t0 ? 'Today' : d.date === t1 ? 'Yesterday' : fmt(d.date)}</b>${d.date === t0 || d.date === t1 ? `<span>${fmt(d.date)}</span>` : ''}</div>
     ${d.items.map(it => `<div class="rw"><div class="rt" title="${esc(it.title)}">${esc(it.title)}</div>
-      <div class="rc"><i style="background:${themeColor(videoTheme({channelId: it.cid || '', g: it.g}))}"></i><span>${esc(it.channel)}</span><em>· ${Math.max(1, mins(it.secs))} min</em></div>
+      <div class="rc"><i style="background:${themeColor(videoTheme({vid: it.vid, channelId: it.cid || '', g: it.g}))}"></i><span>${esc(it.channel)}</span><em>· ${Math.max(1, mins(it.secs))} min</em></div>
       ${sessLines(it.sess, hhmm)}
       ${voteBtns(it)}</div>`).join('')}`).join('');
 }
@@ -579,7 +586,7 @@ function recent() {
 }
 function daySegments(k) {
   const w = day(k).w; if (!w) return [];
-  const hs = S.history.filter(h => h.date === k).reverse().map(h => ({vid: h.vid, title: h.title, t: videoTheme({channelId: cidOf(h), g: h.g}), secs: h.secs}));
+  const hs = S.history.filter(h => h.date === k).reverse().map(h => ({vid: h.vid, title: h.title, t: videoTheme({vid: h.vid, channelId: cidOf(h), g: h.g}), secs: h.secs}));
   if (P && cur && pending && k === today()) hs.push({vid: cur.vid, title: cur.title, t: videoTheme(cur), secs: pending});
   const sum = hs.reduce((a, h) => a + h.secs, 0);
   if (!sum || sum < w * 0.9) return themeSplit(k);
@@ -657,7 +664,7 @@ function whyBox(last) {
    <div class="whylist">${Object.entries(by).sort((a, c) => c[1] - a[1]).map(([k, v]) => `<div class="chan"><span>${esc(k)}</span><span class="info">${mins(v)} min</span></div>`).join('')}</div></div></section>`;
 }
 // the theme a video belongs to, if the taste map knows it (a pick's micro-genre, or its channel)
-const videoTheme = v => { const G = S.taste.genres, g = (v.g && G.find(x => x.id === v.g)) || G.find(x => (x.cids || []).includes(v.channelId)); return g ? g.themes.slice(0, 2).join('+') : ''; };
+const videoTheme = v => { const id = genresOf(v)[0], g = id && S.taste.genres.find(x => x.id === id); return g ? g.themes.slice(0, 2).join('+') : ''; };
 // today's time by theme, then a video's minutes as a block that grows in (what it will add before, what it added after); the budget is marked on the bar
 function budgetRead(base, add, vt) {
   const vc = vt ? themeColor(vt.split('+')[0]) : 'var(--mute)';
