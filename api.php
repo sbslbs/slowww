@@ -151,11 +151,11 @@ try {
 
         'vote' => (function () use ($in, $state) {
             mutate(function (array &$s) use ($in) {
-                $vid = str_clean($in['vid'] ?? '', 11); $v = (int)($in['v'] ?? 0);
-                if ($v === 0) { unset($s['votes'][$vid]); $s['ratings'] = array_values(array_filter($s['ratings'], fn($r) => !($r['vid'] === $vid && in_array($r['kind'], ['love', 'up', 'down'], true)))); return; }
-                $v = $v > 1 ? 2 : ($v > 0 ? 1 : -1); // 2 = really good
+                $vid = str_clean($in['vid'] ?? '', 11); $v = (float)($in['v'] ?? 0);
+                if ($v == 0) { unset($s['votes'][$vid]); $s['ratings'] = array_values(array_filter($s['ratings'], fn($r) => !($r['vid'] === $vid && in_array($r['kind'], ['love', 'up', 'mid', 'down'], true)))); return; }
+                $v = $v > 1 ? 2 : ($v >= 1 ? 1 : ($v > 0 ? 0.5 : -1)); // 2 = really good, 0.5 = okay
                 $s['votes'][$vid] = ['v' => $v, 't' => str_clean($in['t'] ?? ''), 'c' => str_clean($in['c'] ?? '', 200), 'cid' => str_clean($in['cid'] ?? '', 40), 'q' => str_clean($in['q'] ?? '', 120), 'at' => time()];
-                rate_log($s, $vid, [2 => 'love', 1 => 'up', -1 => 'down'][$v], str_clean($in['t'] ?? ''), str_clean($in['c'] ?? '', 200), 'player');
+                rate_log($s, $vid, $v == 0.5 ? 'mid' : [2 => 'love', 1 => 'up', -1 => 'down'][(int)$v], str_clean($in['t'] ?? ''), str_clean($in['c'] ?? '', 200), 'player');
                 if (count($s['votes']) > 1500) { uasort($s['votes'], fn($a, $b) => $b['at'] <=> $a['at']); $s['votes'] = array_slice($s['votes'], 0, 1200, true); }
             });
             return $state();
@@ -199,13 +199,13 @@ try {
 
         'rate' => (function () use ($in, $state) {
             $kind = (string)($in['kind'] ?? '');
-            if (!in_array($kind, ['hidden', 'seen', 'seen-love', 'seen-up', 'seen-down'], true)) throw new RuntimeException('Unknown rating.');
+            if (!in_array($kind, ['hidden', 'seen', 'seen-love', 'seen-up', 'seen-mid', 'seen-down'], true)) throw new RuntimeException('Unknown rating.');
             mutate(function (array &$s) use ($in, $kind) {
                 $vid = str_clean($in['vid'] ?? '', 11);
                 $t = str_clean($in['t'] ?? ''); $c = str_clean($in['c'] ?? '', 200);
                 if ($kind === 'hidden') $s['dismissed'][$vid] = ['t' => $t, 'c' => $c, 'at' => time()];
                 else { $s['watched'][$vid] = true; unset($s['pos'][$vid], $s['started'][$vid]); }
-                $sv = ['seen-love' => 2, 'seen-up' => 1, 'seen-down' => -1][$kind] ?? 0;
+                $sv = ['seen-love' => 2, 'seen-up' => 1, 'seen-mid' => 0.5, 'seen-down' => -1][$kind] ?? 0;
                 if ($sv)
                     $s['votes'][$vid] = ['v' => $sv, 't' => $t, 'c' => $c, 'cid' => str_clean($in['cid'] ?? '', 40), 'q' => str_clean($in['q'] ?? '', 120), 'at' => time()];
                 rate_log($s, $vid, $kind, $t, $c, (string)($in['src'] ?? ''));

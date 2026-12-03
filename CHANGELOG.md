@@ -2,6 +2,14 @@
 
 All notable changes to slowww. Versions follow `MAJOR.MINOR.PATCH`; while the major version is 0, anything can still change.
 
+## 0.12.0 · 2026-12-03
+
+- A fourth rating, "okay" (a thumb on its side), for videos that were fine but nothing more; it counts only a little for your taste and tells Claude not to look for more of the same
+- Watch history is its own page under Stats, with a search; tap any video there to watch it again. Stats keeps the latest few
+- Once a video is rated, history shows just your rating; tap it or "…" to change it
+- Saved: "Unsave" and "Remove" are real buttons; an unsaved video can show up in Discover again
+- Saving a video in Discover no longer shows its undo countdown in Saved as well
+
 ## 0.11.13 · 2026-12-03
 
 - A session that runs past midnight continues as a new entry for the new day, so day totals, bars and Recently watched agree; an earlier session that crossed midnight is split once
