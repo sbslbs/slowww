@@ -24,7 +24,6 @@ $in = json_decode((string)file_get_contents('php://input'), true) ?: [];
 set_time_limit(200);
 ignore_user_abort(true);
 
-const DAY_RE = '/^\d{4}-\d{2}-\d{2}$/';
 $state = fn() => ['state' => client_state(load_state())];
 
 try {
@@ -119,6 +118,7 @@ try {
                 $it = (array)$in['item'];
                 $v = ['vid' => str_clean($it['vid'] ?? '', 11), 'title' => str_clean($it['title'] ?? '', 300), 'channel' => str_clean($it['channel'] ?? '', 200),
                       'channelId' => str_clean($it['channelId'] ?? '', 40), 'dur' => (int)($it['dur'] ?? 0), 'published' => str_clean($it['published'] ?? '', 40), 'why' => str_clean($it['why'] ?? '', 300)];
+                if (($g = str_clean($it['g'] ?? '', 60)) !== '') $v['g'] = $g; // the micro-genre it was found for, so it keeps its color after Discover moves on
             } else {
                 $p = parse_video((string)($in['url'] ?? ''));
                 if (!$p) throw new RuntimeException("That doesn't look like a YouTube video link.");
@@ -173,14 +173,16 @@ try {
                     $old = $s['started'][$vid] ?? [];
                     $s['started'][$vid] = ['vid' => $vid, 'title' => str_clean($in['t'] ?? ($old['title'] ?? '')), 'channel' => str_clean($in['c'] ?? ($old['channel'] ?? ''), 200),
                         'channelId' => str_clean($in['cid'] ?? ($old['channelId'] ?? ''), 40), 'dur' => max((int)($in['dur'] ?? 0), (int)($old['dur'] ?? 0)), 'at' => time()];
+                    if (($g = str_clean($in['g'] ?? ($old['g'] ?? ''), 60)) !== '') $s['started'][$vid]['g'] = $g;
                     if (count($s['started']) > 60) { uasort($s['started'], fn($a, $b) => $b['at'] <=> $a['at']); $s['started'] = array_slice($s['started'], 0, 50, true); }
                 }
                 $cid = str_clean($in['cid'] ?? '', 40);
                 if ($cid !== '') { $s['chanSeen'][$cid] = time(); if (count($s['chanSeen']) > 600) { arsort($s['chanSeen']); $s['chanSeen'] = array_slice($s['chanSeen'], 0, 500, true); } }
                 $sid = str_clean($in['sid'] ?? '', 40);
                 $ic = isset($in['ix'], $in['iy']) && is_numeric($in['ix']) && is_numeric($in['iy']) ? ['ix' => round(max(-1, min(1, (float)$in['ix'])), 2), 'iy' => round(max(-1, min(1, (float)$in['iy'])), 2)] : [];
-                foreach (array_slice(array_keys($s['history']), 0, 30) as $i) if (($s['history'][$i]['sid'] ?? '') === $sid) { $s['history'][$i]['secs'] += $secs; if ($ic) $s['history'][$i] = $ic + $s['history'][$i]; if (!empty($in['intent'])) $s['history'][$i]['intent'] = str_clean($in['intent'], 60); return; }
-                array_unshift($s['history'], ['sid' => $sid, 'vid' => str_clean($in['vid'] ?? '', 11), 'title' => str_clean($in['t'] ?? ''), 'channel' => str_clean($in['c'] ?? '', 200), 'cid' => str_clean($in['cid'] ?? '', 40), 'date' => $d, 'at' => time(), 'secs' => $secs, 'intent' => str_clean($in['intent'] ?? '', 60)] + $ic);
+                // a session continues in its entry for the same day; after midnight it gets a new entry for the new day
+                foreach (array_slice(array_keys($s['history']), 0, 30) as $i) if (($s['history'][$i]['sid'] ?? '') === $sid && ($s['history'][$i]['date'] ?? '') === $d) { $s['history'][$i]['secs'] += $secs; if ($ic) $s['history'][$i] = $ic + $s['history'][$i]; if (!empty($in['intent'])) $s['history'][$i]['intent'] = str_clean($in['intent'], 60); return; }
+                array_unshift($s['history'], ['sid' => $sid, 'vid' => str_clean($in['vid'] ?? '', 11), 'title' => str_clean($in['t'] ?? ''), 'channel' => str_clean($in['c'] ?? '', 200), 'cid' => str_clean($in['cid'] ?? '', 40), 'date' => $d, 'at' => time(), 'secs' => $secs, 'intent' => str_clean($in['intent'] ?? '', 60)] + $ic + (($g = str_clean($in['g'] ?? '', 60)) !== '' ? ['g' => $g] : []));
                 $s['history'] = array_slice($s['history'], 0, 400);
             });
             return ['ok' => 1];
@@ -258,7 +260,7 @@ try {
             $d = (array)($in['data'] ?? []);
             if (!$d) throw new RuntimeException('Not a valid backup file.');
             mutate(function (array &$s) use ($d) {
-                foreach (['channels', 'ignoredSubs', 'watchlist', 'learn', 'learnLog', 'ratings', 'watched', 'pos', 'started', 'days', 'history', 'votes', 'feed', 'discover', 'persona', 'taste'] as $k) if (isset($d[$k]) && is_array($d[$k])) $s[$k] = $d[$k];
+                foreach (['channels', 'ignoredSubs', 'watchlist', 'ratings', 'watched', 'pos', 'started', 'days', 'history', 'votes', 'feed', 'discover', 'persona', 'taste'] as $k) if (isset($d[$k]) && is_array($d[$k])) $s[$k] = $d[$k];
                 if (isset($d['dismissed']) && is_array($d['dismissed'])) foreach ($d['dismissed'] as $vid => $x) $s['dismissed'][$vid] = is_array($x) ? $x : ['t' => '', 'c' => '', 'at' => 0];
                 foreach (['budget', 'hardStop', 'minDur', 'maxAge', 'feedSize', 'discoverSize', 'model', 'myChannel', 'interests', 'timezone'] as $k) if (isset($d['settings'][$k])) $s['settings'][$k] = $d['settings'][$k];
                 foreach (['budget', 'hardStop', 'minDur', 'maxAge', 'feedSize'] as $k) if (isset($d[$k]) && !is_array($d[$k])) $s['settings'][$k] = $d[$k]; // v1 backups
