@@ -2,7 +2,7 @@
 declare(strict_types=1);
 if (!defined('DL')) { http_response_code(404); exit; }
 
-const VERSION = '0.15.2';
+const VERSION = '0.15.3';
 const DEFAULT_REPO = '';   // e.g. 'yourname/slowww' — used when Settings → Updates is empty
 const DATA_DIR = __DIR__ . '/data';
 const STATE_FILE = DATA_DIR . '/state.php';
@@ -564,7 +564,9 @@ function apply_taste(array &$s, array $plan, bool $resort = false): array {
     $cap = $first ? ['themes' => 6, 'genres' => 18, 'merge' => 0, 'seeds' => 3, 'renames' => 99]
         : ($resort ? ['themes' => 0, 'genres' => 3, 'merge' => 3, 'seeds' => 3, 'renames' => 5, 'moves' => 30] : ['themes' => 2, 'genres' => 3, 'merge' => 2, 'seeds' => 3, 'renames' => 99]);
     $born = $resort ? $T['round'] : $T['round'] + 1; // a re-sort happens between rounds
-    $d = $plan['taste'] ?? []; $log = ['new' => [], 'merged' => [], 'themes' => [], 'seeds' => [], 'promoted' => [], 'moved' => [], 'renamed' => [], 'loose' => []];
+    $d = $plan['taste'] ?? []; $log = ['new' => [], 'merged' => [], 'themes' => [], 'seeds' => [], 'promoted' => [], 'moved' => [], 'renamed' => [], 'loose' => [],
+        // the same changes by id: names change with a rename, ids never do, so the history keeps its colors
+        'ids' => ['new' => [], 'seeds' => [], 'promoted' => [], 'renamed' => [], 'merged' => [], 'themes' => []]];
     $live = function ($id) use (&$T) { return is_string($id) && $id !== '' && isset($T['genres'][$id]['status']) && $T['genres'][$id]['status'] !== 'archived'; };
     $validThemes = function ($ts) use (&$T) { return array_values(array_slice(array_unique(array_filter(array_map('strval', (array)$ts), function ($t) use (&$T) { return isset($T['themes'][$t]); })), 0, 2)); };
 
@@ -576,7 +578,7 @@ function apply_taste(array &$s, array $plan, bool $resort = false): array {
         while (isset($T['themes'][$id])) $id .= '-2';
         $ci = 0; while (in_array($ci, array_column($T['themes'], 'ci'), true)) $ci++; // first free position
         $T['themes'][$id] = ['id' => $id, 'label' => $label, 'ci' => $ci, 'since' => $now];
-        $log['themes'][] = $label;
+        $log['themes'][] = $label; $log['ids']['themes'][] = $id;
     }
     // A reference's first assignment in this reply replaces where it was before (a loose fit, or its place before a re-sort);
     // further ones add to it, up to 2 micro-genres. Loose fits are marked per genre; a seed is never a loose fit.
@@ -627,12 +629,12 @@ function apply_taste(array &$s, array $plan, bool $resort = false): array {
                              'why' => str_clean($g['why'] ?? '', 300), 'ch' => [], 'vids' => [], 'loose' => [], 'queries' => [], 'locked' => false, 'hidden' => false] + ($seed ? ['seed' => true] : []);
         foreach ($evid as $r) $assign($r, [$id]);
         $T['genres'][$id]['touched'] = true;
-        $log[$seed ? 'seeds' : 'new'][] = $label;
+        $log[$seed ? 'seeds' : 'new'][] = $label; $log['ids'][$seed ? 'seeds' : 'new'][] = $id;
     }
     foreach ($d['genres_update'] ?? [] as $u) {
         $id = (string)($u['id'] ?? ''); if (!$live($id)) continue;
         $g = &$T['genres'][$id];
-        if (!empty($u['label']) && empty($g['locked']) && ($nl = strtolower(str_clean($u['label'], 60))) !== $g['label'] && count($log['renamed']) < $cap['renames']) { $log['renamed'][] = $g['label'] . ' → ' . $nl; $g['label'] = $nl; }
+        if (!empty($u['label']) && empty($g['locked']) && ($nl = strtolower(str_clean($u['label'], 60))) !== $g['label'] && count($log['renamed']) < $cap['renames']) { $log['renamed'][] = $g['label'] . ' → ' . $nl; $log['ids']['renamed'][] = $id; $g['label'] = $nl; }
         if (!empty($u['themes']) && empty($g['locked'])) { $th = $validThemes($u['themes']); if ($th) $g['themes'] = $th; }
         if (!empty($u['why'])) $g['why'] = str_clean($u['why'], 300);
         unset($g);
@@ -646,7 +648,7 @@ function apply_taste(array &$s, array $plan, bool $resort = false): array {
         $T['genres'][$into]['loose'] = array_values(array_unique(array_merge($T['genres'][$into]['loose'] ?? [], $T['genres'][$from]['loose'] ?? [])));
         $T['genres'][$from]['status'] = 'archived'; $T['genres'][$from]['mergedInto'] = $into; $T['genres'][$from]['until'] = $now;
         foreach ($T['videos'] as &$v) { foreach (['g', 'loose'] as $k) if (isset($v[$k])) $v[$k] = array_values(array_unique(array_map(fn($x) => $x === $from ? $into : $x, $v[$k]))); } unset($v);
-        $log['merged'][] = $T['genres'][$from]['label'] . ' → ' . $T['genres'][$into]['label'];
+        $log['merged'][] = $T['genres'][$from]['label'] . ' → ' . $T['genres'][$into]['label']; $log['ids']['merged'][] = [$from, $into];
     }
     $glabel = fn($ids) => implode(' + ', array_map(fn($id) => $T['genres'][$id]['label'] ?? $id, $ids));
     foreach ($d['assign'] ?? [] as $a) {
@@ -668,7 +670,7 @@ function apply_taste(array &$s, array $plan, bool $resort = false): array {
     // A seed with a second member becomes a real micro-genre; its videos leave their loose places elsewhere.
     foreach ($T['genres'] as $id => &$g) {
         if (empty($g['seed']) || $g['status'] === 'archived' || count($g['vids']) + count($g['ch']) < 2) continue;
-        unset($g['seed']); $g['born'] = $born; $g['touched'] = true; $log['promoted'][] = $g['label'];
+        unset($g['seed']); $g['born'] = $born; $g['touched'] = true; $log['promoted'][] = $g['label']; $log['ids']['promoted'][] = $id;
         foreach ($g['vids'] as $vid) {
             foreach ($T['videos'][$vid]['loose'] ?? [] as $lg) if ($lg !== $id && isset($T['genres'][$lg])) { $T['genres'][$lg]['vids'] = array_values(array_diff($T['genres'][$lg]['vids'], [$vid])); $T['genres'][$lg]['loose'] = array_values(array_diff($T['genres'][$lg]['loose'] ?? [], [$vid])); }
             if (isset($T['videos'][$vid])) { $T['videos'][$vid]['g'] = array_values(array_diff($T['videos'][$vid]['g'], $T['videos'][$vid]['loose'] ?? [])); unset($T['videos'][$vid]['loose']); }
@@ -1175,6 +1177,30 @@ function cleanup_retired(array $s): void {
     mutate(function (array &$s) { repair_once($s); $s['update']['cleaned'] = VERSION; });
 }
 
+// History entries from before 0.15.3 name their micro-genres only by label. Work out the ids once: a label that was renamed later
+// is followed through the recorded renames to the genre it is now; merged genres keep their label on the archived genre.
+function history_ids(array &$T): void {
+    $byLabel = [];
+    foreach ($T['genres'] as $id => $g) if (($g['status'] ?? '') === 'archived') $byLabel[$g['label']] = $id;
+    foreach ($T['genres'] as $id => $g) if (($g['status'] ?? '') !== 'archived') $byLabel[$g['label']] = $id; // a live genre wins a shared name
+    $next = []; // old name → newer name
+    foreach ($T['log'] as $l) foreach ($l['renamed'] ?? [] as $r) { $p = explode(' → ', (string)$r, 2); if (count($p) === 2 && $p[0] !== '' && $p[1] !== '') $next[$p[0]] = $p[1]; }
+    $find = function (string $label) use ($byLabel, $next): string { for ($i = 0; $i < 20 && !isset($byLabel[$label]) && isset($next[$label]); $i++) $label = $next[$label]; return $byLabel[$label] ?? ''; };
+    $themeId = []; foreach ($T['themes'] as $id => $t) $themeId[$t['label']] = $id;
+    foreach ($T['log'] as &$l) {
+        foreach ($l['moved'] ?? [] as &$m) foreach (['from' => 'fg', 'to' => 'tg'] as $k => $ik) if (!isset($m[$ik])) $m[$ik] = array_values(array_filter(array_map($find, array_filter(explode(' + ', (string)($m[$k] ?? ''))))));
+        unset($m);
+        if (isset($l['ids'])) continue;
+        $ids = [];
+        foreach (['new', 'seeds', 'promoted'] as $k) $ids[$k] = array_map(fn($x) => $find((string)$x), $l[$k] ?? []);
+        $ids['renamed'] = array_map(fn($r) => $find(explode(' → ', (string)$r, 2)[1] ?? ''), $l['renamed'] ?? []);
+        $ids['merged'] = array_map(fn($r) => array_map($find, array_pad(explode(' → ', (string)$r, 2), 2, '')), $l['merged'] ?? []);
+        $ids['themes'] = array_map(fn($t) => $themeId[$t] ?? '', $l['themes'] ?? []);
+        $l['ids'] = $ids;
+    }
+    unset($l);
+}
+
 // One-time data repairs, run with the cleanup above once per version (each repair checks itself, so running it again changes nothing)
 function repair_once(array &$s): void {
     unset($s['taste']['snaps']); // the timeline replays strength from the history now
@@ -1187,6 +1213,7 @@ function repair_once(array &$s): void {
         foreach ($drop as $id) if (isset($T['genres'][$id])) { $T['genres'][$id]['vids'] = array_values(array_diff($T['genres'][$id]['vids'], [$vid])); $T['genres'][$id]['loose'] = array_values(array_diff($T['genres'][$id]['loose'] ?? [], [$vid])); }
     }
     unset($v, $T);
+    history_ids($s['taste']);
     unset($s['learn'], $s['learnLog']); // the Learn list was removed in 0.8
     // Sessions that ran past midnight used to stay whole on their first day, while the day totals moved on.
     // Move the part after midnight to a new entry for the next day: what the first day has too much and the next day too little.

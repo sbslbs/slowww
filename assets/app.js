@@ -609,28 +609,32 @@ function changeEntry(l) {
   const d = new Date(l.at * 1000).toLocaleDateString('en-GB', {day: 'numeric', month: 'short'});
   const dot = g => { if (!g) return '<i class="gdot" style="background:var(--unsorted)"></i>'; const c = g.themes.map(t => themeColor(t)); return `<i class="gdot" style="background:${c[1] ? `conic-gradient(${c[1]} 0 50%,${c[0]} 0 100%)` : c[0] || 'var(--unsorted)'}"></i>`; };
   const chip = g => `<span class="gchip">${dot(g)}${esc(g ? g.label : 'newcomer')}</span>`;
-  const gl = x => byLabel[x] || {label: x, themes: []};
-  const gsOf = (ids, labels) => { const gs = ids && ids.length ? ids.map(id => byId[id]).filter(Boolean) : (labels ? labels.split(' + ').map(gl) : []); return gs.length ? gs : [null]; };
+  // names as they were at the time, colors from the genre's id (an id never changes; older entries without ids go by name)
+  const ng = (label, id) => { const g = byId[id] || byLabel[label]; return label ? {label, themes: g ? g.themes : []} : g || null; };
+  const gl = x => ng(x);
+  const ids = l.ids || {}, at = (k, i) => (ids[k] || [])[i] || '';
+  const gsOf = (gids, labels) => { const ls = labels ? labels.split(' + ') : []; const gs = ls.length ? ls.map((x, i) => ng(x, (gids || [])[i])) : (gids || []).map(id => byId[id]).filter(Boolean); return gs.length ? gs : [null]; };
   const chips = (ids, labels) => gsOf(ids, labels).map(chip).join('');
   // from → to: the arrow sticks to the first target, so a narrow screen breaks the line before "→ to", never after the arrow
   const fromTo = (fs, ts) => `${fs.map(chip).join('')}<span class="to"><span class="nw"><span class="mva">→</span>${chip(ts[0])}</span>${ts.slice(1).map(chip).join('')}</span>`;
-  const pair = m => { const [a, b] = m.split(' → '); return fromTo([byLabel[a] || {label: a, themes: gl(b).themes}], [gl(b)]); };
+  const pair = (m, ia, ib) => { const [a, b] = m.split(' → '); const to = ng(b, ib); return fromTo([ia || byLabel[a] ? ng(a, ia) : {label: a, themes: to.themes}], [to]); };
   const rows = [];
   // three levels of lines: a day (solid), a kind of change within it (fainter, gs = group start), a channel within a kind (dotted, phones)
   const add = (k, items) => items.forEach((v, i) => rows.push(`<span class="hk${i ? '' : ' gs'}">${i ? '' : k}</span><span class="hv${i ? '' : ' gs'}">${v}</span>`)); // one row each
   const addAll = (k, items) => { if (items.length) rows.push(`<span class="hk gs">${k}</span><span class="hv gs">${items.join('')}</span>`); }; // all in one wrapping row
-  addAll('new theme', (l.themes || []).map(t => { const th = T.themes.find(x => x.label === t); return `<span class="gchip"><i class="gdot" style="background:${th ? themeColor(th.id) : 'var(--unsorted)'}"></i>${esc(t)}</span>`; }));
+  addAll('new theme', (l.themes || []).map((t, i) => { const th = T.themes.find(x => x.id === at('themes', i)) || T.themes.find(x => x.label === t); return `<span class="gchip"><i class="gdot" style="background:${th ? themeColor(th.id) : 'var(--unsorted)'}"></i>${esc(t)}</span>`; }));
   // A micro-genre made in a re-sort came out of the ones its new members left: show it as split from those
   const moved = l.moved || [], splits = [], fresh = [];
-  (l.new || []).forEach(n => { const from = [...new Set(moved.filter(m => (m.to || '').split(' + ').includes(n)).flatMap(m => (m.from || '').split(' + ')).filter(x => x && x !== n))];
-    if (l.kind === 'resort' && from.length) splits.push(fromTo(from.map(gl), [gl(n)])); else fresh.push(chip(gl(n))); });
+  (l.new || []).forEach((n, i) => { const from = [...new Set(moved.filter(m => (m.to || '').split(' + ').includes(n)).flatMap(m => (m.from || '').split(' + ')).filter(x => x && x !== n))];
+    if (l.kind === 'resort' && from.length) splits.push(fromTo(from.map(gl), [ng(n, at('new', i))])); else fresh.push(chip(ng(n, at('new', i)))); });
   addAll('new', fresh); add('split', splits);
-  add('merged', (l.merged || []).map(pair)); add('renamed', (l.renamed || []).map(pair));
+  add('merged', (l.merged || []).map((m, i) => { const p = (ids.merged || [])[i] || []; return pair(m, p[0], p[1]); }));
+  add('renamed', (l.renamed || []).map((m, i) => pair(m, at('renamed', i), at('renamed', i)))); // a rename keeps its id
   // moved and loose fits: a small list, each channel or video on one line with its genres (stacked on phones)
   const lst = (k, items) => { if (items.length) rows.push(`<span class="hk gs">${k}</span><div class="mvl gs">${items.join('')}</div>`); };
   lst('moved', moved.map(m => `<div class="mvr"><span class="mvt" title="${esc(m.t)}">${esc(m.t)}</span><span class="mvc">${fromTo(gsOf(m.fg, m.from), gsOf(m.tg, m.to))}</span></div>`));
   lst('loose fit', (l.loose || []).map(m => `<div class="mvr"><span class="mvt" title="${esc(m.t)}">${esc(m.t)}</span><span class="mvc">${chips(m.g)}</span></div>`));
-  addAll('seed', (l.seeds || []).map(x => chip(gl(x)))); addAll('grown', (l.promoted || []).map(x => chip(gl(x))));
+  addAll('seed', (l.seeds || []).map((x, i) => chip(ng(x, at('seeds', i))))); addAll('grown', (l.promoted || []).map((x, i) => chip(ng(x, at('promoted', i)))));
   return `<div class="tlev"><p class="tlh"><b>${l.kind === 'resort' ? 'Re-sort' : 'Round ' + l.round}</b> · ${d}</p>${rows.length ? `<div class="hrows">${rows.join('')}</div>` : '<p class="hnone">No changes</p>'}</div>`;
 }
 function openResort() {
