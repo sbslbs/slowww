@@ -396,7 +396,7 @@ p.center{text-align:center;margin:18px 0}
 .tldet{margin-top:10px}.tldet summary{cursor:pointer;color:var(--mute)}.tlev{padding:12px 0;border-top:1px solid var(--line)}.tlev:first-of-type{border-top:0}
 .tlh{margin:0 0 8px;color:var(--mute)}.tlh b{color:var(--ink)}.hnone{margin:0;color:var(--mute);font-size:14px}
 .hrows{display:grid;grid-template-columns:78px 1fr;gap:7px 12px;font-size:14px;line-height:1.35}.hk{color:var(--mute);font-size:12.5px;padding-top:1px}
-.hv{display:flex;flex-wrap:wrap;align-items:center;gap:3px 12px}.mvt{color:var(--ink);flex-basis:100%}.mva{color:var(--mute)}
+.hv{display:flex;flex-wrap:wrap;align-items:center;gap:3px 12px}.mvt{color:var(--ink);flex-basis:100%;font-size:12.5px;opacity:.85}.mva{color:var(--mute)}
 .to{display:inline-flex;flex-wrap:wrap;align-items:center;gap:3px 12px}.to .nw{display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
 @media (max-width:699px){.hrows{grid-template-columns:62px 1fr;gap:7px 10px}}.gchip{display:inline-flex;align-items:center;gap:6px;color:var(--mute)}.gchip .gdot{width:10px;height:10px;margin:0;flex:none}
 #pClose[hidden]{display:none}
