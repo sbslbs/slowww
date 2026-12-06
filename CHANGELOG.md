@@ -2,6 +2,10 @@
 
 All notable changes to slowww. Versions follow `MAJOR.MINOR.PATCH`; while the major version is 0, anything can still change.
 
+## 0.14.1 · 2026-12-06
+
+- The timeline's thickness is now worked out from your whole history: for each day (each week once the history is long), slowww replays what you watched, rated, saved and followed and calculates how strong each micro-genre was then, with the same formula as the map. It works for everything you already watched, and uses today's sorting so the lines stay consistent
+
 ## 0.14.0 · 2026-12-06
 
 - Re-sort my genres: a new box in Taste. Claude looks at everything sorted so far (your channels, single videos, loose fits and seeds, with what YouTube says about them) and moves what fits better elsewhere (up to 30 at a time), renames, merges or splits micro-genres. Taste shows what changed. Works with the API key or by copy and paste

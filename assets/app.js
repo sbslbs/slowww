@@ -499,13 +499,16 @@ function tzSelect(cur) {
   const groups = {}; zones.forEach(z => { const g = z.includes('/') ? z.split('/')[0] : 'Other'; (groups[g] = groups[g] || []).push(z); });
   return `<select data-set="timezone"><option value="">Server default</option>${dev ? `<option value="${esc(dev)}"${cur === dev ? ' selected' : ''}>This device: ${esc(dev.replace(/_/g, ' '))}</option>` : ''}${Object.keys(groups).sort().map(g => `<optgroup label="${esc(g)}">${groups[g].map(z => `<option value="${esc(z)}"${z === cur && z !== dev ? ' selected' : ''}>${esc(z.replace(/_/g, ' '))}</option>`).join('')}</optgroup>`).join('')}</select>`;
 }
+let replay = null; // strength per day, replayed from the whole history (loaded when the timeline is shown)
+let replayKey = '';
+function loadReplay() { const k = (S.taste.log || []).length + '|' + S.history.length; if (replay !== null && k === replayKey) return; replayKey = k; replay = replay || []; api('tasteReplay').then(j => { replay = j.snaps || []; if (curView() === 'taste') render(); }).catch(() => { replay = null; }); }
 // The timeline: every micro-genre as a line from when it appeared to now (or to when it was merged), thicker when it was stronger
 function timelineBox() {
   const T = S.taste, G = T.timeline || [], log = T.log || []; if (!G.length) return '';
   const now = Date.now() / 1000, t0 = Math.min(...G.map(g => g.first), ...log.map(l => l.at)) - 3600, span = Math.max(now - t0, 86400);
   const W = Math.max(320, Math.min(($('#main') || {}).clientWidth || 700, 1400)), lw = Math.min(170, Math.round(W * 0.36)), cw = W - lw - 14, rh = 22, top = 26;
   const ti = Object.fromEntries((T.themes || []).map((t, i) => [t.id, i])), rows = [...G].sort((a, b) => (ti[a.themes[0]] ?? 99) - (ti[b.themes[0]] ?? 99) || a.first - b.first);
-  const x = t => lw + 8 + (t - t0) / span * cw, H = top + rows.length * rh + 22, snaps = T.snaps || [];
+  loadReplay(); const x = t => lw + 8 + (t - t0) / span * cw, H = top + rows.length * rh + 22, snaps = replay || [];
   const fit = (str, px) => { const n = Math.floor(px / 6.6); return str.length > n ? str.slice(0, n - 1) + '…' : str; };
   let marks = '', lastX = -99;
   [...log].reverse().forEach(l => { const xx = x(l.at), rs = l.kind === 'resort';
@@ -525,7 +528,7 @@ function timelineBox() {
   const ev = l => { const p = (k, xs) => xs && xs.length ? `<p class="rsl"><b>${k}</b> ${xs.map(esc).join(' · ')}</p>` : '';
     return `<div class="tlev"><p class="rsl"><b>${l.kind === 'resort' ? 'Re-sort' : 'Round ' + l.round}, ${d(l.at)}</b>${l.summary ? ' ' + esc(l.summary) : ''}</p>${p('Themes', l.themes)}${p(l.kind === 'resort' ? 'Split off' : 'New', l.new)}${p('Seeds', l.seeds)}${p('Became micro-genres', l.promoted)}${p('Merged', l.merged)}${p('Renamed', l.renamed)}${l.moved && l.moved.length ? `<p class="rsl"><b>Moved</b> ${l.moved.length} channel${l.moved.length === 1 ? '' : 's'} or video${l.moved.length === 1 ? '' : 's'}</p>` : ''}</div>`; };
   return `<section class="box"><h4>How your taste evolved</h4>
-   <p class="lede">Each line is a micro-genre, from when it appeared until now or until it was merged. Thicker means stronger at that time. R marks a round of picks, ↻ a re-sort; dashed lines are seeds.</p>
+   <p class="lede">Each line is a micro-genre, from when it appeared until now or until it was merged. Thicker means stronger at that time, worked out from what you watched, rated and saved. R marks a round of picks, ↻ a re-sort; dashed lines are seeds.</p>
    <svg class="tlsvg" viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Timeline of your micro-genres">${marks}${lanes}
     <text x="${lw + 8}" y="${H - 4}" class="tll">${d(t0)}</text><text x="${W - 6}" y="${H - 4}" class="tll" text-anchor="end">today</text></svg>
    <details class="tldet"><summary>All changes (${log.length})</summary>${log.map(ev).join('')}</details>

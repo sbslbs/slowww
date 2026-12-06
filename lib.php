@@ -2,7 +2,7 @@
 declare(strict_types=1);
 if (!defined('DL')) { http_response_code(404); exit; }
 
-const VERSION = '0.14.0';
+const VERSION = '0.14.1';
 const DEFAULT_REPO = '';   // e.g. 'yourname/slowww' — used when Settings → Updates is empty
 const DATA_DIR = __DIR__ . '/data';
 const STATE_FILE = DATA_DIR . '/state.php';
@@ -34,7 +34,7 @@ function defaults(): array {
         'intentWords' => INTENT_WORDS,
         'persona' => ['text' => '', 'at' => 0],
         'update' => ['checkedAt' => 0, 'latest' => null, 'log' => [], 'cleaned' => ''],
-        'taste' => ['themes' => [], 'genres' => [], 'videos' => [], 'refs' => [], 'resortRefs' => [], 'snaps' => [], 'round' => 0, 'roundAt' => 0, 'log' => []],
+        'taste' => ['themes' => [], 'genres' => [], 'videos' => [], 'refs' => [], 'resortRefs' => [], 'round' => 0, 'roundAt' => 0, 'log' => []],
     ];
 }
 
@@ -637,7 +637,6 @@ function apply_taste(array &$s, array $plan, bool $resort = false): array {
         $T['resortRefs'] = [];
         foreach ($log['moved'] as &$m) unset($m['ref']); unset($m);
         array_unshift($T['log'], ['at' => $now, 'round' => $T['round'], 'kind' => 'resort', 'summary' => str_clean($plan['summary'] ?? '', 400)] + $log);
-        taste_snapshot($s);
         return [];
     }
     // Searches belong to genres; keep the latest ones per genre.
@@ -652,13 +651,48 @@ function apply_taste(array &$s, array $plan, bool $resort = false): array {
     if (count($T['videos']) > 3000) $T['videos'] = array_slice($T['videos'], -2500, null, true);
     $T['round']++; $T['roundAt'] = $now; $T['refs'] = [];
     array_unshift($T['log'], ['at' => $now, 'round' => $T['round']] + $log); // the whole log is kept: it's the timeline of your taste
-    taste_snapshot($s);
     return $plan['queries'];
 }
 
-/** After every round and re-sort: how strong each micro-genre was, for the timeline. */
-function taste_snapshot(array &$s): void {
-    $s['taste']['snaps'][] = ['at' => time(), 'g' => array_column(taste_view($s)['genres'], 'strength', 'id')];
+/** The timeline's thickness, replayed from the whole history: for each day (each week once the history is long), how strong each
+ *  of today's micro-genres was at that time, with the same formula as the map. It uses today's sorting, so lines stay consistent. */
+function taste_replay(array $s): array {
+    $T = $s['taste']; $day = 86400;
+    $hist = array_merge($s['history'], archive_load());
+    $dates = array_filter(array_column($hist, 'date'), fn($d) => is_string($d) && preg_match(DAY_RE, $d));
+    $firstG = $T['genres'] ? min(array_column($T['genres'], 'first')) : time();
+    $start = $dates ? min(strtotime(min($dates) . ' 12:00'), $firstG) : $firstG;
+    $span = max(1, (int)ceil((time() - $start) / $day));
+    $step = $span <= 120 ? 1 : (int)ceil($span / 120);
+    $byDate = []; foreach ($hist as $h) if (isset($h['date'])) $byDate[] = [strtotime($h['date'] . ' 12:00'), $h['vid'] ?? '', $h['channel'] ?? '', (float)($h['secs'] ?? 0) / 60];
+    $added = []; foreach ($s['watchlist'] as $w) $added[$w['vid']] = (int)($w['added'] ?? 0);
+    $follow = []; foreach ($s['channels'] as $c) $follow[$c['id']] = (int)($c['added'] ?? 0);
+    $genres = array_filter($T['genres'], fn($g) => $g['status'] !== 'archived' && empty($g['seed']));
+    $out = [];
+    for ($i = 0; $i <= $span; $i += $step) {
+        $t = min(time(), strtotime(date('Y-m-d', $start + $i * $day) . ' 23:59:59'));
+        $mins = []; $byChannel = [];
+        foreach ($byDate as [$at, $vid, $ch, $m]) {
+            if ($at > $t) continue;
+            $w = $m * 0.5 ** ((($t - $at) / $day) / 60);
+            $mins[$vid] = ($mins[$vid] ?? 0) + $w; $byChannel[$ch] = ($byChannel[$ch] ?? 0) + $w;
+        }
+        $sc = []; $max = 1;
+        foreach ($genres as $g) {
+            if ($g['first'] > $t + $day) continue; // not there yet
+            $score = 0; $loose = array_flip($g['loose'] ?? []);
+            foreach ($g['vids'] as $vid) {
+                $w = isset($loose[$vid]) ? 0.4 : 1;
+                $score += ($mins[$vid] ?? 0) * $w;
+                $v = $s['votes'][$vid] ?? null; if ($v && ($v['at'] ?? 0) <= $t) $score += ($v['v'] > 1 ? 14 : ($v['v'] >= 1 ? 8 : ($v['v'] > 0 ? 2 : -8))) * 0.5 ** ((($t - ($v['at'] ?? $t)) / $day) / 60) * $w;
+                if (isset($added[$vid]) && $added[$vid] <= $t) $score += 3 * $w;
+            }
+            foreach ($g['ch'] as $cid => $title) { if (isset($follow[$cid]) && $follow[$cid] <= $t) $score += 6; $score += ($byChannel[$title] ?? 0) * 0.5; }
+            $sc[$g['id']] = max(0.5, $score); $max = max($max, $score);
+        }
+        $out[] = ['at' => $t, 'g' => array_map(fn($x) => (int)round(1 + 4 * sqrt($x / $max)), $sc)];
+    }
+    return $out;
 }
 
 /** Every micro-genre that ever existed, with when it started and (if merged) ended, for the timeline. */
@@ -723,7 +757,7 @@ function taste_view(array $s): array {
     usort($out, fn($a, $b) => strcmp($a['id'], $b['id']));
     $pal = palette($s)['colors'];
     return ['themes' => array_values(array_map(fn($t) => ['id' => $t['id'], 'label' => $t['label'], 'ci' => (int)($t['ci'] ?? 0), 'color' => $pal[(int)($t['ci'] ?? 0) % count($pal)]], $T['themes'])), 'genres' => $out, 'hidden' => $hidden,
-            'round' => $T['round'], 'roundAt' => $T['roundAt'], 'log' => $T['log'], 'seeds' => $seeds, 'timeline' => taste_timeline($T), 'snaps' => $T['snaps'] ?? [],
+            'round' => $T['round'], 'roundAt' => $T['roundAt'], 'log' => $T['log'], 'seeds' => $seeds, 'timeline' => taste_timeline($T),
             'resort' => current(array_filter($T['log'], fn($l) => ($l['kind'] ?? '') === 'resort')) ?: null];
 }
 
@@ -1100,7 +1134,7 @@ function cleanup_retired(array $s): void {
 
 // One-time data repairs, run with the cleanup above once per version (each repair checks itself, so running it again changes nothing)
 function repair_once(array &$s): void {
-    if (empty($s['taste']['snaps']) && !empty($s['taste']['genres'])) taste_snapshot($s); // the timeline's first measure of strength
+    unset($s['taste']['snaps']); // the timeline replays strength from the history now
     unset($s['learn'], $s['learnLog']); // the Learn list was removed in 0.8
     // Sessions that ran past midnight used to stay whole on their first day, while the day totals moved on.
     // Move the part after midnight to a new entry for the next day: what the first day has too much and the next day too little.

@@ -241,6 +241,8 @@ try {
 
         'historyArchive' => ['archive' => archive_load()],
 
+        'tasteReplay' => ['snaps' => taste_replay(load_state())],
+
         'resortPrompt' => (function () {
             [$prompt, $refs] = build_resort_prompt(load_state());
             mutate(function (array &$x) use ($refs) { $x['taste']['resortRefs'] = $refs; });
