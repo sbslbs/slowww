@@ -230,11 +230,16 @@ function themeOrder(G, keys) {
 function tasteLayout(G, keys, narrow) {
   keys = themeOrder(G, keys);
   const cx = 340, cy = 240, th = {};
-  keys.forEach((k, i) => { const a = -Math.PI / 2 + i * 2 * Math.PI / keys.length; th[k] = {x: cx + Math.cos(a) * (narrow ? 110 : 200), y: cy + Math.sin(a) * (narrow ? 210 : 120)}; });
+  keys.forEach((k, i) => { const a = -Math.PI / 2 + i * 2 * Math.PI / keys.length; th[k] = {x: cx + Math.cos(a) * 160, y: cy + Math.sin(a) * 160}; }); // one layout for phone and computer: the picture just scales
   const N = G.map((g, i) => ({...g, x: g.themes.reduce((s, k) => s + th[k].x, 0) / g.themes.length + Math.cos(i * 2.4) * 18, y: g.themes.reduce((s, k) => s + th[k].y, 0) / g.themes.length + Math.sin(i * 2.4) * 18, r: minRadius(g.label, 17 + g.strength * 5.5)}));
   const IT = 700;
   for (let it = 0; it < IT; it++) { const a = 1 - it / IT;
     keys.forEach(k => { const m = N.filter(n => n.themes.includes(k)); if (!m.length) return; th[k].x = m.reduce((s, n) => s + n.x, 0) / m.length; th[k].y = m.reduce((s, n) => s + n.y, 0) / m.length; });
+    if (it > IT * 0.3) keys.forEach(k => { // keep each theme in one piece: pull the closest pairs of its bubbles together until they touch
+      const m = N.filter(n => n.themes.includes(k)); if (m.length < 2) return; const inT = [m[0]];
+      while (inT.length < m.length) { let best = null; for (const p of inT) for (const q of m) { if (inT.includes(q)) continue; const d = Math.hypot(q.x - p.x, q.y - p.y) - p.r - q.r; if (!best || d < best[2]) best = [p, q, d]; }
+        const [p, q, gap] = best; inT.push(q); const want = 3 * TPAD - 2; if (gap > want) { const dx = q.x - p.x, dy = q.y - p.y, d = Math.hypot(dx, dy) || 1, f = (gap - want) * 0.06; p.x += dx / d * f; p.y += dy / d * f; q.x -= dx / d * f; q.y -= dy / d * f; } }
+    });
     N.forEach(n => { const tx = n.themes.reduce((s, k) => s + th[k].x, 0) / n.themes.length, ty = n.themes.reduce((s, k) => s + th[k].y, 0) / n.themes.length, k2 = .05 * a * (.6 + n.strength * .12); n.x += (tx - n.x) * k2; n.y += (ty - n.y) * k2; n.x += (cx - n.x) * (narrow ? .0018 : .0025); n.y += (cy - n.y) * (narrow ? .0025 : .0018); });
     for (let i = 0; i < N.length; i++) for (let j = i + 1; j < N.length; j++) { const p = N[i], q = N[j], dx = q.x - p.x, dy = q.y - p.y, d = Math.hypot(dx, dy) || 1, m = p.r + q.r + 3 * TPAD - d; if (m > 0) { const ux = dx / d * m / 2, uy = dy / d * m / 2; p.x -= ux; p.y -= uy; q.x += ux; q.y += uy; } } }
   return N;
@@ -296,7 +301,7 @@ const insidePoly = (pt, poly) => { let c = false; for (let i = 0, j = poly.lengt
 function drawTaste() {
   const svg = document.getElementById('tmap'); if (!svg) return;
   const T = S.taste, thById = Object.fromEntries(T.themes.map(t => [t.id, t])), keys = T.themes.map(t => t.id).filter(k => T.genres.some(g => g.themes.includes(k)));
-  const narrow = svg.parentElement.clientWidth < 560, PAD = TPAD, N = tasteLayout(T.genres, keys, narrow);
+  const narrow = false, PAD = TPAD, N = tasteLayout(T.genres, keys, narrow);
   tmapNodes = N;
   // working area for the outlines; the final view is cropped to what's drawn
   const mx = 40, my = 40;
