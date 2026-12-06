@@ -564,7 +564,7 @@ function apply_taste(array &$s, array $plan, bool $resort = false): array {
     $cap = $first ? ['themes' => 6, 'genres' => 18, 'merge' => 0, 'seeds' => 3, 'renames' => 99]
         : ($resort ? ['themes' => 0, 'genres' => 3, 'merge' => 3, 'seeds' => 3, 'renames' => 5, 'moves' => 30] : ['themes' => 2, 'genres' => 3, 'merge' => 2, 'seeds' => 3, 'renames' => 99]);
     $born = $resort ? $T['round'] : $T['round'] + 1; // a re-sort happens between rounds
-    $d = $plan['taste'] ?? []; $log = ['new' => [], 'merged' => [], 'themes' => [], 'seeds' => [], 'promoted' => [], 'moved' => [], 'renamed' => []];
+    $d = $plan['taste'] ?? []; $log = ['new' => [], 'merged' => [], 'themes' => [], 'seeds' => [], 'promoted' => [], 'moved' => [], 'renamed' => [], 'loose' => []];
     $live = function ($id) use (&$T) { return is_string($id) && $id !== '' && isset($T['genres'][$id]['status']) && $T['genres'][$id]['status'] !== 'archived'; };
     $validThemes = function ($ts) use (&$T) { return array_values(array_slice(array_unique(array_filter(array_map('strval', (array)$ts), function ($t) use (&$T) { return isset($T['themes'][$t]); })), 0, 2)); };
 
@@ -653,12 +653,16 @@ function apply_taste(array &$s, array $plan, bool $resort = false): array {
         $ref = (string)($a['ref'] ?? ''); $x = $refs[$ref] ?? null; if (!$x) continue;
         if ($resort) { // a re-sort moves at most a few things, and says what moved where
             $before = $x['type'] === 'c' ? array_keys(array_filter($T['genres'], fn($g) => isset($g['ch'][$x['id']]) && $g['status'] !== 'archived')) : ($T['videos'][$x['id']]['g'] ?? []);
+            $wasLoose = $x['type'] === 'v' ? ($T['videos'][$x['id']]['loose'] ?? []) : [];
             if (!isset($done[$ref]) && count($log['moved']) >= $cap['moves']) continue;
         }
         $assign($ref, array_map('strval', (array)($a['genres'] ?? [])), !empty($a['loose']) && $a['loose'] !== 'false');
         if ($resort) {
             $after = $x['type'] === 'c' ? array_keys(array_filter($T['genres'], fn($g) => isset($g['ch'][$x['id']]) && $g['status'] !== 'archived')) : ($T['videos'][$x['id']]['g'] ?? []);
             if ($before != $after) { $log['moved'] = array_values(array_filter($log['moved'], fn($m) => $m['ref'] !== $ref)); $log['moved'][] = ['ref' => $ref, 't' => $x['title'], 'kind' => $x['type'], 'from' => $glabel($before), 'to' => $glabel($after), 'fg' => array_values($before), 'tg' => array_values($after)]; }
+            elseif ($x['type'] === 'v' && ($nowLoose = array_values(array_diff($T['videos'][$x['id']]['loose'] ?? [], $wasLoose)))) { // same home, now only a rough fit
+                $log['loose'] = array_values(array_filter($log['loose'], fn($m) => $m['ref'] !== $ref)); $log['loose'][] = ['ref' => $ref, 't' => $x['title'], 'kind' => 'v', 'g' => $nowLoose];
+            }
         }
     }
     // A seed with a second member becomes a real micro-genre; its videos leave their loose places elsewhere.

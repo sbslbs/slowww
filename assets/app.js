@@ -596,14 +596,13 @@ function timelineBox() {
       <text x="${right ? x(end) : xs}" y="${y - 7}" class="tlt" text-anchor="${right ? 'end' : 'start'}">${esc(name)}</text></g>`;
   }).join('');
   const d = t => new Date(t * 1000).toLocaleDateString('en-GB', {day: 'numeric', month: 'short', ...(new Date(t * 1000).getFullYear() !== new Date().getFullYear() ? {year: 'numeric'} : {})});
-  return `<section class="box"><h4>How your taste evolved</h4>
-   <p class="lede">Each line is a micro-genre, from when it appeared until now or until it was merged; point at one (or tap it) to see its name. Thicker means stronger at that time, worked out from what you watched, rated and saved. Two stripes: it belongs to two themes. R marks a round of picks, ↻ a re-sort; dashed lines are seeds.</p>
+  return `<section class="box"><h4>Taste evolution</h4>
    <svg class="tlsvg" viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Timeline of your micro-genres">${marks}${lanes}
     <text x="${pad}" y="${H - 4}" class="tll">${d(t0)}</text><text x="${W - pad}" y="${H - 4}" class="tll" text-anchor="end">today</text></svg>
-   <details class="tldet"><summary>All changes (${log.length})</summary>${log.map(changeEntry).join('')}</details>
+   <details class="tldet"><summary>History (${log.length})</summary>${log.map(changeEntry).join('')}</details>
   </section>`;
 }
-// One entry under All changes: what happened in a round or a re-sort, with each moved channel or video shown from → to in its colors
+// One entry in the History list: what happened in a round or a re-sort, with each moved channel or video shown from → to in its colors
 function changeEntry(l) {
   const T = S.taste, G = T.timeline || [], byId = Object.fromEntries(G.map(g => [g.id, g])), byLabel = Object.fromEntries(G.map(g => [g.label, g]));
   const d = new Date(l.at * 1000).toLocaleDateString('en-GB', {day: 'numeric', month: 'short'});
@@ -612,15 +611,16 @@ function changeEntry(l) {
   const chips = (ids, labels) => { const gs = ids && ids.length ? ids.map(id => byId[id]) : (labels ? labels.split(' + ').map(x => byLabel[x] || {label: x, themes: []}) : []); return gs.length ? gs.map(chip).join(' ') : chip(null); };
   const pairs = xs => (xs || []).map(m => { const [a, b] = m.split(' → '); return `<div class="mv"><span class="mvg">${chip(byLabel[a] || {label: a, themes: (byLabel[b] || {}).themes || []})}</span><span class="mva">→</span><span class="mvg">${chip(byLabel[b] || {label: b, themes: []})}</span></div>`; }).join('');
   const list = (k, xs) => xs && xs.length ? `<p class="rsl"><b>${k}</b></p><div class="mvs">${xs.map(x => `<div class="mv">${chip(byLabel[x] || {label: x, themes: []})}</div>`).join('')}</div>` : '';
+  const loose = (l.loose || []).map(m => `<div class="mv"><span class="mvt">${esc(m.t)}</span><span class="mvg">${chips(m.g)}</span></div>`).join('');
   const moved = (l.moved || []).map(m => `<div class="mv"><span class="mvt">${esc(m.t)}</span><span class="mvg">${chips(m.fg, m.from)}</span><span class="mva">→</span><span class="mvg">${chips(m.tg, m.to)}</span></div>`).join('');
-  return `<div class="tlev"><p class="rsl"><b>${l.kind === 'resort' ? 'Re-sort' : 'Round ' + l.round}, ${d}</b></p>${l.summary ? `<p class="rsl">${esc(l.summary)}</p>` : ''}
+  return `<div class="tlev"><p class="rsl"><b>${l.kind === 'resort' ? 'Re-sort' : 'Round ' + l.round}, ${d}</b></p>${l.summary && l.kind !== 'resort' ? `<p class="rsl">${esc(l.summary)}</p>` : ''}
     ${l.themes && l.themes.length ? `<p class="rsl"><b>New themes</b> ${l.themes.map(esc).join(' · ')}</p>` : ''}${list(l.kind === 'resort' ? 'Split off' : 'New micro-genres', l.new)}${list('Seeds', l.seeds)}${list('Seeds that became micro-genres', l.promoted)}
     ${l.merged && l.merged.length ? `<p class="rsl"><b>Merged</b></p><div class="mvs">${pairs(l.merged)}</div>` : ''}${l.renamed && l.renamed.length ? `<p class="rsl"><b>Renamed</b></p><div class="mvs">${pairs(l.renamed)}</div>` : ''}
-    ${moved ? `<p class="rsl"><b>Moved</b></p><div class="mvs">${moved}</div>` : ''}</div>`;
+    ${moved ? `<p class="rsl"><b>Moved</b></p><div class="mvs">${moved}</div>` : ''}${loose ? `<p class="rsl"><b>Now a loose fit</b></p><div class="mvs">${loose}</div>` : ''}</div>`;
 }
 function openResort() {
   const rrun = busy.resortRun || busy.resortManual, seeds = S.taste.seeds || [];
-  const about = `<p>Claude looks at everything sorted so far and moves what fits better elsewhere (up to 30 at a time), and renames, merges or splits micro-genres where it helps. What changed shows under How your taste evolved.${seeds.length ? ` ${seeds.length} seed${seeds.length === 1 ? ' is' : 's are'} waiting for a second video: ${seeds.map(g => esc(g.label)).join(', ')}.` : ''}</p>`;
+  const about = `<p>Claude looks at everything sorted so far and moves what fits better elsewhere (up to 30 at a time), and renames, merges or splits micro-genres where it helps. What changed shows under Taste evolution → History.${seeds.length ? ` ${seeds.length} seed${seeds.length === 1 ? ' is' : 's are'} waiting for a second video: ${seeds.map(g => esc(g.label)).join(', ')}.` : ''}</p>`;
   const manual = `<ol class="guide">
      <li><button data-act="resortPrompt">${resortText ? 'Copy prompt again' : 'Copy prompt'}</button> It holds your micro-genres and what's in them.</li>
      <li>Paste it into a new chat with Claude.</li>
