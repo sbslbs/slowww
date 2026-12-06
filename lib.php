@@ -34,7 +34,7 @@ function defaults(): array {
         'intentWords' => INTENT_WORDS,
         'persona' => ['text' => '', 'at' => 0],
         'update' => ['checkedAt' => 0, 'latest' => null, 'log' => [], 'cleaned' => ''],
-        'taste' => ['themes' => [], 'genres' => [], 'videos' => [], 'refs' => [], 'resortRefs' => [], 'round' => 0, 'roundAt' => 0, 'log' => []],
+        'taste' => ['themes' => [], 'genres' => [], 'videos' => [], 'refs' => [], 'resortRefs' => [], 'snaps' => [], 'round' => 0, 'roundAt' => 0, 'log' => []],
     ];
 }
 
@@ -605,7 +605,7 @@ function apply_taste(array &$s, array $plan, bool $resort = false): array {
         $T['genres'][$into]['ch'] += $T['genres'][$from]['ch'];
         $T['genres'][$into]['vids'] = array_values(array_unique(array_merge($T['genres'][$into]['vids'], $T['genres'][$from]['vids'])));
         $T['genres'][$into]['loose'] = array_values(array_unique(array_merge($T['genres'][$into]['loose'] ?? [], $T['genres'][$from]['loose'] ?? [])));
-        $T['genres'][$from]['status'] = 'archived'; $T['genres'][$from]['mergedInto'] = $into;
+        $T['genres'][$from]['status'] = 'archived'; $T['genres'][$from]['mergedInto'] = $into; $T['genres'][$from]['until'] = $now;
         foreach ($T['videos'] as &$v) { foreach (['g', 'loose'] as $k) if (isset($v[$k])) $v[$k] = array_values(array_unique(array_map(fn($x) => $x === $from ? $into : $x, $v[$k]))); } unset($v);
         $log['merged'][] = $T['genres'][$from]['label'] . ' → ' . $T['genres'][$into]['label'];
     }
@@ -637,7 +637,7 @@ function apply_taste(array &$s, array $plan, bool $resort = false): array {
         $T['resortRefs'] = [];
         foreach ($log['moved'] as &$m) unset($m['ref']); unset($m);
         array_unshift($T['log'], ['at' => $now, 'round' => $T['round'], 'kind' => 'resort', 'summary' => str_clean($plan['summary'] ?? '', 400)] + $log);
-        $T['log'] = array_slice($T['log'], 0, 30);
+        taste_snapshot($s);
         return [];
     }
     // Searches belong to genres; keep the latest ones per genre.
@@ -651,9 +651,31 @@ function apply_taste(array &$s, array $plan, bool $resort = false): array {
     foreach ($T['genres'] as &$g) { if (!empty($g['touched'])) { $g['rounds']++; $g['last'] = $now; } unset($g['touched']); } unset($g);
     if (count($T['videos']) > 3000) $T['videos'] = array_slice($T['videos'], -2500, null, true);
     $T['round']++; $T['roundAt'] = $now; $T['refs'] = [];
-    array_unshift($T['log'], ['at' => $now, 'round' => $T['round']] + $log);
-    $T['log'] = array_slice($T['log'], 0, 30);
+    array_unshift($T['log'], ['at' => $now, 'round' => $T['round']] + $log); // the whole log is kept: it's the timeline of your taste
+    taste_snapshot($s);
     return $plan['queries'];
+}
+
+/** After every round and re-sort: how strong each micro-genre was, for the timeline. */
+function taste_snapshot(array &$s): void {
+    $s['taste']['snaps'][] = ['at' => time(), 'g' => array_column(taste_view($s)['genres'], 'strength', 'id')];
+}
+
+/** Every micro-genre that ever existed, with when it started and (if merged) ended, for the timeline. */
+function taste_timeline(array $T): array {
+    $out = [];
+    foreach ($T['genres'] as $g) {
+        $until = null;
+        if ($g['status'] === 'archived') { // older versions didn't note the date of a merge: take it from the log
+            $until = $g['until'] ?? null;
+            if (!$until) foreach ($T['log'] as $l) foreach ($l['merged'] ?? [] as $m) if (str_starts_with($m, $g['label'] . ' → ')) { $until = $l['at']; break 2; }
+            $until ??= $g['last'];
+        }
+        $out[] = ['id' => $g['id'], 'label' => $g['label'], 'themes' => array_values(array_filter($g['themes'], fn($t) => isset($T['themes'][$t]))), 'first' => $g['first'], 'until' => $until,
+                  'into' => isset($g['mergedInto']) ? ($T['genres'][$g['mergedInto']]['label'] ?? '') : '', 'seed' => !empty($g['seed']), 'hidden' => !empty($g['hidden'])];
+    }
+    usort($out, fn($a, $b) => [$a['first'], $a['label']] <=> [$b['first'], $b['label']]);
+    return $out;
 }
 
 /** Calculated view of the register: strength, trend and status from real viewing. */
@@ -701,7 +723,7 @@ function taste_view(array $s): array {
     usort($out, fn($a, $b) => strcmp($a['id'], $b['id']));
     $pal = palette($s)['colors'];
     return ['themes' => array_values(array_map(fn($t) => ['id' => $t['id'], 'label' => $t['label'], 'ci' => (int)($t['ci'] ?? 0), 'color' => $pal[(int)($t['ci'] ?? 0) % 8]], $T['themes'])), 'genres' => $out, 'hidden' => $hidden,
-            'round' => $T['round'], 'roundAt' => $T['roundAt'], 'log' => array_slice($T['log'], 0, 5), 'seeds' => $seeds,
+            'round' => $T['round'], 'roundAt' => $T['roundAt'], 'log' => $T['log'], 'seeds' => $seeds, 'timeline' => taste_timeline($T), 'snaps' => $T['snaps'] ?? [],
             'resort' => current(array_filter($T['log'], fn($l) => ($l['kind'] ?? '') === 'resort')) ?: null];
 }
 
@@ -1078,6 +1100,7 @@ function cleanup_retired(array $s): void {
 
 // One-time data repairs, run with the cleanup above once per version (each repair checks itself, so running it again changes nothing)
 function repair_once(array &$s): void {
+    if (empty($s['taste']['snaps']) && !empty($s['taste']['genres'])) taste_snapshot($s); // the timeline's first measure of strength
     unset($s['learn'], $s['learnLog']); // the Learn list was removed in 0.8
     // Sessions that ran past midnight used to stay whole on their first day, while the day totals moved on.
     // Move the part after midnight to a new entry for the next day: what the first day has too much and the next day too little.
