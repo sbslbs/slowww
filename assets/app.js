@@ -359,6 +359,7 @@ taste() {
   ${T.genres.length ? `<div class="tgrid"><div class="tmap"><svg id="tmap" role="img" aria-label="Map of your themes and micro-genres"></svg></div>
    <div id="tlist" class="tlist">${tasteList()}</div></div>`
    : `<div class="empty"><b>Your taste map starts with the first round</b>Tap refresh to let Claude sort what you watch into themes and micro-genres.</div>`}
+  ${T.genres.length ? resortBox() : ''}
   <section class="box"><h4>Your searches</h4>
    <p class="lede">Claude's weekly searches for your picks. Rating a pick counts for its search.</p>
    ${qs.length ? `<div class="queries">${qs.map(q => { const x = sc[q.q] || [0, 0], g = gById[q.g]; return `<div class="q"><b>${esc(q.q)}</b><em><span class="kind ${esc(q.kind)}">${esc(q.kind)}</span>${x[0] + x[1] ? ` · ${x[0]} up / ${x[1]} down` : ''}</em><span>${g ? `${genreDot(g, thById)} ${esc(g.label)} · ` : ''}${esc(q.why)}</span></div>`; }).join('')}</div>` : '<p class="lede">No searches yet.</p>'}</section>
@@ -497,6 +498,30 @@ function tzSelect(cur) {
   const dev = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone; } catch (e) { return ''; } })();
   const groups = {}; zones.forEach(z => { const g = z.includes('/') ? z.split('/')[0] : 'Other'; (groups[g] = groups[g] || []).push(z); });
   return `<select data-set="timezone"><option value="">Server default</option>${dev ? `<option value="${esc(dev)}"${cur === dev ? ' selected' : ''}>This device: ${esc(dev.replace(/_/g, ' '))}</option>` : ''}${Object.keys(groups).sort().map(g => `<optgroup label="${esc(g)}">${groups[g].map(z => `<option value="${esc(z)}"${z === cur && z !== dev ? ' selected' : ''}>${esc(z.replace(/_/g, ' '))}</option>`).join('')}</optgroup>`).join('')}</select>`;
+}
+// Re-sort my genres: Claude looks at everything sorted so far and improves it a little (moves, renames, merges, splits)
+let resortText = '';
+function resortBox() {
+  const T = S.taste, r = T.resort, run = busy.resortRun || busy.resortManual, seeds = T.seeds || [];
+  const list = (title, xs) => xs && xs.length ? `<p class="rsl"><b>${title}</b> ${xs.map(esc).join(' · ')}</p>` : '';
+  return `<section class="box"><h4>Re-sort my genres</h4>
+   <p class="lede">Claude looks at everything sorted so far, moves what fits better elsewhere (up to 30 at a time), and renames, merges or splits micro-genres where it helps.</p>
+   ${seeds.length ? `<p class="lede">${seeds.length} seed${seeds.length === 1 ? '' : 's'} waiting for a second video: ${seeds.map(g => esc(g.label)).join(', ')}</p>` : ''}
+   <div class="acts" style="justify-content:flex-start">${run ? '<span class="busy"></span> Re-sorting…' : `<button data-act="resort">Re-sort now</button>`}</div>
+   ${r ? `<div class="rs"><p class="rsl"><b>Last re-sort, ${sinceS(r.at)}</b>${r.summary ? ' ' + esc(r.summary) : ''}</p>
+     ${list('Moved', (r.moved || []).map(m => `${m.t}: ${m.from || 'unsorted'} → ${m.to}`))}${list('Merged', r.merged)}${list('Split off', r.new)}${list('Renamed', r.renamed)}${list('Seeds that became micro-genres', r.promoted)}
+     ${!(r.moved || []).length && !(r.merged || []).length && !(r.new || []).length && !(r.renamed || []).length ? '<p class="rsl">Nothing needed to change.</p>' : ''}</div>` : ''}
+  </section>`;
+}
+function openResort() {
+  $('#dlgBody').innerHTML = `<div class="dlghead"><h3>Re-sort my genres</h3><button class="ghost icon" data-act="cancel" aria-label="Close">${closeSvg}</button></div>
+   <p>Without a Claude API key, you run the re-sort in a Claude chat. It takes a minute.</p>
+   <ol class="guide">
+     <li><button data-act="resortPrompt">${resortText ? 'Copy prompt again' : 'Copy prompt'}</button> It holds your micro-genres and what's in them.</li>
+     <li>Paste it into a new chat with Claude.</li>
+     <li>Paste Claude's whole reply here:<textarea id="resortReply" rows="5" placeholder='{"moves": […], "summary": "…"}' style="margin-top:8px"></textarea>
+      <div class="acts" style="justify-content:flex-start"><button class="primary" data-act="resortManual">Re-sort</button></div></li></ol>`;
+  if (!dlg.open) dlg.showModal();
 }
 function openPicks() {
   const run = busy.discoverRun || busy.discoverManual;
@@ -905,6 +930,13 @@ document.addEventListener('click', async e => {
   else if (ds.act === 'moreToday') { try { localStorage.setItem(moreKey, today()); } catch {} render(); }
   else if (ds.act === 'discoverRun') { dlg.close(); location.hash = 'feed'; fSrc = ''; act('discoverRun'); }
   else if (ds.act === 'picksDialog') openPicks();
+  else if (ds.act === 'resort') { if (has('claude')) act('resortRun'); else openResort(); }
+  else if (ds.act === 'resortPrompt') {
+    t.textContent = 'Preparing…';
+    try { resortText = (await api('resortPrompt')).prompt; await navigator.clipboard.writeText(resortText); t.textContent = 'Copied'; toast('Prompt copied. Paste it into a chat with Claude.'); }
+    catch (err) { t.textContent = 'Copy prompt'; toast('Copying failed. Try again, or allow clipboard access.'); }
+  }
+  else if (ds.act === 'resortManual') { const r = $('#resortReply').value.trim(); if (!r) { toast('Paste Claude\'s reply first'); return; } dlg.close(); const j = await act('resortManual', {reply: r}); if (j) resortText = ''; }
   else if (ds.act === 'addLater') openAddLater();
   else if (ds.act === 'prompt') {
     t.textContent = 'Preparing…';

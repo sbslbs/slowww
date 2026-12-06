@@ -387,3 +387,4 @@ button.icon svg.i{fill:none}
 .rated{display:flex;align-items:center;gap:6px}.rated .rate .vote{min-width:48px}
 .rerate{width:40px;height:40px;padding:0;border-radius:50%;display:grid;place-items:center}.rerate svg{width:20px;height:20px}
 p.center{text-align:center;margin:18px 0}
+.rs{margin-top:14px;border-top:1px solid var(--line);padding-top:12px}.rsl{margin:6px 0;color:var(--mute);line-height:1.45}.rsl b{color:var(--ink);margin-right:4px}

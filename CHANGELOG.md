@@ -2,6 +2,13 @@
 
 All notable changes to slowww. Versions follow `MAJOR.MINOR.PATCH`; while the major version is 0, anything can still change.
 
+## 0.14.0 · 2026-12-06
+
+- Re-sort my genres: a new box in Taste. Claude looks at everything sorted so far (your channels, single videos, loose fits and seeds, with what YouTube says about them) and moves what fits better elsewhere (up to 30 at a time), renames, merges or splits micro-genres. Taste shows what changed. Works with the API key or by copy and paste
+- Loose fits: a video that fits a micro-genre only roughly is marked as a loose fit. It counts less for that genre's strength, and Claude sees it again in later rounds, so it can move once a better micro-genre exists
+- Seeds: when a video fits nothing, Claude may start a seed, a micro-genre with a single video. Seeds stay forever but don't appear on the map until a second video or a channel joins; then they become real micro-genres. Meanwhile the video sits loosely in the closest micro-genre, so it's never grey
+- Micro-genre ids never change; names can be sharpened unless you locked them, and merged micro-genres are kept with a note where they went
+
 ## 0.13.0 · 2026-12-06
 
 - Watch history has no limit anymore: the newest 400 entries stay in the main data file, older ones move to an archive file instead of being deleted. The Watch history page and its search include everything (200 videos at a time, then "Show more"), and backups include the archive

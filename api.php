@@ -241,6 +241,18 @@ try {
 
         'historyArchive' => ['archive' => archive_load()],
 
+        'resortPrompt' => (function () {
+            [$prompt, $refs] = build_resort_prompt(load_state());
+            mutate(function (array &$x) use ($refs) { $x['taste']['resortRefs'] = $refs; });
+            return ['prompt' => $prompt];
+        })(),
+
+        'resortRun', 'resortManual' => (function () use ($a, $in, $state) {
+            $l = run_resort($a === 'resortRun' ? null : (string)($in['reply'] ?? ''));
+            $n = count($l['moved']) + count($l['merged']) + count($l['new']) + count($l['renamed']);
+            return $state() + ['msg' => $n ? 'Re-sorted: ' . $n . ' change' . ($n === 1 ? '' : 's') : 'Re-sorted: everything stays as it is'];
+        })(),
+
         'prompt' => (function () {
             [$prompt, $refs] = build_prompt(load_state());
             mutate(function (array &$x) use ($refs) { $x['taste']['refs'] = $refs; });
