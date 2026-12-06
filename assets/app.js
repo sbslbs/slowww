@@ -49,7 +49,6 @@ const I = {
   back: '<path d="M19 12H5M11 6l-6 6 6 6"/>',
   undo: '<path d="M3 4.5v5h5"/><path d="M4.6 14.5A8 8 0 1 0 6.3 6.4L3 9.5"/>',
   share: '<path d="M12 3.5v11"/><path d="M7.8 7.7 12 3.5l4.2 4.2"/><path d="M6 11.5v8h12v-8"/>',
-  eyecheck: '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><path d="M9 12l2 2 4-4"/>',
   minus: '<circle cx="12" cy="12" r="8.5"/><path d="M8.2 12h7.6"/>',
   flag: '<path d="M6.5 21V3"/><path class="disc" d="M6.5 4 18 7.8 6.5 11.6z"/>', // the little flag on a first bike: a channel you're trying
   refresh: '<path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4.5V9h-4.5"/>',
@@ -121,10 +120,9 @@ function shareVideo(vid) { const v = lookup(vid) || {vid}, url = 'https://www.yo
   if (navigator.share) navigator.share({title: v.title || 'A video', url}).catch(() => {});
   else navigator.clipboard.writeText(url).then(() => toast('Link copied'), () => toast(url)); }
 const shareItem = v => mi(ico(I.share), 'Share', `data-share="${esc(v.vid)}"`);
-const seenItem = v => mi(ico(I.eyecheck), 'Seen it', `data-seenopen="${esc(v.vid)}"`);
-// "Seen it" from Discover or Saved: the thumbs take the place of the buttons; a thumb (or Just seen) marks it watched and the card goes
-let seenOpen = '';
-const seenRow = v => `<span class="seenrow">${rateBar(n => `data-seenrate="seen-${{2: 'love', 1: 'up', 0.5: 'mid', '-1': 'down'}[n]}" data-vid="${esc(v.vid)}"`)}<button class="ghost" data-seenrate="seen" data-vid="${esc(v.vid)}">Just seen</button></span><button class="act icononly rateback" data-seenclose="1" aria-label="Back" title="Back">${ico(I.undo)}</button>`;
+// Rate (in every list): the thumbs take the place of the buttons, a round arrow closes them. It only rates: the video stays where it is
+const rateItem = v => mi(thumbSvg(true), 'Rate', `data-rateopen="${esc(v.vid)}"`);
+const rateRow = v => `${voteBtns(v)}<button class="act icononly rateback" data-ratedone="1" aria-label="Done" title="Done">${ico(I.undo)}</button>`;
 const mi = (icon, label, attrs) => `<button role="menuitem" class="mi" ${attrs}>${icon}<span>${label}</span></button>`; // a menu item with its symbol
 // Try channel: a button for channels you don't follow. The tapped button gets the line (tap again to undo); then the button
 // goes and a small flag sits after the channel's name for as long as you're trying it. Stop trying from ⋯ or Manage channels.
@@ -154,7 +152,7 @@ function moreMenu(v, items = [], withTry = true) {
   if (trying(v)) list.push(mi(ico(I.flag), 'Stop trying', `data-untry="${esc(v.channelId)}"`));
   return list.length ? `<div class="more"><button class="act icononly" data-menu="1" aria-haspopup="true" aria-expanded="false" aria-label="More" title="More">${ico(I.more)}</button><div class="menu" role="menu">${list.join('')}</div></div>` : '';
 };
-const discoverActs = (v, src) => seenOpen === v.vid ? seenRow(v) : laterBtn(v, src) + xBtn(v, src) + moreMenu(v, [seenItem(v), shareItem(v)]);
+const discoverActs = (v, src) => rating === v.vid ? rateRow(v) : laterBtn(v, src) + xBtn(v, src) + moreMenu(v, [rateItem(v), shareItem(v)]);
 
 /* Discover: channel videos and picks in one list, ordered by when they arrived.
  * Channel videos arrive when they're published; picks arrive with their round and are spread over
@@ -438,11 +436,11 @@ list() {
   const cont = startedList().filter(v => !(leaving[v.vid] && leaving[v.vid].kind === 'unstart')), all = S.watchlist.filter(v => visible(v) && !cont.some(c => c.vid === v.vid)).map(tagThemes), saved = applyThemeFilter(all, lTheme, lGenre), chips = themeChips(all, lTheme, lGenre, 'ltheme', 'lgenre');
   return `<div class="headrow"><h2>Saved</h2><div class="tools"><button class="iconbtn" data-act="addLater" title="Add a video by link" aria-label="Add a video by link">${ico(I.plus)}</button></div></div>
   ${cont.length ? `<h4>Continue watching</h4>
-  <div class="list">${cont.map(v => card(v, rating === v.vid ? `${voteBtns(v)}<button class="act icononly rateback" data-ratedone="1" aria-label="Done" title="Done">${ico(I.undo)}</button>`
-    : laterBtn(v, 'cont') + tryBtn(v) + moreMenu(v, [mi(thumbSvg(true), 'Rate', `data-rateopen="${esc(v.vid)}"`), mi(ico(I.minus), 'Stop watching', `data-unstart="${esc(v.vid)}"`), shareItem(v)], false), '', 'Resume')).join('')}</div>` : ''}
+  <div class="list">${cont.map(v => card(v, rating === v.vid ? rateRow(v)
+    : laterBtn(v, 'cont') + tryBtn(v) + moreMenu(v, [rateItem(v), mi(ico(I.minus), 'Stop watching', `data-unstart="${esc(v.vid)}"`), shareItem(v)], false), '', 'Resume')).join('')}</div>` : ''}
   <section${cont.length ? ' class="box"' : ''}><h4>Saved for later</h4>
   ${chips.length > 1 || lTheme ? `<div class="filters" role="group" aria-label="Filter">${chips.join('')}</div>` : ''}
-  <div class="list">${saved.map(v => card(v, (seenOpen === v.vid ? seenRow(v) : laterBtn(v, 'list') + tryBtn(v) + moreMenu(v, [seenItem(v), mi(ico(I.x), 'Not interested', `data-hidesaved="${esc(v.vid)}"`), shareItem(v)], false)), v.why || '')).join('') || '<p class="lede">Tap Save on any video to keep it here.</p>'}</div></section>`;
+  <div class="list">${saved.map(v => card(v, (rating === v.vid ? rateRow(v) : laterBtn(v, 'list') + tryBtn(v) + moreMenu(v, [rateItem(v), mi(ico(I.x), 'Not interested', `data-hidesaved="${esc(v.vid)}"`), shareItem(v)], false)), v.why || '')).join('') || '<p class="lede">Tap Save on any video to keep it here.</p>'}</div></section>`;
 },
 channels() {
   const st = S.settings;
@@ -653,14 +651,7 @@ function finishLeaving(vid) { // fade the card out, then do what was decided
 function rate(vid, kind, src) {
   const v = lookup(vid) || {vid};
   const send = () => act('rate', {vid, kind, src, t: v.title || '', c: v.channel || '', cid: v.channelId || '', q: v.q || ''}, {quiet: true, noRender: true});
-  if (kind === 'hidden') { S.dismissed[vid] = {t: v.title}; startLeaving(vid, 'Not interested', kind); send(); return; }
-  seenOpen = '';
-  startGone(vid, {seen: 'Marked as seen', 'seen-love': 'Seen · really good', 'seen-up': 'Seen · worth it', 'seen-mid': 'Seen · okay', 'seen-down': 'Seen · not worth it'}[kind] || 'Marked as seen', kind, () => {
-    S.watched[vid] = true; if (S.started) delete S.started[vid]; delete S.pos[vid];
-    const sv = {'seen-love': 2, 'seen-up': 1, 'seen-mid': 0.5, 'seen-down': -1}[kind];
-    if (sv) { S.votes = S.votes && !Array.isArray(S.votes) ? S.votes : {}; S.votes[vid] = {v: sv, q: v.q || ''}; }
-    send();
-  });
+  S.dismissed[vid] = {t: v.title}; startLeaving(vid, 'Not interested', kind); send();
 }
 async function unrate(vid) {
   if (vid.startsWith('try:')) { cancelTry(vid.slice(4)); return; }
@@ -1044,9 +1035,6 @@ document.addEventListener('click', async e => {
   else if (ds.clear) act('secrets', {[ds.clear]: ''});
   else if (ds.menu) { const m = t.parentElement, open = !m.classList.contains('open'); closeMenus(); m.classList.toggle('open', open); t.setAttribute('aria-expanded', open); }
   else if (ds.share) shareVideo(ds.share);
-  else if (ds.seenopen) { seenOpen = ds.seenopen; render(); }
-  else if (ds.seenclose) { seenOpen = ''; render(); }
-  else if (ds.seenrate) rate(ds.vid, ds.seenrate, curView() === 'list' ? 'list' : 'feed');
   else if (ds.histmore) { histLimit += 200; const l = $('#histList'); if (l) l.innerHTML = histList(); }
   else if (ds.rateopen) { rating = ds.rateopen; render(); }
   else if (ds.ratedone) { rating = ''; render(); }

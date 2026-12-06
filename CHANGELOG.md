@@ -6,7 +6,7 @@ All notable changes to slowww. Versions follow `MAJOR.MINOR.PATCH`; while the ma
 
 - Taste map: the same layout on phone and computer (it just scales). Every theme is one connected area again: themes that share micro-genres are placed next to each other, and a theme's bubbles are pulled together until they touch. Only if that's impossible are they joined by a thin neck that bends around other bubbles (the idea of Bubble Sets)
 - One home per channel and per video: each sits in exactly one micro-genre (a seed's video also sits loosely in the closest one). Channels and videos that were in two keep the first until the next re-sort
-- Discover and Saved: "Seen it" in the … menu again; rate it right there (or Just seen) and it leaves the list, with Undo
+- Discover and Saved: Rate in the … menu, like in Continue watching: the thumbs show right in the card and the video stays where it is (a "not worth it" takes it out of Discover and Saved)
 - Share in every … menu and in the watch history: the phone's share sheet, or the link is copied
 - Watch history: a rating can only be changed with … → Rate again; pages now open at the top
 - After a video: only Go back, no extra Close button

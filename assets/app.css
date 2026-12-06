@@ -397,5 +397,4 @@ p.center{text-align:center;margin:18px 0}
 .mvs{margin:2px 0 8px}.mv{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;padding:5px 0;border-top:1px solid var(--line)}.mv:first-child{border-top:0}
 .mvt{flex-basis:100%;color:var(--ink)}.mva{color:var(--mute)}.gchip{display:inline-flex;align-items:center;gap:6px;color:var(--mute)}.gchip .gdot{width:10px;height:10px;margin:0;flex:none}
 #pClose[hidden]{display:none}
-.acts:has(.seenrow)>.primary{display:none}.seenrow{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .rated .rate .vote{display:inline-grid;place-items:center;cursor:default}.rated .more .menu{right:0;left:auto}
