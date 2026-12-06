@@ -10,7 +10,7 @@ All notable changes to slowww. Versions follow `MAJOR.MINOR.PATCH`; while the ma
 - Share in every … menu and in the watch history: the phone's share sheet, or the link is copied
 - Watch history: a rating can only be changed with … → Rate again; pages now open at the top
 - After a video: only Go back, no extra Close button
-- Videos not sorted into your taste yet are called Newcomer
+- Videos not sorted into your taste yet are called newcomer (also in the change list)
 - Language filter in Discover and Saved: a small round chip with a voice wave in front of the filters; its menu lists the languages with a count. The language comes from YouTube, otherwise from the title's script or the channel's other videos, and is filled in for existing videos at the next refresh
 - Re-sort moved into the Claude button at the top of Taste, next to new picks; it no longer has its own box
 - All changes in the timeline lists each moved channel or video with its old and new micro-genre as colored chips and an arrow; merges and renames look the same, and the whole re-sort summary is kept

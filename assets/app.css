@@ -398,5 +398,5 @@ p.center{text-align:center;margin:18px 0}
 .mvt{flex-basis:100%;color:var(--ink)}.mva{color:var(--mute)}.gchip{display:inline-flex;align-items:center;gap:6px;color:var(--mute)}.gchip .gdot{width:10px;height:10px;margin:0;flex:none}
 #pClose[hidden]{display:none}
 .rated .rate .vote{display:inline-grid;place-items:center;cursor:default}.rated .more .menu{right:0;left:auto}
-.lmore .lchip{min-width:34px;padding:0 8px;display:inline-flex;align-items:center;justify-content:center;gap:6px}.lmore .lchip svg{width:18px;height:18px}.lmore .lchip[aria-pressed=true]{padding:0 12px 0 9px}
+.lmore .lchip{width:35px;height:35px;padding:0;flex:none;display:inline-flex;align-items:center;justify-content:center;gap:6px} /* a perfect circle when no language is chosen */.lmore .lchip svg{width:18px;height:18px}.lmore .lchip[aria-pressed=true]{width:auto;padding:0 12px 0 9px}
 .frow{display:flex;gap:6px;align-items:flex-start;margin:4px 0 14px}.frow .filters{margin-top:0;margin-bottom:0;margin-left:0;flex:1;min-width:0}.lmore{flex:none}.frow .lmore .menu{left:0;right:auto;min-width:180px}.lmore .menu button.mi{justify-content:space-between}.lmore .menu .mi.cur{color:var(--hl)}.lmore .menu .mi .cnt{color:var(--mute);font-size:13px}

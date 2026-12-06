@@ -85,7 +85,7 @@ const savePend = {}; // Continue watching: vid → {to: save or not, start, time
 const LEAVE_MS = 3000;
 const inList = v => S.watchlist.some(x => x.vid === v);
 const visible = v => leaving[v.vid] || (!isWatched(v.vid) && !isDismissed(v.vid) && voteOf(v.vid) >= 0);
-const cardDot = v => { const T = S.taste, gs = genresOf(v).map(id => T.genres.find(g => g.id === id)).filter(Boolean); if (!gs.length) return '<span class="cdot" title="Newcomer: not sorted into your taste yet"><i class="gdot" style="background:var(--unsorted)"></i></span>'; // grey, like unsorted time in the bars
+const cardDot = v => { const T = S.taste, gs = genresOf(v).map(id => T.genres.find(g => g.id === id)).filter(Boolean); if (!gs.length) return '<span class="cdot" title="newcomer: not sorted into your taste yet"><i class="gdot" style="background:var(--unsorted)"></i></span>'; // grey, like unsorted time in the bars
   const thById = Object.fromEntries(T.themes.map(t => [t.id, t])); return `<span class="cdot" title="${esc(gs.map(g => g.label).join(', '))}">${genreDot(gs[0], thById)}</span>`; };
 const card = (v, extra = '', why = '', label = 'Watch') => {
   const lv = leaving[v.vid]; if (lv && lv.gone && lv.kind !== 'unstart') return '';
@@ -602,7 +602,7 @@ function changeEntry(l) {
   const T = S.taste, G = T.timeline || [], byId = Object.fromEntries(G.map(g => [g.id, g])), byLabel = Object.fromEntries(G.map(g => [g.label, g]));
   const d = new Date(l.at * 1000).toLocaleDateString('en-GB', {day: 'numeric', month: 'short'});
   const dot = g => { if (!g) return '<i class="gdot" style="background:var(--unsorted)"></i>'; const c = g.themes.map(t => themeColor(t)); return `<i class="gdot" style="background:${c[1] ? `conic-gradient(${c[1]} 0 50%,${c[0]} 0 100%)` : c[0] || 'var(--unsorted)'}"></i>`; };
-  const chip = g => `<span class="gchip">${dot(g)}${esc(g ? g.label : 'not sorted')}</span>`;
+  const chip = g => `<span class="gchip">${dot(g)}${esc(g ? g.label : 'newcomer')}</span>`;
   const chips = (ids, labels) => { const gs = ids && ids.length ? ids.map(id => byId[id]) : (labels ? labels.split(' + ').map(x => byLabel[x] || {label: x, themes: []}) : []); return gs.length ? gs.map(chip).join(' ') : chip(null); };
   const pairs = xs => (xs || []).map(m => { const [a, b] = m.split(' → '); return `<div class="mv"><span class="mvg">${chip(byLabel[a] || {label: a, themes: (byLabel[b] || {}).themes || []})}</span><span class="mva">→</span><span class="mvg">${chip(byLabel[b] || {label: b, themes: []})}</span></div>`; }).join('');
   const list = (k, xs) => xs && xs.length ? `<p class="rsl"><b>${k}</b></p><div class="mvs">${xs.map(x => `<div class="mv">${chip(byLabel[x] || {label: x, themes: []})}</div>`).join('')}</div>` : '';
@@ -741,7 +741,7 @@ const themeColor = (id, light = false) => {
   const t = themeById(id), c = t ? themeCol(t.color) : 'var(--unsorted)';
   return light ? `color-mix(in oklab,${c} 42%,#fff)` : c; // light: the color laid over white, the same in light and dark mode
 };
-const themeName = id => id.includes('+') ? id.split('+').map(themeName).join(' + ') : (themeById(id) || {label: 'Newcomer'}).label;
+const themeName = id => id.includes('+') ? id.split('+').map(themeName).join(' + ') : (themeById(id) || {label: 'newcomer'}).label;
 function themeSplit(k) {
   const w = day(k).w, src = Object.entries((S.byTheme || {})[k] || {}).filter(([, v]) => v > 0), sum = src.reduce((a, [, v]) => a + v, 0);
   if (!w) return [];
