@@ -49,6 +49,7 @@ const I = {
   back: '<path d="M19 12H5M11 6l-6 6 6 6"/>',
   undo: '<path d="M3 4.5v5h5"/><path d="M4.6 14.5A8 8 0 1 0 6.3 6.4L3 9.5"/>',
   share: '<path d="M12 3.5v11"/><path d="M7.8 7.7 12 3.5l4.2 4.2"/><path d="M6 11.5v8h12v-8"/>',
+  voice: '<circle cx="12" cy="12" r="8.5"/><path d="M6.5 12c1-2.5 2-2.5 3 0s2 2.5 3 0 2-2.5 3 0 1.5 1.5 2 0"/>',
   minus: '<circle cx="12" cy="12" r="8.5"/><path d="M8.2 12h7.6"/>',
   flag: '<path d="M6.5 21V3"/><path class="disc" d="M6.5 4 18 7.8 6.5 11.6z"/>', // the little flag on a first bike: a channel you're trying
   refresh: '<path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4.5V9h-4.5"/>',
@@ -123,6 +124,24 @@ const shareItem = v => mi(ico(I.share), 'Share', `data-share="${esc(v.vid)}"`);
 // Rate (in every list): the thumbs take the place of the buttons, a round arrow closes them. It only rates: the video stays where it is
 const rateItem = v => mi(thumbSvg(true), 'Rate', `data-rateopen="${esc(v.vid)}"`);
 const rateRow = v => `${voteBtns(v)}<button class="act icononly rateback" data-ratedone="1" aria-label="Done" title="Done">${ico(I.undo)}</button>`;
+// Language filter (Discover and Saved): a small round chip with a voice wave; pick a language from its menu to narrow the list.
+// A video's language comes from YouTube or its title; when neither says, the language its channel's other videos are in.
+let langF = {feed: '', list: ''}; try { langF = {...langF, ...JSON.parse(localStorage.getItem('slowww.lang') || '{}')}; } catch (e) {}
+const langName = c => { try { return new Intl.DisplayNames(['en'], {type: 'language'}).of(c).toLowerCase(); } catch (e) { return c; } }; // lowercase, like the theme chips
+// The filter row: the language chip sits before the scrolling chips, so its menu isn't clipped by the scroller on phones
+const filterRow = (lchip, chips) => lchip || chips ? `<div class="frow">${lchip}${chips ? `<div class="filters" role="group" aria-label="Filter">${chips}</div>` : ''}</div>` : '';
+function chanLangs() { const cnt = {}; [...S.feed.items, ...(S.discover.items || []), ...S.watchlist, ...Object.values(S.started || {})].forEach(v => { if (v.lang && v.channelId) { const c = cnt[v.channelId] = cnt[v.channelId] || {}; c[v.lang] = (c[v.lang] || 0) + 1; } });
+  return Object.fromEntries(Object.entries(cnt).map(([k, c]) => [k, Object.entries(c).sort((a, b) => b[1] - a[1])[0][0]])); }
+let chanLangMap = {};
+const langOf = v => v.lang || chanLangMap[v.channelId] || '';
+const byLang = (list, view) => langF[view] ? list.filter(v => langOf(v) === langF[view]) : list;
+function langChip(items, view) {
+  const n = {}; items.forEach(v => { const l = langOf(v); if (l) n[l] = (n[l] || 0) + 1; });
+  const langs = Object.keys(n).sort((a, b) => n[b] - n[a]), cur = langF[view];
+  if (langs.length < 2 && !cur) return '';
+  return `<div class="more lmore"><button class="chip lchip" data-menu="1" aria-haspopup="true" aria-expanded="false" aria-pressed="${!!cur}" aria-label="Language${cur ? ': ' + langName(cur) : ''}" title="Language">${ico(I.voice)}${cur ? `<span>${esc(langName(cur))}</span>` : ''}</button>
+    <div class="menu" role="menu"><button role="menuitem" class="mi${cur ? '' : ' cur'}" data-lang="" data-lv="${view}"><span>all languages</span></button>${langs.map(l => `<button role="menuitem" class="mi${cur === l ? ' cur' : ''}" data-lang="${esc(l)}" data-lv="${view}"><span>${esc(langName(l))}</span><span class="cnt">${n[l]}</span></button>`).join('')}</div></div>`;
+}
 const mi = (icon, label, attrs) => `<button role="menuitem" class="mi" ${attrs}>${icon}<span>${label}</span></button>`; // a menu item with its symbol
 // Try channel: a button for channels you don't follow. The tapped button gets the line (tap again to undo); then the button
 // goes and a small flag sits after the channel's name for as long as you're trying it. Stop trying from ⋯ or Manage channels.
@@ -373,6 +392,7 @@ feed() {
   if (fTheme) list = list.filter(v => v._t.includes(fTheme));
   const genres = fTheme ? T.genres.filter(g => g.themes.includes(fTheme) && list.some(v => v._g.includes(g.id))) : [];
   if (fGenre) list = list.filter(v => v._g.includes(fGenre));
+  chanLangMap = chanLangs(); const lchip = langChip(list, 'feed'); list = byLang(list, 'feed');
   const chip = (f, v, label, dot = '') => `<button class="chip fchip" data-f="${f}" data-v="${esc(v)}" aria-pressed="${(f === 'src' ? fSrc : f === 'theme' ? fTheme : fGenre) === v}">${dot}${esc(label)}</button>`;
   const srcLabel = {ch: 'Channels', pick: 'Picks'};
   const chips = [
@@ -383,7 +403,7 @@ feed() {
   return `${head}${search}
   ${due.map(c => `<div class="note">You've been trying <b>${esc(c.title)}</b> for three weeks. Keep it?<div class="acts"><button data-keep="${esc(c.id)}">Keep</button><button class="ghost" data-unchan="${esc(c.id)}">Remove</button></div></div>`).join('')}
   ${run ? '<div class="note"><span class="busy"></span>Claude is updating your taste map and searching for new picks. This takes about 30 seconds.</div>' : ''}
-  ${chips.length > 1 || fSrc || fTheme ? `<div class="filters" role="group" aria-label="Filter">${chips.join('')}</div>` : ''}
+  ${filterRow(lchip, chips.length > 1 || fSrc || fTheme ? chips.join('') : '')}
   <div class="list">${list.map(v => v._src === 'pick'
       ? card(v, discoverActs(v, 'picks'), v.why)
       : card(v, discoverActs(v, 'feed'))).join('')
@@ -433,13 +453,14 @@ stats() {
    <a class="srow" href="#history"><span><b>Watch history</b><small>every video you watched, by day, with search</small></span>${ico(I.chev)}</a></section>` : ''}`;
 },
 list() {
-  const cont = startedList().filter(v => !(leaving[v.vid] && leaving[v.vid].kind === 'unstart')), all = S.watchlist.filter(v => visible(v) && !cont.some(c => c.vid === v.vid)).map(tagThemes), saved = applyThemeFilter(all, lTheme, lGenre), chips = themeChips(all, lTheme, lGenre, 'ltheme', 'lgenre');
+  const cont = startedList().filter(v => !(leaving[v.vid] && leaving[v.vid].kind === 'unstart')), all = S.watchlist.filter(v => visible(v) && !cont.some(c => c.vid === v.vid)).map(tagThemes), themed = applyThemeFilter(all, lTheme, lGenre), chips = themeChips(all, lTheme, lGenre, 'ltheme', 'lgenre');
+  chanLangMap = chanLangs(); const lchip = langChip(themed, 'list'), saved = byLang(themed, 'list');
   return `<div class="headrow"><h2>Saved</h2><div class="tools"><button class="iconbtn" data-act="addLater" title="Add a video by link" aria-label="Add a video by link">${ico(I.plus)}</button></div></div>
   ${cont.length ? `<h4>Continue watching</h4>
   <div class="list">${cont.map(v => card(v, rating === v.vid ? rateRow(v)
     : laterBtn(v, 'cont') + tryBtn(v) + moreMenu(v, [rateItem(v), mi(ico(I.minus), 'Stop watching', `data-unstart="${esc(v.vid)}"`), shareItem(v)], false), '', 'Resume')).join('')}</div>` : ''}
   <section${cont.length ? ' class="box"' : ''}><h4>Saved for later</h4>
-  ${chips.length > 1 || lTheme ? `<div class="filters" role="group" aria-label="Filter">${chips.join('')}</div>` : ''}
+  ${filterRow(lchip, chips.length > 1 || lTheme ? chips.join('') : '')}
   <div class="list">${saved.map(v => card(v, (rating === v.vid ? rateRow(v) : laterBtn(v, 'list') + tryBtn(v) + moreMenu(v, [rateItem(v), mi(ico(I.x), 'Not interested', `data-hidesaved="${esc(v.vid)}"`), shareItem(v)], false)), v.why || '')).join('') || '<p class="lede">Tap Save on any video to keep it here.</p>'}</div></section>`;
 },
 channels() {
@@ -1034,6 +1055,7 @@ document.addEventListener('click', async e => {
   else if (ds.ignoresub) { subs = subs.filter(x => x.id !== ds.ignoresub); act('subsIgnore', {id: ds.ignoresub}, {quiet: true}); }
   else if (ds.clear) act('secrets', {[ds.clear]: ''});
   else if (ds.menu) { const m = t.parentElement, open = !m.classList.contains('open'); closeMenus(); m.classList.toggle('open', open); t.setAttribute('aria-expanded', open); }
+  else if (ds.lv) { langF[ds.lv] = ds.lang || ''; try { localStorage.setItem('slowww.lang', JSON.stringify(langF)); } catch (e) {} render(); }
   else if (ds.share) shareVideo(ds.share);
   else if (ds.histmore) { histLimit += 200; const l = $('#histList'); if (l) l.innerHTML = histList(); }
   else if (ds.rateopen) { rating = ds.rateopen; render(); }

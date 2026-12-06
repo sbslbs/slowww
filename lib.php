@@ -183,6 +183,38 @@ function need_yt(array $s): string {
     return $s['secrets']['yt'];
 }
 
+/** The spoken language of a video as a short code ('en', 'de', 'ja'…), or '' when unknown: what YouTube says about the audio,
+ *  then the video's own language, then the script of the title (Japanese, Korean, Russian… give themselves away). */
+function video_lang(array $sn): string {
+    foreach (['defaultAudioLanguage', 'defaultLanguage'] as $k) {
+        $l = strtolower(explode('-', (string)($sn[$k] ?? ''))[0]);
+        if (preg_match('/^[a-z]{2,3}$/', $l) && !in_array($l, ['zxx', 'und', 'mul'], true)) return $l;
+    }
+    return title_lang((string)($sn['title'] ?? ''));
+}
+function title_lang(string $t): string {
+    foreach (['ja' => '/[\x{3040}-\x{30ff}]/u', 'ko' => '/[\x{ac00}-\x{d7af}]/u', 'ru' => '/[\x{0400}-\x{04ff}]/u', 'ar' => '/[\x{0600}-\x{06ff}]/u', 'th' => '/[\x{0e00}-\x{0e7f}]/u',
+              'el' => '/[\x{0370}-\x{03ff}]/u', 'he' => '/[\x{0590}-\x{05ff}]/u', 'hi' => '/[\x{0900}-\x{097f}]/u', 'zh' => '/[\x{4e00}-\x{9fff}]/u'] as $l => $re) if (preg_match($re, $t)) return $l;
+    return '';
+}
+
+/** Videos in Discover, Saved and Continue watching that don't know their language yet get it (once; 50 per request). */
+function lang_backfill(): void {
+    $s = load_state(); $key = (string)($s['secrets']['yt'] ?? ''); if ($key === '') return;
+    $need = [];
+    foreach ([$s['feed']['items'], $s['discover']['items'] ?? [], $s['watchlist'], array_values($s['started'] ?? [])] as $list) foreach ($list as $v) if (!array_key_exists('lang', $v) && !empty($v['vid'])) $need[$v['vid']] = $v['title'] ?? '';
+    if (!$need) return;
+    $need = array_slice($need, 0, 600, true);
+    try { $meta = video_meta(array_keys($need), $key); } catch (Throwable) { return; }
+    $langs = []; foreach ($need as $vid => $t) $langs[$vid] = $meta[$vid]['lang'] ?? title_lang($t);
+    mutate(function (array &$x) use ($langs) {
+        foreach ($x['feed']['items'] as &$v) if (isset($langs[$v['vid']])) $v['lang'] = $langs[$v['vid']]; unset($v);
+        foreach ($x['discover']['items'] as &$v) if (isset($langs[$v['vid']])) $v['lang'] = $langs[$v['vid']]; unset($v);
+        foreach ($x['watchlist'] as &$v) if (isset($langs[$v['vid']])) $v['lang'] = $langs[$v['vid']]; unset($v);
+        foreach ($x['started'] as &$v) if (isset($langs[$v['vid']])) $v['lang'] = $langs[$v['vid']]; unset($v);
+    });
+}
+
 /** Metadata for up to many video ids, keyed by id. */
 function video_meta(array $ids, string $key): array {
     $urls = [];
@@ -194,6 +226,7 @@ function video_meta(array $ids, string $key): array {
                 'vid' => $it['id'], 'title' => $it['snippet']['title'], 'channel' => $it['snippet']['channelTitle'],
                 'channelId' => $it['snippet']['channelId'], 'published' => $it['snippet']['publishedAt'],
                 'dur' => iso_dur($it['contentDetails']['duration'] ?? ''), 'live' => $it['snippet']['liveBroadcastContent'] ?? 'none',
+                'lang' => video_lang($it['snippet']),
             ];
         }
     }

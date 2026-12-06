@@ -59,7 +59,7 @@ try {
         'refresh' => (function () use ($state) {
             $feed = refresh_feed(load_state());
             mutate(function (array &$s) use ($feed) { apply_feed($s, $feed); });
-            info_refresh(load_state());
+            info_refresh(load_state()); lang_backfill();
             $gone = count($feed['missing']); $other = $feed['fails'] - $gone;
             return $state() + ['msg' => 'Updated · ' . count($feed['items']) . ' videos'
                 . ($gone ? ' · ' . $gone . ' channel' . ($gone === 1 ? '' : 's') . ' not found, see Manage channels' : '')

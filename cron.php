@@ -20,6 +20,7 @@ try {
     } else $log[] = 'feed: skipped';
     $info = info_refresh(load_state()); // keep category, tags and descriptions for what matters (fills the gaps from earlier versions too)
     $log[] = 'info: ' . count($info['v']) . ' videos, ' . count($info['c']) . ' channels';
+    lang_backfill();
 
     $s = load_state();
     if ($s['secrets']['yt'] !== '' && $s['secrets']['claude'] !== '' && time() - (int)$s['discover']['at'] > 7 * 86400) {
