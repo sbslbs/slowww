@@ -5,7 +5,7 @@ All notable changes to slowww. Versions follow `MAJOR.MINOR.PATCH`; while the ma
 ## 0.15.2 · 2026-12-07
 
 - Filter chips stay in one row on every screen and scroll sideways (with the mouse wheel too); a soft fade shows there are more. Fixes the gap under the language chip on wider screens
-- History: each moved channel or video is one line with its old and new micro-genre, as a list with thin lines between (stacked on phones), with full-size names
+- History: each moved channel or video is one line with its old and new micro-genre, as a clean list (stacked on phones); long names are shortened with … and show in full on hover
 
 ## 0.15.1 · 2026-12-06
 

@@ -627,8 +627,8 @@ function changeEntry(l) {
   add('merged', (l.merged || []).map(pair)); add('renamed', (l.renamed || []).map(pair));
   // moved and loose fits: a small list, each channel or video on one line with its genres (stacked on phones)
   const lst = (k, items) => { if (items.length) rows.push(`<span class="hk">${k}</span><div class="mvl">${items.join('')}</div>`); };
-  lst('moved', moved.map(m => `<div class="mvr"><span class="mvt">${esc(m.t)}</span><span class="mvc">${fromTo(gsOf(m.fg, m.from), gsOf(m.tg, m.to))}</span></div>`));
-  lst('loose fit', (l.loose || []).map(m => `<div class="mvr"><span class="mvt">${esc(m.t)}</span><span class="mvc">${chips(m.g)}</span></div>`));
+  lst('moved', moved.map(m => `<div class="mvr"><span class="mvt" title="${esc(m.t)}">${esc(m.t)}</span><span class="mvc">${fromTo(gsOf(m.fg, m.from), gsOf(m.tg, m.to))}</span></div>`));
+  lst('loose fit', (l.loose || []).map(m => `<div class="mvr"><span class="mvt" title="${esc(m.t)}">${esc(m.t)}</span><span class="mvc">${chips(m.g)}</span></div>`));
   addAll('seed', (l.seeds || []).map(x => chip(gl(x)))); addAll('grown', (l.promoted || []).map(x => chip(gl(x))));
   return `<div class="tlev"><p class="tlh"><b>${l.kind === 'resort' ? 'Re-sort' : 'Round ' + l.round}</b> · ${d}</p>${rows.length ? `<div class="hrows">${rows.join('')}</div>` : '<p class="hnone">No changes</p>'}</div>`;
 }
