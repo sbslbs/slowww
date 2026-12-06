@@ -2,7 +2,7 @@
 declare(strict_types=1);
 if (!defined('DL')) { http_response_code(404); exit; }
 
-const VERSION = '0.13.0';
+const VERSION = '0.14.0';
 const DEFAULT_REPO = '';   // e.g. 'yourname/slowww' — used when Settings → Updates is empty
 const DATA_DIR = __DIR__ . '/data';
 const STATE_FILE = DATA_DIR . '/state.php';
@@ -34,7 +34,7 @@ function defaults(): array {
         'intentWords' => INTENT_WORDS,
         'persona' => ['text' => '', 'at' => 0],
         'update' => ['checkedAt' => 0, 'latest' => null, 'log' => [], 'cleaned' => ''],
-        'taste' => ['themes' => [], 'genres' => [], 'videos' => [], 'refs' => [], 'round' => 0, 'roundAt' => 0, 'log' => []],
+        'taste' => ['themes' => [], 'genres' => [], 'videos' => [], 'refs' => [], 'resortRefs' => [], 'snaps' => [], 'round' => 0, 'roundAt' => 0, 'log' => []],
     ];
 }
 
@@ -62,7 +62,7 @@ function load_state(): array {
     $s += $d;
     foreach (['auth', 'secrets', 'settings', 'feed', 'discover', 'persona', 'update', 'taste'] as $k) $s[$k] = (is_array($s[$k]) ? $s[$k] : []) + $d[$k];
     if (!is_array($s['intentWords']) || array_diff_key(INTENT_WORDS, $s['intentWords'])) $s['intentWords'] = INTENT_WORDS;
-    $i = 0; foreach ($s['taste']['themes'] as &$t) { if (!isset($t['ci'])) $t['ci'] = OLD_THEME_COLORS[strtoupper((string)($t['color'] ?? ''))] ?? $i % 8; $i++; } // themes keep a position, not a color
+    $i = 0; foreach ($s['taste']['themes'] as &$t) { if (!isset($t['ci'])) $t['ci'] = OLD_THEME_COLORS[strtoupper((string)($t['color'] ?? ''))] ?? $i % count(THEME_COLORS); $i++; } // themes keep a position, not a color
     unset($t);
     foreach ($s['history'] as &$h) if (!isset($h['ix']) && isset(OLD_INTENTS[$h['intent'] ?? ''])) [$h['ix'], $h['iy']] = OLD_INTENTS[$h['intent']]; // older chip answers
     unset($h);
@@ -307,9 +307,9 @@ function check_subs(array $s): array {
 
 /* Colorways: eight theme colors in order (the first is also the app's main color, light and dark variant), the same brightness within each set. */
 const PALETTES = [
-    'ultramarine' => ['name' => 'Ultramarine', 'colors' => ['#7393ee', '#de7949', '#2eb27a', '#d871a1', '#b79406', '#00a9cd', '#b07fda', '#7fa841'], 'hl' => ['#3f5cf2', '#5470ff'], 'ink' => ['#ffffff', '#ffffff']],
-    'neon' => ['name' => 'Neon', 'colors' => ['#ff96d3', '#02e36a', '#00d7e0', '#cfc200', '#ffa666', '#c3affe', '#09dcb8', '#ffa098'], 'hl' => ['#de00a2', '#ff5dc4'], 'ink' => ['#ffffff', '#ffffff']],
-    'greyscale' => ['name' => 'Greyscale', 'colors' => ['#868686', '#d7d7d7', '#4d4d4d', '#b1b1b1', '#696969', '#ebebeb', '#9e9e9e', '#383838'], 'hl' => ['#6e6e73', '#98989d'], 'ink' => ['#ffffff', '#ffffff']],
+    'ultramarine' => ['name' => 'Ultramarine', 'colors' => ['#7393ee', '#de7949', '#2eb27a', '#d871a1', '#b79406', '#00a9cd', '#b07fda', '#7fa841', '#e2615f', '#a08a6c'], 'hl' => ['#3f5cf2', '#5470ff'], 'ink' => ['#ffffff', '#ffffff']],
+    'neon' => ['name' => 'Neon', 'colors' => ['#ff96d3', '#02e36a', '#00d7e0', '#cfc200', '#ffa666', '#c3affe', '#09dcb8', '#ffa098', '#6fa8ff', '#b4f000'], 'hl' => ['#de00a2', '#ff5dc4'], 'ink' => ['#ffffff', '#ffffff']],
+    'greyscale' => ['name' => 'Greyscale', 'colors' => ['#868686', '#d7d7d7', '#4d4d4d', '#b1b1b1', '#696969', '#ebebeb', '#9e9e9e', '#383838', '#c4c4c4', '#5c5c5c'], 'hl' => ['#6e6e73', '#98989d'], 'ink' => ['#ffffff', '#ffffff']],
 ];
 const THEME_COLORS = PALETTES['ultramarine']['colors'];
 // before colorways, themes stored a color; this maps those to their position in the new order
@@ -326,9 +326,9 @@ function prompt_refs(array $s): array {
     $refs = []; $n = 0;
     foreach (array_slice($s['channels'], 0, 150) as $c) $refs['c' . (++$n)] = ['type' => 'c', 'id' => $c['id'], 'title' => $c['title']];
     $seen = []; $m = 0;
-    $add = function (string $vid, string $t, string $c, string $cid, string $note) use (&$refs, &$seen, &$m) {
-        if ($vid === '' || isset($seen[$vid]) || $m >= 120) return;
-        $seen[$vid] = 1; $refs['v' . (++$m)] = ['type' => 'v', 'id' => $vid, 'title' => $t, 'channel' => $c, 'cid' => $cid, 'note' => $note];
+    $add = function (string $vid, string $t, string $c, string $cid, string $note, array $extra = []) use (&$refs, &$seen, &$m) {
+        if ($vid === '' || isset($seen[$vid]) || $m >= 150) return;
+        $seen[$vid] = 1; $refs['v' . (++$m)] = ['type' => 'v', 'id' => $vid, 'title' => $t, 'channel' => $c, 'cid' => $cid, 'note' => $note] + $extra;
     };
     foreach (array_slice($s['history'], 0, 50) as $h) {
         $v = $s['votes'][$h['vid']]['v'] ?? 0;
@@ -337,6 +337,10 @@ function prompt_refs(array $s): array {
     $votes = $s['votes']; uasort($votes, fn($a, $b) => ($b['at'] ?? 0) <=> ($a['at'] ?? 0));
     foreach (array_slice($votes, 0, 40, true) as $vid => $v) $add((string)$vid, $v['t'] ?? '', $v['c'] ?? '', $v['cid'] ?? '', ($v['v'] > 1 ? 'loved' : ($v['v'] >= 1 ? 'liked' : ($v['v'] > 0 ? 'found it okay, nothing more' : 'disliked'))) . (!empty($v['q']) ? ' (found via "' . $v['q'] . '")' : ''));
     foreach (array_slice($s['watchlist'], 0, 15) as $w) $add($w['vid'], $w['title'] ?? '', $w['channel'] ?? '', $w['channelId'] ?? '', 'saved for later' . (!empty($w['why']) ? ': ' . $w['why'] : ''));
+    $n = 0; foreach (array_reverse($s['taste']['videos'] ?? [], true) as $vid => $v) { // placed loosely: shown again, so they can move to a better micro-genre
+        if (empty($v['loose']) || $n >= 30) continue; $n++;
+        $add((string)$vid, $v['t'] ?? '', $v['c'] ?? '', '', 'placed loosely', ['loose' => true]);
+    }
     $dis = $s['dismissed']; uasort($dis, fn($a, $b) => ($b['at'] ?? 0) <=> ($a['at'] ?? 0));
     foreach (array_slice($dis, 0, 20, true) as $vid => $d) if (!empty($d['t'])) $add((string)$vid, $d['t'], $d['c'] ?? '', '', 'marked not interested');
     return $refs;
@@ -371,37 +375,45 @@ function build_prompt(array $s): array {
             . (!empty($g['hidden']) ? ' · HIDDEN BY THEM: never suggest' : '') . (!empty($g['locked']) ? ' · name set by them, keep it' : '');
     }
 
-    $newC = []; $knownC = []; $newV = []; $knownV = 0;
-    $todoV = []; $todoC = []; foreach ($refs as $x) { if ($x['type'] === 'c' && !isset($assignedC[$x['id']])) $todoC[] = $x['id']; if ($x['type'] === 'v' && !isset($assignedV[$x['id']])) $todoV[] = $x['id']; }
+    $seeds = array_filter($T['genres'], fn($g) => !empty($g['seed']) && $g['status'] !== 'archived');
+    if ($seeds) {
+        $L[] = "\n## Seeds: micro-genres with a single video so far (not on their map yet; a second video or a channel makes one real)";
+        foreach ($seeds as $g) $L[] = "- {$g['id']}: {$g['label']} [" . implode(', ', $g['themes']) . "] · with: " . implode('; ', array_map(fn($v) => $T['videos'][$v]['t'] ?? $v, array_slice($g['vids'], 0, 3)));
+    }
+    $newC = []; $knownC = []; $newV = []; $knownV = 0; $looseV = [];
+    $gl = fn($ids) => implode(', ', array_map(fn($id) => $T['genres'][$id]['label'] ?? $id, $ids));
+    $todoV = []; $todoC = []; foreach ($refs as $x) { if ($x['type'] === 'c' && !isset($assignedC[$x['id']])) $todoC[] = $x['id']; if ($x['type'] === 'v' && (!isset($assignedV[$x['id']]) || !empty($assignedV[$x['id']]['loose']))) $todoV[] = $x['id']; }
     $info = info_refresh($s, $todoV, $todoC); // what YouTube says about the unsorted ones: category, tags, the start of the description
     foreach ($refs as $r => $x) {
         if ($x['type'] === 'c') { if (isset($assignedC[$x['id']])) $knownC[] = $x['title']; else $newC[] = "$r: {$x['title']}" . info_line($info, 'c', $x['id']); }
+        elseif (!empty($assignedV[$x['id']]['loose'])) $looseV[] = "$r: {$x['title']} — {$x['channel']} · now loosely in: " . $gl($T['videos'][$x['id']]['loose'] ?? []) . info_line($info, 'v', $x['id']);
         else { if (isset($assignedV[$x['id']])) $knownV++; else $newV[] = "$r: {$x['title']} — {$x['channel']} · {$x['note']}" . info_line($info, 'v', $x['id']); }
     }
     $L[] = "\n## " . ($first ? 'Channels they follow' : 'Channels not assigned to any micro-genre yet');
     $L[] = $newC ? implode("\n", $newC) : '(none)';
     $L[] = "\n## " . ($first ? 'Videos they watched, rated, saved or rejected (newest first)' : 'New videos since the last round (watched, rated, saved or rejected)');
     $L[] = $newV ? implode("\n", $newV) : '(none)';
+    if ($looseV) { $L[] = "\n## Placed loosely (assign one again only if a micro-genre now fits it clearly better; otherwise leave it out)"; $L[] = implode("\n", $looseV); }
     if (!$first) $L[] = "\n(" . count($knownC) . " channels and $knownV recent videos are already assigned and not repeated here.)";
     if ($s['discover']['avoid']) $L[] = "\nPreviously noted to avoid: " . implode(', ', $s['discover']['avoid']);
 
-    $caps = $first ? 'Create 3–6 themes and 8–16 micro-genres that cover the data well.' : 'Change little: at most 3 new micro-genres (only when at least two references support one and no existing genre fits), at most 2 new themes (and never more than ' . count(THEME_COLORS) . ' themes in total; there are ' . count($s['taste']['themes']) . ' now, so when full, fit new micro-genres into existing themes or merge two themes), at most 2 merges. Never delete; keep ids; keep names they set.';
+    $caps = $first ? 'Create 3–6 themes and 8–16 micro-genres that cover the data well.' : 'Change little: at most 3 new micro-genres (only when at least two references support one and no existing genre fits), at most 2 new themes (and never more than ' . count(THEME_COLORS) . ' themes in total; there are ' . count($s['taste']['themes']) . ' now, so when full, fit new micro-genres into existing themes or merge two themes), at most 2 merges, at most 3 seeds. Never delete; keep ids; keep names they set.';
     $iw = json_encode($s['intentWords'], JSON_UNESCAPED_UNICODE);
     $L[] = <<<TXT
 
 ## Your task
 1. Refine the register. $caps Micro-genres are specific, lowercase, 2–5 words. Themes are lowercase, 2–3 words. Each micro-genre belongs to 1 or 2 themes (2 only when it genuinely bridges them).
-2. Assign the references listed above (c… and v…) to 1–2 micro-genres each. Every video they watched, rated, saved or started goes into the closest micro-genre, even when the fit is loose; create a new micro-genre for it only within the limits above. Assign every channel the same way, unless their reactions to it are clearly negative. Skip only videos marked not interested or disliked, unless one clarifies a genre to avoid. The YouTube category, tags and "about" text come from YouTube and help you see what a video or channel is really about.
+2. Assign the references listed above (c… and v…) to 1–2 micro-genres each. Every video they watched, rated, saved or started gets a place: when it fits a micro-genre only roughly, assign it anyway with "loose": true. When nothing fits even roughly, start a seed (a genres_new entry with "seed": true and just that video in refs) and also assign the video loosely to the closest micro-genre. When a reference fits an existing seed, assign it to the seed. Assign every channel the same way, unless their reactions to it are clearly negative. Skip only videos marked not interested or disliked, unless one clarifies a genre to avoid. The YouTube category, tags and "about" text come from YouTube and help you see what a video or channel is really about.
 3. Write 8 YouTube searches for longer videos (not Shorts) from channels they don't follow yet, each tied to one micro-genre: 5 for strong genres, 2 adjacent, 1 wildcard. Specific (3–6 words), the way a person types into YouTube, in whichever language finds the best content. Keep searches that were liked, replace disliked ones. Never search for hidden genres.
 4. Note a few things to avoid, if the data shows any.
 5. Freshen the words on their "why are you watching" field: 3 per corner, lowercase, 1–3 words, at most 16 characters. Corners: relaxed + for the mind, focused + for the mind, relaxed + for the feeling, focused + for the feeling. Keep the meaning of each corner, vary the words. Current: $iw
 
 Reply with JSON only, no other text, in exactly this shape (leave arrays empty when nothing changes):
 {"themes_new":[{"id":"t-…","label":"…"}],
- "genres_new":[{"id":"g-…","label":"…","themes":["t-…"],"why":"one sentence on the evidence","refs":["v3","c12"]}],
+ "genres_new":[{"id":"g-…","label":"…","themes":["t-…"],"why":"one sentence on the evidence","refs":["v3","c12"],"seed":false}],
  "genres_update":[{"id":"g-…","label":"…","themes":["t-…"],"why":"…"}],
  "merge":[{"from":"g-…","into":"g-…","reason":"…"}],
- "assign":[{"ref":"v3","genres":["g-…"]}],
+ "assign":[{"ref":"v3","genres":["g-…"],"loose":false}],
  "queries":[{"genre":"g-…","q":"…","why":"one short sentence addressed to them","kind":"core|adjacent|wildcard"}],
  "avoid":["…"],
  "intent_words":{"relaxed_mind":["…","…","…"],"focused_mind":["…","…","…"],"relaxed_feeling":["…","…","…"],"focused_feeling":["…","…","…"]}}
@@ -426,11 +438,99 @@ function parse_plan(string $text): array {
             'taste' => ['themes_new' => $arr('themes_new'), 'genres_new' => $arr('genres_new'), 'genres_update' => $arr('genres_update'), 'merge' => $arr('merge'), 'assign' => $arr('assign')]];
 }
 
+/* ---------------- re-sort ---------------- */
+// Between rounds: Claude sees the whole register with what's in it now (channels you follow, single videos from other channels,
+// loose fits and seeds), each with what YouTube says about it, and may move a limited number of things, rename, merge and split.
+
+function resort_refs(array $s): array {
+    $T = $s['taste']; $refs = []; $n = 0; $m = 0;
+    $in = function (string $type, string $id) use ($T) { $out = [];
+        foreach ($T['genres'] as $g) if ($g['status'] !== 'archived' && ($type === 'c' ? isset($g['ch'][$id]) : in_array($id, $g['vids'], true))) $out[] = $g['id'];
+        return $out; };
+    foreach ($s['channels'] as $c) $refs['c' . (++$n)] = ['type' => 'c', 'id' => $c['id'], 'title' => $c['title'], 'now' => $in('c', $c['id'])];
+    $followed = array_flip(array_column($s['channels'], 'id')); $byTitle = array_flip(array_map('mb_strtolower', array_column($s['channels'], 'title')));
+    $pick = [];
+    foreach (array_reverse($T['videos'], true) as $vid => $v) { // newest sortings last in the list, so walk backwards
+        $mine = isset($byTitle[mb_strtolower($v['c'] ?? '')]);
+        $special = !empty($v['loose']) || array_filter($v['g'] ?? [], fn($id) => !empty($T['genres'][$id]['seed']));
+        if (($special || !$mine) && count($pick) < 150) $pick[(string)$vid] = $v; // videos from followed channels go with their channel
+    }
+    foreach ($pick as $vid => $v) $refs['v' . (++$m)] = ['type' => 'v', 'id' => $vid, 'title' => $v['t'] ?? '', 'channel' => $v['c'] ?? '', 'now' => $in('v', $vid), 'loose' => $v['loose'] ?? []];
+    return $refs;
+}
+
+function build_resort_prompt(array $s): array {
+    $T = $s['taste']; $refs = resort_refs($s); $view = taste_view($s);
+    $str = array_column($view['genres'], 'strength', 'id');
+    $info = info_refresh($s, array_values(array_map(fn($x) => $x['id'], array_filter($refs, fn($x) => $x['type'] === 'v'))), array_values(array_map(fn($x) => $x['id'], array_filter($refs, fn($x) => $x['type'] === 'c'))));
+    $gl = fn($ids, $loose = []) => $ids ? implode(', ', array_map(fn($id) => $id . (in_array($id, $loose, true) ? ' (loose)' : ''), $ids)) : 'none';
+    $L = [];
+    $L[] = 'You help one person use YouTube deliberately. Their viewing is sorted into themes and micro-genres. This is a re-sort: look at the whole register with everything that is in it now, and improve how things are sorted. Most of it is probably fine; change only what is clearly better another way.';
+    $L[] = 'Today: ' . date('l, j F Y');
+    $L[] = "\n## Themes";
+    foreach ($T['themes'] as $t) $L[] = "- {$t['id']}: {$t['label']}";
+    $L[] = "\n## Micro-genres";
+    foreach ($T['genres'] as $g) {
+        if ($g['status'] === 'archived') continue;
+        $L[] = "- {$g['id']}: {$g['label']} [" . implode(', ', $g['themes']) . '] · ' . count($g['ch']) . ' channels, ' . count($g['vids']) . ' videos' . (!empty($g['loose']) ? ' (' . count($g['loose']) . ' loosely)' : '')
+            . (!empty($g['seed']) ? ' · SEED (one video so far, not on their map)' : (isset($str[$g['id']]) ? " · strength {$str[$g['id']]}" : ''))
+            . (!empty($g['hidden']) ? ' · HIDDEN BY THEM' : '') . (!empty($g['locked']) ? ' · name set by them, keep it' : '');
+    }
+    $L[] = "\n## Channels they follow, with their micro-genres now";
+    foreach ($refs as $r => $x) if ($x['type'] === 'c') $L[] = "$r: {$x['title']} · now: " . $gl($x['now']) . info_line($info, 'c', $x['id']);
+    $L[] = "\n## Single videos (from channels they don't follow, loose fits and seeds), with their micro-genres now";
+    foreach ($refs as $r => $x) if ($x['type'] === 'v') $L[] = "$r: {$x['title']} — {$x['channel']} · now: " . $gl($x['now'], $x['loose']) . info_line($info, 'v', $x['id']);
+    $L[] = <<<TXT
+
+## Your task
+Improve the sorting, within these limits:
+- Move at most 30 channels or videos. A move gives the reference its micro-genres (1–2) from scratch; mark "loose": true when the fit is only rough.
+- Rename at most 5 micro-genres, only where the name no longer says what is in them. Keep names set by them.
+- Merge at most 3 pairs of micro-genres that are really the same thing.
+- Split a micro-genre that holds two clearly different things: create a new one (at most 3 new, each with at least two references or one channel) and move its part there.
+- A seed with a fitting second reference becomes a real micro-genre by itself; you may also merge a seed into a micro-genre.
+- Never delete; keep ids; leave hidden micro-genres alone; don't create themes.
+The YouTube category, tags and "about" text come from YouTube and help you see what a video or channel is really about.
+
+Reply with JSON only, no other text, in exactly this shape (leave arrays empty when nothing should change):
+{"moves":[{"ref":"c4","genres":["g-…"],"loose":false}],
+ "genres_new":[{"id":"g-…","label":"…","themes":["t-…"],"why":"one sentence","refs":["v3","c12"]}],
+ "genres_update":[{"id":"g-…","label":"…","why":"…"}],
+ "merge":[{"from":"g-…","into":"g-…","reason":"…"}],
+ "summary":"one or two plain sentences for them about what you changed and why"}
+TXT;
+    return [implode("\n", $L), $refs];
+}
+
+function parse_resort(string $text): array {
+    $a = strpos($text, '{'); $b = strrpos($text, '}');
+    $j = ($a !== false && $b !== false) ? json_decode(substr($text, $a, $b - $a + 1), true) : null;
+    if (!is_array($j) || !isset($j['moves'])) throw new RuntimeException('Could not read the reply. Paste the whole JSON answer from Claude.');
+    $arr = fn($k) => array_values(array_filter((array)($j[$k] ?? []), 'is_array'));
+    return ['summary' => (string)($j['summary'] ?? ''), 'queries' => [],
+            'taste' => ['genres_new' => array_map(fn($g) => ['seed' => false] + $g, $arr('genres_new')), 'genres_update' => array_map(fn($u) => array_diff_key($u, ['themes' => 1]), $arr('genres_update')), 'merge' => $arr('merge'), 'assign' => $arr('moves')]];
+}
+
+/** A re-sort: prompt → Claude (or a pasted reply) → changes. Returns the log entry. */
+function run_resort(?string $reply): array {
+    $s = load_state();
+    if (!$s['taste']['genres']) throw new RuntimeException('Your taste map starts with the first round of picks.');
+    if ($reply === null) {
+        [$prompt, $refs] = build_resort_prompt($s);
+        mutate(function (array &$x) use ($refs) { $x['taste']['resortRefs'] = $refs; });
+        $reply = call_claude($s, $prompt);
+    } elseif (!($s['taste']['resortRefs'] ?? [])) throw new RuntimeException('Copy the re-sort prompt first, then paste Claude\'s reply.');
+    $plan = parse_resort($reply);
+    return mutate(function (array &$x) use ($plan) { apply_taste($x, $plan, true); return $x['taste']['log'][0]; });
+}
+
 /** Apply Claude's edits to the register, within limits. Returns a short summary of what changed. */
-function apply_taste(array &$s, array $plan): array {
-    $T = &$s['taste']; $refs = $T['refs'] ?? []; $now = time(); $first = !$T['genres'];
-    $cap = $first ? ['themes' => 6, 'genres' => 18, 'merge' => 0] : ['themes' => 2, 'genres' => 3, 'merge' => 2];
-    $d = $plan['taste'] ?? []; $log = ['new' => [], 'merged' => [], 'themes' => []];
+function apply_taste(array &$s, array $plan, bool $resort = false): array {
+    $T = &$s['taste']; $refs = $resort ? ($T['resortRefs'] ?? []) : ($T['refs'] ?? []); $now = time(); $first = !$T['genres'];
+    $cap = $first ? ['themes' => 6, 'genres' => 18, 'merge' => 0, 'seeds' => 3, 'renames' => 99]
+        : ($resort ? ['themes' => 0, 'genres' => 3, 'merge' => 3, 'seeds' => 3, 'renames' => 5, 'moves' => 30] : ['themes' => 2, 'genres' => 3, 'merge' => 2, 'seeds' => 3, 'renames' => 99]);
+    $born = $resort ? $T['round'] : $T['round'] + 1; // a re-sort happens between rounds
+    $d = $plan['taste'] ?? []; $log = ['new' => [], 'merged' => [], 'themes' => [], 'seeds' => [], 'promoted' => [], 'moved' => [], 'renamed' => []];
     $live = function ($id) use (&$T) { return is_string($id) && $id !== '' && isset($T['genres'][$id]['status']) && $T['genres'][$id]['status'] !== 'archived'; };
     $validThemes = function ($ts) use (&$T) { return array_values(array_slice(array_unique(array_filter(array_map('strval', (array)$ts), function ($t) use (&$T) { return isset($T['themes'][$t]); })), 0, 2)); };
 
@@ -444,36 +544,56 @@ function apply_taste(array &$s, array $plan): array {
         $T['themes'][$id] = ['id' => $id, 'label' => $label, 'ci' => $ci, 'since' => $now];
         $log['themes'][] = $label;
     }
-    $assign = function (string $ref, array $gids) use (&$T, $refs, &$live) {
+    // A reference's first assignment in this reply replaces where it was before (a loose fit, or its place before a re-sort);
+    // further ones add to it, up to 2 micro-genres. Loose fits are marked per genre; a seed is never a loose fit.
+    $done = [];
+    $unplace = function (array $x) use (&$T) {
+        foreach ($T['genres'] as &$g) {
+            if ($x['type'] === 'c') unset($g['ch'][$x['id']]);
+            else { $g['vids'] = array_values(array_diff($g['vids'], [$x['id']])); if (!empty($g['loose'])) $g['loose'] = array_values(array_diff($g['loose'], [$x['id']])); }
+        }
+        unset($g);
+    };
+    $assign = function (string $ref, array $gids, bool $loose = false) use (&$T, $refs, &$live, &$done, $unplace) {
         $x = $refs[$ref] ?? null; if (!$x) return false;
-        $gids = array_values(array_slice(array_filter($gids, $live), 0, 2)); if (!$gids) return false;
-        foreach ($gids as $gid) {
+        $gids = array_values(array_unique(array_filter($gids, $live))); if (!$gids) return false;
+        $prev = isset($done[$ref]) ? ($x['type'] === 'v' ? ($T['videos'][$x['id']] ?? ['g' => [], 'loose' => []]) : null) : null;
+        if (!isset($done[$ref])) $unplace($x);
+        $done[$ref] = true;
+        $all = array_values(array_slice(array_unique(array_merge($prev['g'] ?? [], $gids)), 0, 2));
+        $lo = array_values(array_unique(array_merge($prev['loose'] ?? [], $loose ? array_filter($gids, fn($id) => empty($T['genres'][$id]['seed'])) : [])));
+        foreach ($all as $gid) {
             if ($x['type'] === 'c') $T['genres'][$gid]['ch'][$x['id']] = $x['title'];
-            else { if (!in_array($x['id'], $T['genres'][$gid]['vids'], true)) $T['genres'][$gid]['vids'][] = $x['id']; $T['genres'][$gid]['vids'] = array_slice($T['genres'][$gid]['vids'], -150); }
+            else {
+                if (!in_array($x['id'], $T['genres'][$gid]['vids'], true)) $T['genres'][$gid]['vids'][] = $x['id'];
+                $T['genres'][$gid]['vids'] = array_slice($T['genres'][$gid]['vids'], -150);
+                $T['genres'][$gid]['loose'] = array_values(array_intersect(array_unique(array_merge($T['genres'][$gid]['loose'] ?? [], in_array($gid, $lo, true) ? [$x['id']] : [])), $T['genres'][$gid]['vids']));
+            }
             $T['genres'][$gid]['touched'] = true;
         }
-        if ($x['type'] === 'v') $T['videos'][$x['id']] = ['t' => $x['title'], 'c' => $x['channel'], 'g' => $gids];
+        if ($x['type'] === 'v') $T['videos'][$x['id']] = ['t' => $x['title'], 'c' => $x['channel'], 'g' => $all] + (array_intersect($lo, $all) ? ['loose' => array_values(array_intersect($lo, $all))] : []);
         return true;
     };
     foreach ($d['genres_new'] ?? [] as $g) {
-        if (count($log['new']) >= $cap['genres']) break;
+        $seed = !empty($g['seed']) && $g['seed'] !== 'false';
+        if (count($log[$seed ? 'seeds' : 'new']) >= $cap[$seed ? 'seeds' : 'genres']) continue;
         $label = strtolower(str_clean($g['label'] ?? '', 60)); $themes = $validThemes($g['themes'] ?? []);
         if ($label === '' || !$themes) continue;
         foreach ($T['genres'] as $ex) if ($ex['label'] === $label) continue 2;
         $evid = array_values(array_filter((array)($g['refs'] ?? []), fn($r) => isset($refs[$r])));
-        if (!$first && count($evid) < 2 && !array_filter($evid, fn($r) => $refs[$r]['type'] === 'c')) continue;
+        if ($seed ? !$evid : (!$first && count($evid) < 2 && !array_filter($evid, fn($r) => $refs[$r]['type'] === 'c'))) continue; // a seed needs one reference, a micro-genre two or a channel
         $id = str_starts_with((string)($g['id'] ?? ''), 'g-') ? slug('g-', substr($g['id'], 2)) : slug('g-', $label);
         while (isset($T['genres'][$id])) $id .= '-2';
-        $T['genres'][$id] = ['id' => $id, 'label' => $label, 'themes' => $themes, 'status' => 'active', 'first' => $now, 'last' => $now, 'rounds' => 0, 'born' => $T['round'] + 1,
-                             'why' => str_clean($g['why'] ?? '', 300), 'ch' => [], 'vids' => [], 'queries' => [], 'locked' => false, 'hidden' => false];
+        $T['genres'][$id] = ['id' => $id, 'label' => $label, 'themes' => $themes, 'status' => 'active', 'first' => $now, 'last' => $now, 'rounds' => 0, 'born' => $born,
+                             'why' => str_clean($g['why'] ?? '', 300), 'ch' => [], 'vids' => [], 'loose' => [], 'queries' => [], 'locked' => false, 'hidden' => false] + ($seed ? ['seed' => true] : []);
         foreach ($evid as $r) $assign($r, [$id]);
         $T['genres'][$id]['touched'] = true;
-        $log['new'][] = $label;
+        $log[$seed ? 'seeds' : 'new'][] = $label;
     }
     foreach ($d['genres_update'] ?? [] as $u) {
         $id = (string)($u['id'] ?? ''); if (!$live($id)) continue;
         $g = &$T['genres'][$id];
-        if (!empty($u['label']) && empty($g['locked'])) $g['label'] = strtolower(str_clean($u['label'], 60));
+        if (!empty($u['label']) && empty($g['locked']) && ($nl = strtolower(str_clean($u['label'], 60))) !== $g['label'] && count($log['renamed']) < $cap['renames']) { $log['renamed'][] = $g['label'] . ' → ' . $nl; $g['label'] = $nl; }
         if (!empty($u['themes']) && empty($g['locked'])) { $th = $validThemes($u['themes']); if ($th) $g['themes'] = $th; }
         if (!empty($u['why'])) $g['why'] = str_clean($u['why'], 300);
         unset($g);
@@ -484,11 +604,42 @@ function apply_taste(array &$s, array $plan): array {
         if ($from === $into || !$live($from) || !$live($into) || !empty($T['genres'][$from]['locked'])) continue;
         $T['genres'][$into]['ch'] += $T['genres'][$from]['ch'];
         $T['genres'][$into]['vids'] = array_values(array_unique(array_merge($T['genres'][$into]['vids'], $T['genres'][$from]['vids'])));
-        $T['genres'][$from]['status'] = 'archived'; $T['genres'][$from]['mergedInto'] = $into;
-        foreach ($T['videos'] as &$v) $v['g'] = array_values(array_unique(array_map(fn($x) => $x === $from ? $into : $x, $v['g']))); unset($v);
+        $T['genres'][$into]['loose'] = array_values(array_unique(array_merge($T['genres'][$into]['loose'] ?? [], $T['genres'][$from]['loose'] ?? [])));
+        $T['genres'][$from]['status'] = 'archived'; $T['genres'][$from]['mergedInto'] = $into; $T['genres'][$from]['until'] = $now;
+        foreach ($T['videos'] as &$v) { foreach (['g', 'loose'] as $k) if (isset($v[$k])) $v[$k] = array_values(array_unique(array_map(fn($x) => $x === $from ? $into : $x, $v[$k]))); } unset($v);
         $log['merged'][] = $T['genres'][$from]['label'] . ' → ' . $T['genres'][$into]['label'];
     }
-    foreach ($d['assign'] ?? [] as $a) $assign((string)($a['ref'] ?? ''), array_map('strval', (array)($a['genres'] ?? [])));
+    $glabel = fn($ids) => implode(' + ', array_map(fn($id) => $T['genres'][$id]['label'] ?? $id, $ids));
+    foreach ($d['assign'] ?? [] as $a) {
+        $ref = (string)($a['ref'] ?? ''); $x = $refs[$ref] ?? null; if (!$x) continue;
+        if ($resort) { // a re-sort moves at most a few things, and says what moved where
+            $before = $x['type'] === 'c' ? array_keys(array_filter($T['genres'], fn($g) => isset($g['ch'][$x['id']]) && $g['status'] !== 'archived')) : ($T['videos'][$x['id']]['g'] ?? []);
+            if (!isset($done[$ref]) && count($log['moved']) >= $cap['moves']) continue;
+        }
+        $assign($ref, array_map('strval', (array)($a['genres'] ?? [])), !empty($a['loose']) && $a['loose'] !== 'false');
+        if ($resort) {
+            $after = $x['type'] === 'c' ? array_keys(array_filter($T['genres'], fn($g) => isset($g['ch'][$x['id']]) && $g['status'] !== 'archived')) : ($T['videos'][$x['id']]['g'] ?? []);
+            if ($before != $after) { $log['moved'] = array_values(array_filter($log['moved'], fn($m) => $m['ref'] !== $ref)); $log['moved'][] = ['ref' => $ref, 't' => $x['title'], 'from' => $glabel($before), 'to' => $glabel($after)]; }
+        }
+    }
+    // A seed with a second member becomes a real micro-genre; its videos leave their loose places elsewhere.
+    foreach ($T['genres'] as $id => &$g) {
+        if (empty($g['seed']) || $g['status'] === 'archived' || count($g['vids']) + count($g['ch']) < 2) continue;
+        unset($g['seed']); $g['born'] = $born; $g['touched'] = true; $log['promoted'][] = $g['label'];
+        foreach ($g['vids'] as $vid) {
+            foreach ($T['videos'][$vid]['loose'] ?? [] as $lg) if ($lg !== $id && isset($T['genres'][$lg])) { $T['genres'][$lg]['vids'] = array_values(array_diff($T['genres'][$lg]['vids'], [$vid])); $T['genres'][$lg]['loose'] = array_values(array_diff($T['genres'][$lg]['loose'] ?? [], [$vid])); }
+            if (isset($T['videos'][$vid])) { $T['videos'][$vid]['g'] = array_values(array_diff($T['videos'][$vid]['g'], $T['videos'][$vid]['loose'] ?? [])); unset($T['videos'][$vid]['loose']); }
+        }
+    }
+    unset($g);
+    if ($resort) {
+        foreach ($T['genres'] as &$g) unset($g['touched']); unset($g);
+        $T['resortRefs'] = [];
+        foreach ($log['moved'] as &$m) unset($m['ref']); unset($m);
+        array_unshift($T['log'], ['at' => $now, 'round' => $T['round'], 'kind' => 'resort', 'summary' => str_clean($plan['summary'] ?? '', 400)] + $log);
+        taste_snapshot($s);
+        return [];
+    }
     // Searches belong to genres; keep the latest ones per genre.
     foreach ($plan['queries'] as &$q) {
         if (!$live($q['g'] ?? '') || !empty($T['genres'][$q['g']]['hidden'])) { $q['g'] = ''; continue; }
@@ -500,9 +651,31 @@ function apply_taste(array &$s, array $plan): array {
     foreach ($T['genres'] as &$g) { if (!empty($g['touched'])) { $g['rounds']++; $g['last'] = $now; } unset($g['touched']); } unset($g);
     if (count($T['videos']) > 3000) $T['videos'] = array_slice($T['videos'], -2500, null, true);
     $T['round']++; $T['roundAt'] = $now; $T['refs'] = [];
-    array_unshift($T['log'], ['at' => $now, 'round' => $T['round']] + $log);
-    $T['log'] = array_slice($T['log'], 0, 30);
+    array_unshift($T['log'], ['at' => $now, 'round' => $T['round']] + $log); // the whole log is kept: it's the timeline of your taste
+    taste_snapshot($s);
     return $plan['queries'];
+}
+
+/** After every round and re-sort: how strong each micro-genre was, for the timeline. */
+function taste_snapshot(array &$s): void {
+    $s['taste']['snaps'][] = ['at' => time(), 'g' => array_column(taste_view($s)['genres'], 'strength', 'id')];
+}
+
+/** Every micro-genre that ever existed, with when it started and (if merged) ended, for the timeline. */
+function taste_timeline(array $T): array {
+    $out = [];
+    foreach ($T['genres'] as $g) {
+        $until = null;
+        if ($g['status'] === 'archived') { // older versions didn't note the date of a merge: take it from the log
+            $until = $g['until'] ?? null;
+            if (!$until) foreach ($T['log'] as $l) foreach ($l['merged'] ?? [] as $m) if (str_starts_with($m, $g['label'] . ' → ')) { $until = $l['at']; break 2; }
+            $until ??= $g['last'];
+        }
+        $out[] = ['id' => $g['id'], 'label' => $g['label'], 'themes' => array_values(array_filter($g['themes'], fn($t) => isset($T['themes'][$t]))), 'first' => $g['first'], 'until' => $until,
+                  'into' => isset($g['mergedInto']) ? ($T['genres'][$g['mergedInto']]['label'] ?? '') : '', 'seed' => !empty($g['seed']), 'hidden' => !empty($g['hidden'])];
+    }
+    usort($out, fn($a, $b) => [$a['first'], $a['label']] <=> [$b['first'], $b['label']]);
+    return $out;
 }
 
 /** Calculated view of the register: strength, trend and status from real viewing. */
@@ -517,13 +690,16 @@ function taste_view(array $s): array {
     }
     $followed = array_flip(array_column($s['channels'], 'id')); $saved = array_flip(array_column($s['watchlist'], 'vid'));
     $sc = query_scores($s); $out = []; $hidden = []; $max = 1;
+    $seeds = [];
     foreach ($T['genres'] as $g) {
         if ($g['status'] === 'archived') continue;
-        $score = 0; $r = 0; $p = 0;
+        if (!empty($g['seed'])) { $seeds[] = ['id' => $g['id'], 'label' => $g['label'], 'nv' => count($g['vids'])]; continue; } // not on the map until a second video joins
+        $score = 0; $r = 0; $p = 0; $loose = array_flip($g['loose'] ?? []);
         foreach ($g['vids'] as $vid) {
-            $score += $mins[$vid] ?? 0;
-            $v = $s['votes'][$vid] ?? null; if ($v) $score += ($v['v'] > 1 ? 14 : ($v['v'] >= 1 ? 8 : ($v['v'] > 0 ? 2 : -8))) * 0.5 ** ((($now - ($v['at'] ?? $now)) / $day) / 60);
-            if (isset($saved[$vid])) $score += 3;
+            $w = isset($loose[$vid]) ? 0.4 : 1; // a loose fit counts less
+            $score += ($mins[$vid] ?? 0) * $w;
+            $v = $s['votes'][$vid] ?? null; if ($v) $score += ($v['v'] > 1 ? 14 : ($v['v'] >= 1 ? 8 : ($v['v'] > 0 ? 2 : -8))) * 0.5 ** ((($now - ($v['at'] ?? $now)) / $day) / 60) * $w;
+            if (isset($saved[$vid])) $score += 3 * $w;
         }
         foreach ($g['ch'] as $cid => $title) { if (isset($followed[$cid])) $score += 6; $score += ($byChannel[$title] ?? 0) * 0.5; $r += $recent[$title] ?? 0; $p += $prior[$title] ?? 0; }
         $score = max(0.5, $score);
@@ -546,8 +722,9 @@ function taste_view(array $s): array {
     unset($g);
     usort($out, fn($a, $b) => strcmp($a['id'], $b['id']));
     $pal = palette($s)['colors'];
-    return ['themes' => array_values(array_map(fn($t) => ['id' => $t['id'], 'label' => $t['label'], 'ci' => (int)($t['ci'] ?? 0), 'color' => $pal[(int)($t['ci'] ?? 0) % 8]], $T['themes'])), 'genres' => $out, 'hidden' => $hidden,
-            'round' => $T['round'], 'roundAt' => $T['roundAt'], 'log' => array_slice($T['log'], 0, 5)];
+    return ['themes' => array_values(array_map(fn($t) => ['id' => $t['id'], 'label' => $t['label'], 'ci' => (int)($t['ci'] ?? 0), 'color' => $pal[(int)($t['ci'] ?? 0) % count($pal)]], $T['themes'])), 'genres' => $out, 'hidden' => $hidden,
+            'round' => $T['round'], 'roundAt' => $T['roundAt'], 'log' => $T['log'], 'seeds' => $seeds, 'timeline' => taste_timeline($T), 'snaps' => $T['snaps'] ?? [],
+            'resort' => current(array_filter($T['log'], fn($l) => ($l['kind'] ?? '') === 'resort')) ?: null];
 }
 
 function call_claude(array $s, string $prompt): string {
@@ -923,6 +1100,7 @@ function cleanup_retired(array $s): void {
 
 // One-time data repairs, run with the cleanup above once per version (each repair checks itself, so running it again changes nothing)
 function repair_once(array &$s): void {
+    if (empty($s['taste']['snaps']) && !empty($s['taste']['genres'])) taste_snapshot($s); // the timeline's first measure of strength
     unset($s['learn'], $s['learnLog']); // the Learn list was removed in 0.8
     // Sessions that ran past midnight used to stay whole on their first day, while the day totals moved on.
     // Move the part after midnight to a new entry for the next day: what the first day has too much and the next day too little.
