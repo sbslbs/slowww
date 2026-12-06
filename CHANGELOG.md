@@ -9,6 +9,7 @@ All notable changes to slowww. Versions follow `MAJOR.MINOR.PATCH`; while the ma
 - Seeds: when a video fits nothing, Claude may start a seed, a micro-genre with a single video. Seeds stay forever but don't appear on the map until a second video or a channel joins; then they become real micro-genres. Meanwhile the video sits loosely in the closest micro-genre, so it's never grey
 - Micro-genre ids never change; names can be sharpened unless you locked them, and merged micro-genres are kept with a note where they went
 - How your taste evolved: a timeline in Taste with every micro-genre as a line from when it appeared until now (or until it was merged), thicker when it was stronger, with markers for rounds and re-sorts, and a list of all changes. Strength is recorded from now on, after every round and re-sort; the full change log is kept
+- Up to 10 themes instead of 8: every colorway has two more colors
 - Tapping a bubble on the map scrolls to that micro-genre in the list on desktop too, when it's out of view
 
 ## 0.13.0 · 2026-12-06

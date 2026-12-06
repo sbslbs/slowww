@@ -62,7 +62,7 @@ function load_state(): array {
     $s += $d;
     foreach (['auth', 'secrets', 'settings', 'feed', 'discover', 'persona', 'update', 'taste'] as $k) $s[$k] = (is_array($s[$k]) ? $s[$k] : []) + $d[$k];
     if (!is_array($s['intentWords']) || array_diff_key(INTENT_WORDS, $s['intentWords'])) $s['intentWords'] = INTENT_WORDS;
-    $i = 0; foreach ($s['taste']['themes'] as &$t) { if (!isset($t['ci'])) $t['ci'] = OLD_THEME_COLORS[strtoupper((string)($t['color'] ?? ''))] ?? $i % 8; $i++; } // themes keep a position, not a color
+    $i = 0; foreach ($s['taste']['themes'] as &$t) { if (!isset($t['ci'])) $t['ci'] = OLD_THEME_COLORS[strtoupper((string)($t['color'] ?? ''))] ?? $i % count(THEME_COLORS); $i++; } // themes keep a position, not a color
     unset($t);
     foreach ($s['history'] as &$h) if (!isset($h['ix']) && isset(OLD_INTENTS[$h['intent'] ?? ''])) [$h['ix'], $h['iy']] = OLD_INTENTS[$h['intent']]; // older chip answers
     unset($h);
@@ -307,9 +307,9 @@ function check_subs(array $s): array {
 
 /* Colorways: eight theme colors in order (the first is also the app's main color, light and dark variant), the same brightness within each set. */
 const PALETTES = [
-    'ultramarine' => ['name' => 'Ultramarine', 'colors' => ['#7393ee', '#de7949', '#2eb27a', '#d871a1', '#b79406', '#00a9cd', '#b07fda', '#7fa841'], 'hl' => ['#3f5cf2', '#5470ff'], 'ink' => ['#ffffff', '#ffffff']],
-    'neon' => ['name' => 'Neon', 'colors' => ['#ff96d3', '#02e36a', '#00d7e0', '#cfc200', '#ffa666', '#c3affe', '#09dcb8', '#ffa098'], 'hl' => ['#de00a2', '#ff5dc4'], 'ink' => ['#ffffff', '#ffffff']],
-    'greyscale' => ['name' => 'Greyscale', 'colors' => ['#868686', '#d7d7d7', '#4d4d4d', '#b1b1b1', '#696969', '#ebebeb', '#9e9e9e', '#383838'], 'hl' => ['#6e6e73', '#98989d'], 'ink' => ['#ffffff', '#ffffff']],
+    'ultramarine' => ['name' => 'Ultramarine', 'colors' => ['#7393ee', '#de7949', '#2eb27a', '#d871a1', '#b79406', '#00a9cd', '#b07fda', '#7fa841', '#e2615f', '#a08a6c'], 'hl' => ['#3f5cf2', '#5470ff'], 'ink' => ['#ffffff', '#ffffff']],
+    'neon' => ['name' => 'Neon', 'colors' => ['#ff96d3', '#02e36a', '#00d7e0', '#cfc200', '#ffa666', '#c3affe', '#09dcb8', '#ffa098', '#6fa8ff', '#b4f000'], 'hl' => ['#de00a2', '#ff5dc4'], 'ink' => ['#ffffff', '#ffffff']],
+    'greyscale' => ['name' => 'Greyscale', 'colors' => ['#868686', '#d7d7d7', '#4d4d4d', '#b1b1b1', '#696969', '#ebebeb', '#9e9e9e', '#383838', '#c4c4c4', '#5c5c5c'], 'hl' => ['#6e6e73', '#98989d'], 'ink' => ['#ffffff', '#ffffff']],
 ];
 const THEME_COLORS = PALETTES['ultramarine']['colors'];
 // before colorways, themes stored a color; this maps those to their position in the new order
@@ -722,7 +722,7 @@ function taste_view(array $s): array {
     unset($g);
     usort($out, fn($a, $b) => strcmp($a['id'], $b['id']));
     $pal = palette($s)['colors'];
-    return ['themes' => array_values(array_map(fn($t) => ['id' => $t['id'], 'label' => $t['label'], 'ci' => (int)($t['ci'] ?? 0), 'color' => $pal[(int)($t['ci'] ?? 0) % 8]], $T['themes'])), 'genres' => $out, 'hidden' => $hidden,
+    return ['themes' => array_values(array_map(fn($t) => ['id' => $t['id'], 'label' => $t['label'], 'ci' => (int)($t['ci'] ?? 0), 'color' => $pal[(int)($t['ci'] ?? 0) % count($pal)]], $T['themes'])), 'genres' => $out, 'hidden' => $hidden,
             'round' => $T['round'], 'roundAt' => $T['roundAt'], 'log' => $T['log'], 'seeds' => $seeds, 'timeline' => taste_timeline($T), 'snaps' => $T['snaps'] ?? [],
             'resort' => current(array_filter($T['log'], fn($l) => ($l['kind'] ?? '') === 'resort')) ?: null];
 }
