@@ -2,10 +2,12 @@
 declare(strict_types=1);
 if (!defined('DL')) { http_response_code(404); exit; }
 
-const VERSION = '0.12.3';
+const VERSION = '0.13.0';
 const DEFAULT_REPO = '';   // e.g. 'yourname/slowww' — used when Settings → Updates is empty
 const DATA_DIR = __DIR__ . '/data';
 const STATE_FILE = DATA_DIR . '/state.php';
+const ARCHIVE_FILE = DATA_DIR . '/history-archive.php'; // watch history older than the newest 400 entries, never deleted
+const INFO_FILE = DATA_DIR . '/info.php';               // YouTube category, tags and description start for videos and channels that matter
 const GUARD = "<?php http_response_code(404); exit; ?>\n";
 
 /* ---------------- storage ---------------- */
@@ -370,9 +372,11 @@ function build_prompt(array $s): array {
     }
 
     $newC = []; $knownC = []; $newV = []; $knownV = 0;
+    $todoV = []; $todoC = []; foreach ($refs as $x) { if ($x['type'] === 'c' && !isset($assignedC[$x['id']])) $todoC[] = $x['id']; if ($x['type'] === 'v' && !isset($assignedV[$x['id']])) $todoV[] = $x['id']; }
+    $info = info_refresh($s, $todoV, $todoC); // what YouTube says about the unsorted ones: category, tags, the start of the description
     foreach ($refs as $r => $x) {
-        if ($x['type'] === 'c') { if (isset($assignedC[$x['id']])) $knownC[] = $x['title']; else $newC[] = "$r: {$x['title']}"; }
-        else { if (isset($assignedV[$x['id']])) $knownV++; else $newV[] = "$r: {$x['title']} — {$x['channel']} · {$x['note']}"; }
+        if ($x['type'] === 'c') { if (isset($assignedC[$x['id']])) $knownC[] = $x['title']; else $newC[] = "$r: {$x['title']}" . info_line($info, 'c', $x['id']); }
+        else { if (isset($assignedV[$x['id']])) $knownV++; else $newV[] = "$r: {$x['title']} — {$x['channel']} · {$x['note']}" . info_line($info, 'v', $x['id']); }
     }
     $L[] = "\n## " . ($first ? 'Channels they follow' : 'Channels not assigned to any micro-genre yet');
     $L[] = $newC ? implode("\n", $newC) : '(none)';
@@ -387,7 +391,7 @@ function build_prompt(array $s): array {
 
 ## Your task
 1. Refine the register. $caps Micro-genres are specific, lowercase, 2–5 words. Themes are lowercase, 2–3 words. Each micro-genre belongs to 1 or 2 themes (2 only when it genuinely bridges them).
-2. Assign every reference listed above (c… and v…) that fits to 1–2 micro-genres. Skip references that fit nothing, and anything marked not interested or disliked unless it clarifies a genre to avoid.
+2. Assign the references listed above (c… and v…) to 1–2 micro-genres each. Every video they watched, rated, saved or started goes into the closest micro-genre, even when the fit is loose; create a new micro-genre for it only within the limits above. Assign every channel the same way, unless their reactions to it are clearly negative. Skip only videos marked not interested or disliked, unless one clarifies a genre to avoid. The YouTube category, tags and "about" text come from YouTube and help you see what a video or channel is really about.
 3. Write 8 YouTube searches for longer videos (not Shorts) from channels they don't follow yet, each tied to one micro-genre: 5 for strong genres, 2 adjacent, 1 wildcard. Specific (3–6 words), the way a person types into YouTube, in whichever language finds the best content. Keep searches that were liked, replace disliked ones. Never search for hidden genres.
 4. Note a few things to avoid, if the data shows any.
 5. Freshen the words on their "why are you watching" field: 3 per corner, lowercase, 1–3 words, at most 16 characters. Corners: relaxed + for the mind, focused + for the mind, relaxed + for the feeling, focused + for the feeling. Keep the meaning of each corner, vary the words. Current: $iw
@@ -715,7 +719,98 @@ function client_state(array $s): array {
 function export_state(array $s): array {
     $c = $s;
     unset($c['auth'], $c['secrets']);
+    $c['historyArchive'] = archive_load();
     return $c;
+}
+
+/* ---------------- side files: history archive and video info ---------------- */
+// Both live next to state.php but are written rarely, so the main file (written every few seconds while watching) stays small.
+
+function side_load(string $file, array $default): array {
+    if (!is_file($file)) return $default;
+    $raw = (string)file_get_contents($file);
+    $j = json_decode(substr($raw, strpos($raw, "\n") + 1), true);
+    return is_array($j) ? $j + $default : $default;
+}
+function side_save(string $file, array $data): void {
+    ensure_dir();
+    $tmp = $file . '.' . bin2hex(random_bytes(4));
+    file_put_contents($tmp, GUARD . json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+    rename($tmp, $file);
+}
+
+/** The whole watch history has no limit: the newest 400 entries stay in the state, older ones move to the archive (newest first). */
+function archive_load(): array { return array_values(side_load(ARCHIVE_FILE, [])); }
+function history_overflow(array &$s): void {
+    if (count($s['history']) <= 450) return; // move in batches of at least 50, so the archive is rewritten rarely
+    $old = array_splice($s['history'], 400);
+    side_save(ARCHIVE_FILE, array_merge($old, archive_load()));
+}
+
+const YT_CATS = ['1' => 'Film & Animation', '2' => 'Autos & Vehicles', '10' => 'Music', '15' => 'Pets & Animals', '17' => 'Sports', '19' => 'Travel & Events', '20' => 'Gaming',
+                 '22' => 'People & Blogs', '23' => 'Comedy', '24' => 'Entertainment', '25' => 'News & Politics', '26' => 'Howto & Style', '27' => 'Education', '28' => 'Science & Technology', '29' => 'Nonprofits & Activism'];
+
+/** The useful start of a description: links, hashtags, timestamps, social and sponsor lines removed, then about 300 characters. */
+function clean_desc(string $d, int $max = 300): string {
+    $keep = [];
+    foreach (preg_split('/\R/u', $d) ?: [] as $l) {
+        $l = preg_replace('~https?://\S+|www\.\S+~u', '', $l);
+        if (preg_match('/^\s*(\d{1,2}:)?\d{1,2}:\d{2}/u', $l) || preg_match('/^\s*[#＃]/u', $l)) continue;
+        if (preg_match('/sponsor|affiliate|promo ?code|discount|rabatt|% off|patreon|instagram|twitter|tiktok|facebook|discord|threads|merch|subscribe|abonnier|werbung|anzeige|business inquir|contact|kontakt|スポンサー|提供|チャンネル登録|お仕事|amazon|楽天/iu', $l)) continue;
+        $l = preg_replace(['/[#＃][\p{L}\p{N}_]+/u', '/\s+/u', '/^[\s\-–—|:・▼▶►★☆]+|[\s\-–—|:・▼▶►★☆]+$/u'], ['', ' ', ''], $l); // multibyte-safe trim
+        if (mb_strlen($l) >= 3) $keep[] = $l;
+    }
+    $t = implode(' · ', $keep);
+    return mb_strlen($t) > $max ? rtrim(mb_substr($t, 0, $max)) . '…' : $t;
+}
+
+/** Videos and channels whose info is worth keeping: everything watched, rated, saved, hidden, started or sorted, and all followed channels. */
+function info_wanted(array $s): array {
+    $v = array_merge(array_column($s['history'], 'vid'), array_column(archive_load(), 'vid'), array_keys($s['votes']), array_column($s['watchlist'], 'vid'),
+                     array_keys($s['dismissed']), array_keys($s['started'] ?? []), array_keys($s['taste']['videos'] ?? []));
+    return [array_values(array_unique(array_filter(array_map('strval', $v)))), array_values(array_unique(array_column($s['channels'], 'id')))];
+}
+
+/** Fetches what's missing (50 per request) and drops what nothing refers to anymore. Never throws: without YouTube the prompt simply has less. */
+function info_refresh(array $s, ?array $vids = null, ?array $cids = null, int $maxV = 1000, int $maxC = 200): array {
+    $info = side_load(INFO_FILE, ['v' => [], 'c' => []]);
+    $key = (string)($s['secrets']['yt'] ?? '');
+    $prune = $vids === null; [$wv, $wc] = info_wanted($s); $vids ??= $wv; $cids ??= $wc;
+    $needV = array_slice(array_values(array_filter($vids, fn($v) => !isset($info['v'][$v]))), 0, $maxV);
+    $needC = array_slice(array_values(array_filter($cids, fn($c) => !isset($info['c'][$c]))), 0, $maxC);
+    if ($key !== '' && ($needV || $needC)) {
+        try {
+            $urls = [];
+            foreach (array_chunk($needV, 50) as $i => $c) $urls["v$i"] = yt_url('videos', ['part' => 'snippet', 'id' => implode(',', $c), 'maxResults' => 50], $key);
+            foreach (array_chunk($needC, 50) as $i => $c) $urls["c$i"] = yt_url('channels', ['part' => 'snippet', 'id' => implode(',', $c), 'maxResults' => 50], $key);
+            $res = http_get_multi($urls);
+            foreach ($res as $k => $r) {
+                if ($r['code'] !== 200) continue;
+                $asked = $k[0] === 'v' ? array_chunk($needV, 50)[(int)substr($k, 1)] : array_chunk($needC, 50)[(int)substr($k, 1)];
+                $found = [];
+                foreach ($r['json']['items'] ?? [] as $it) {
+                    $sn = $it['snippet'] ?? []; $found[$it['id']] = 1;
+                    if ($k[0] === 'v') $info['v'][$it['id']] = ['cat' => YT_CATS[(string)($sn['categoryId'] ?? '')] ?? '', 'tags' => array_slice(array_map(fn($t) => str_clean((string)$t, 40), (array)($sn['tags'] ?? [])), 0, 6), 'd' => clean_desc((string)($sn['description'] ?? '')), 'at' => time()];
+                    else $info['c'][$it['id']] = ['d' => clean_desc((string)($sn['description'] ?? '')), 'at' => time()];
+                }
+                foreach ($asked as $id) if (!isset($found[$id])) $info[$k[0]][$id] = ['gone' => 1, 'at' => time()]; // deleted or private: don't ask again
+            }
+        } catch (Throwable) {}
+    }
+    $n = count($info['v']) + count($info['c']);
+    if ($prune) { $info['v'] = array_intersect_key($info['v'], array_flip($wv)); $info['c'] = array_intersect_key($info['c'], array_flip($wc)); }
+    if ($needV || $needC || count($info['v']) + count($info['c']) !== $n) side_save(INFO_FILE, $info);
+    return $info;
+}
+
+/** " · YouTube: Gaming · tags: a, b · about: …" for a prompt line, or '' */
+function info_line(array $info, string $kind, string $id): string {
+    $x = $info[$kind][$id] ?? null; if (!$x || !empty($x['gone'])) return '';
+    $p = [];
+    if (!empty($x['cat'])) $p[] = 'YouTube category: ' . $x['cat'];
+    if (!empty($x['tags'])) $p[] = 'tags: ' . implode(', ', $x['tags']);
+    if (($x['d'] ?? '') !== '') $p[] = 'about: ' . $x['d'];
+    return $p ? ' · ' . implode(' · ', $p) : '';
 }
 
 /* ---------------- updates ---------------- */
@@ -849,7 +944,7 @@ function repair_once(array &$s): void {
         }
         $out[] = $h;
     }
-    $s['history'] = array_slice($out, 0, 400);
+    $s['history'] = $out; history_overflow($s);
 }
 
 function rrmdir(string $d): void {

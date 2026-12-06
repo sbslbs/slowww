@@ -463,9 +463,10 @@ backups() {
    ${nbList(working)}</section>`;
 },
 history() {
+  loadArchive();
   return `<a href="#stats" class="back">← Stats</a><h2>Watch history</h2>
    <input type="search" id="histQ" class="histq" placeholder="Search titles and channels" value="${esc(histQ)}" autocomplete="off">
-   <section class="recent" id="histList">${recentHtml(400, histQ) || '<p class="lede">Nothing found.</p>'}</section>`;
+   <section class="recent" id="histList">${histList()}</section>`;
 },
 colors() {
   const cur = S.settings.palette in S.palettes ? S.settings.palette : 'ultramarine';
@@ -632,10 +633,16 @@ function cidOf(h) {
   return cidOf.map[(h.channel || '').toLowerCase()] || '';
 }
 // recently watched, by day: all sessions of a video on one day become one entry (one rating), newest first; up to 15 entries
-let histQ = ''; // the search on the Watch history page
+let histQ = '', histLimit = 200, histArchive = null; // the Watch history page: search, how many videos are shown, and the older entries (loaded once)
+const allHistory = () => histArchive ? S.history.concat(histArchive) : S.history;
+function loadArchive() { if (histArchive !== null) return; histArchive = []; api('historyArchive').then(j => { histArchive = j.archive || []; if (curView() === 'history' && histArchive.length) { const l = $('#histList'); if (l) l.innerHTML = histList(); } }).catch(() => { histArchive = null; }); }
+function histList() {
+  const html = recentHtml(histLimit, histQ), more = recentDays(histLimit + 1, histQ).reduce((n, d) => n + d.items.length, 0) > histLimit;
+  return (html || '<p class="lede">Nothing found.</p>') + (more ? `<p class="center"><button class="ghost" data-histmore="1">Show more</button></p>` : '');
+}
 function recentDays(limit = 15, q = '') {
   const days = [], all = {}; let n = 0; q = q.trim().toLowerCase();
-  for (const h of S.history) {
+  for (const h of allHistory()) {
     if (q && !((h.title || '') + ' ' + (h.channel || '')).toLowerCase().includes(q)) continue;
     let d = days.find(x => x.date === h.date);
     if (!d) { if (n >= limit) break; d = {date: h.date, items: []}; days.push(d); }
@@ -865,7 +872,7 @@ window.addEventListener('hashchange', () => freshen(60e3));
 setInterval(() => { freshen(5 * 60e3); if (S && !P) meter(); }, 60e3); // the minute check also moves the bar to a new day after midnight
 
 /* ---------- events ---------- */
-document.addEventListener('input', e => { if (e.target.id === 'histQ') { histQ = e.target.value; const l = $('#histList'); if (l) l.innerHTML = recentHtml(400, histQ) || '<p class="lede">Nothing found.</p>'; } });
+document.addEventListener('input', e => { if (e.target.id === 'histQ') { histQ = e.target.value; histLimit = 200; const l = $('#histList'); if (l) l.innerHTML = histList(); } });
 document.addEventListener('click', async e => {
   if (!e.target.closest('.more')) closeMenus();
   const bub = e.target.closest('#tmap .b'); if (bub) { const n = tmapNodes[+bub.dataset.i]; if (n) openGenre(n.id, true); return; }
@@ -910,6 +917,7 @@ document.addEventListener('click', async e => {
   else if (ds.ignoresub) { subs = subs.filter(x => x.id !== ds.ignoresub); act('subsIgnore', {id: ds.ignoresub}, {quiet: true}); }
   else if (ds.clear) act('secrets', {[ds.clear]: ''});
   else if (ds.menu) { const m = t.parentElement, open = !m.classList.contains('open'); closeMenus(); m.classList.toggle('open', open); t.setAttribute('aria-expanded', open); }
+  else if (ds.histmore) { histLimit += 200; const l = $('#histList'); if (l) l.innerHTML = histList(); }
   else if (ds.rateopen) { rating = ds.rateopen; render(); }
   else if (ds.ratedone) { rating = ''; render(); }
   else if (ds.savetoggle) { const vid = ds.savetoggle, to = !inList(vid), p = savePend[vid] = {to, start: Date.now(), timer: setTimeout(() => {

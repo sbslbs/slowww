@@ -2,6 +2,13 @@
 
 All notable changes to slowww. Versions follow `MAJOR.MINOR.PATCH`; while the major version is 0, anything can still change.
 
+## 0.13.0 · 2026-12-06
+
+- Watch history has no limit anymore: the newest 400 entries stay in the main data file, older ones move to an archive file instead of being deleted. The Watch history page and its search include everything (200 videos at a time, then "Show more"), and backups include the archive
+- Better sorting into micro-genres: every video you watched, rated, saved or started now goes into the closest micro-genre instead of being skipped; only videos you disliked or marked not interested may stay unsorted
+- Claude now sees what YouTube says about unsorted videos and channels: the YouTube category, a few tags and the start of the description (links, hashtags, timestamps and sponsor lines removed)
+- This information is kept in a small separate file for everything you watched, rated, saved or hid and for all channels you follow; it's filled in the background with the next feed refresh, also for videos from before this version
+
 ## 0.12.3 · 2026-12-04
 
 - Saving or removing a video: the line runs only where you tapped; in the other list the video is already there as a normal card

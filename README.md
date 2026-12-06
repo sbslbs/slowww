@@ -25,7 +25,7 @@ Early and changing. See [CHANGELOG.md](CHANGELOG.md) for what's new in each vers
 ## Requirements
 
 - A web host with PHP 8.1 or newer, the `curl`, `mbstring` and `zip` extensions, and HTTPS
-- No database: data is stored in a protected file in `data/`
+- No database: data is stored in protected files in `data/` (your settings and recent activity, the full watch history archive, and what YouTube says about the videos and channels that matter to you)
 - A free YouTube Data API key. Its free daily quota of 10,000 units is plenty: refreshing your channels costs about one unit per channel, a weekly round of picks about 850 (eight searches), one search of your own about 100
 - Optional: a Claude API key for automatic weekly picks
 

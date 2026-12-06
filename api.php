@@ -59,6 +59,7 @@ try {
         'refresh' => (function () use ($state) {
             $feed = refresh_feed(load_state());
             mutate(function (array &$s) use ($feed) { apply_feed($s, $feed); });
+            info_refresh(load_state());
             $gone = count($feed['missing']); $other = $feed['fails'] - $gone;
             return $state() + ['msg' => 'Updated · ' . count($feed['items']) . ' videos'
                 . ($gone ? ' · ' . $gone . ' channel' . ($gone === 1 ? '' : 's') . ' not found, see Manage channels' : '')
@@ -183,7 +184,7 @@ try {
                 // a session continues in its entry for the same day; after midnight it gets a new entry for the new day
                 foreach (array_slice(array_keys($s['history']), 0, 30) as $i) if (($s['history'][$i]['sid'] ?? '') === $sid && ($s['history'][$i]['date'] ?? '') === $d) { $s['history'][$i]['secs'] += $secs; if ($ic) $s['history'][$i] = $ic + $s['history'][$i]; if (!empty($in['intent'])) $s['history'][$i]['intent'] = str_clean($in['intent'], 60); return; }
                 array_unshift($s['history'], ['sid' => $sid, 'vid' => str_clean($in['vid'] ?? '', 11), 'title' => str_clean($in['t'] ?? ''), 'channel' => str_clean($in['c'] ?? '', 200), 'cid' => str_clean($in['cid'] ?? '', 40), 'date' => $d, 'at' => time(), 'secs' => $secs, 'intent' => str_clean($in['intent'] ?? '', 60)] + $ic + (($g = str_clean($in['g'] ?? '', 60)) !== '' ? ['g' => $g] : []));
-                $s['history'] = array_slice($s['history'], 0, 400);
+                history_overflow($s); // no limit: older entries move to the archive
             });
             return ['ok' => 1];
         })(),
@@ -238,6 +239,8 @@ try {
             return $state();
         })(),
 
+        'historyArchive' => ['archive' => archive_load()],
+
         'prompt' => (function () {
             [$prompt, $refs] = build_prompt(load_state());
             mutate(function (array &$x) use ($refs) { $x['taste']['refs'] = $refs; });
@@ -265,6 +268,8 @@ try {
                 foreach (['budget', 'hardStop', 'minDur', 'maxAge', 'feedSize', 'discoverSize', 'model', 'myChannel', 'interests', 'timezone'] as $k) if (isset($d['settings'][$k])) $s['settings'][$k] = $d['settings'][$k];
                 foreach (['budget', 'hardStop', 'minDur', 'maxAge', 'feedSize'] as $k) if (isset($d[$k]) && !is_array($d[$k])) $s['settings'][$k] = $d[$k]; // v1 backups
                 if (isset($d['feed']['at']) && $d['feed']['at'] > 2e10) $s['feed']['at'] = 0; // v1 stored ms
+                if (isset($d['historyArchive']) && is_array($d['historyArchive'])) side_save(ARCHIVE_FILE, array_values($d['historyArchive']));
+                history_overflow($s);
             });
             return $state() + ['msg' => 'Backup restored'];
         })(),

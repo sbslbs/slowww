@@ -386,3 +386,4 @@ button.icon svg.i{fill:none}
 .rw .rate,.rw .rated{grid-column:2;grid-row:1 / span 3;align-self:center}
 .rated{display:flex;align-items:center;gap:6px}.rated .rate .vote{min-width:48px}
 .rerate{width:40px;height:40px;padding:0;border-radius:50%;display:grid;place-items:center}.rerate svg{width:20px;height:20px}
+p.center{text-align:center;margin:18px 0}
