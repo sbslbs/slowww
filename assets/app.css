@@ -219,7 +219,11 @@ button.icon svg.i{fill:none}
 .act{display:inline-flex;align-items:center;gap:5px;padding:8px 10px}
 .act.icononly{padding:8px 9px}
 .card .acts .primary{padding-left:14px;padding-right:14px}
-.filters{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 14px}
+.filters{display:flex;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;gap:6px;margin:4px 0 14px}.filters::-webkit-scrollbar{display:none}.filters>*{flex:none}
+/* one row that scrolls sideways everywhere; a soft fade shows there's more on that side */
+.filters.fr{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 48px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 48px),transparent)}
+.filters.fl{-webkit-mask-image:linear-gradient(90deg,transparent,#000 48px);mask-image:linear-gradient(90deg,transparent,#000 48px)}
+.filters.fl.fr{-webkit-mask-image:linear-gradient(90deg,transparent,#000 48px,#000 calc(100% - 48px),transparent);mask-image:linear-gradient(90deg,transparent,#000 48px,#000 calc(100% - 48px),transparent)}
 .fchip{display:inline-flex;align-items:center;gap:0}
 .act.on svg path,.act[data-later]:hover svg path{fill:currentColor} /* the bookmark fills when saved; hovering shows what a tap does */
 .act.on[data-unsave]:hover svg path,.act.on[data-savetoggle]:hover svg path{fill:none}.act[data-savetoggle]:not(.on):hover svg path{fill:currentColor}
@@ -253,8 +257,7 @@ button.icon svg.i{fill:none}
   .seg a{flex:1;text-align:center}
   .stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:8px}.stat{padding:10px 12px}.stat b{font-size:21px}.stat span{font-size:12px;line-height:1.3;display:block}
   .card .acts{gap:5px}.act{padding:8px 7px;gap:3px}.act.icononly{padding:8px 8px}.card .acts .primary{padding-left:12px;padding-right:12px}
-  .filters{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-right:-16px;padding-right:16px}
-  .filters::-webkit-scrollbar{display:none}
+  .filters{margin-right:-16px;padding-right:16px}
   .fchip{flex:none}
 }
 .fchip .gdot{width:10px;height:10px;margin-right:7px}
@@ -393,12 +396,16 @@ p.center{text-align:center;margin:18px 0}
 .tlsvg .tln{cursor:pointer;transition:opacity .15s}.tlsvg:has(.tln:hover) .tln:not(:hover),.tlsvg:has(.tln.on) .tln:not(.on){opacity:.3}
 .tlsvg .tll{font-size:11px;fill:var(--mute)}.tlsvg .tlm{stroke:var(--line);stroke-dasharray:2 3}.tlsvg .tlm.rs{stroke-dasharray:1 5}
 .tlsvg line{stroke-linecap:round}.tlsvg .tle{fill:var(--bg);stroke-width:1.5}
-.tldet{margin-top:10px}.tldet summary{cursor:pointer;color:var(--mute)}.tlev{padding:12px 0;border-top:1px solid var(--line)}.tlev:first-of-type{border-top:0}
+.tldet{margin-top:10px}.tldet summary{cursor:pointer;color:var(--mute)}.tlev{padding:16px 0 14px;border-top:1px solid color-mix(in srgb,var(--mute) 45%,transparent)}.tlev:first-of-type{border-top:0}
 .tlh{margin:0 0 8px;color:var(--mute)}.tlh b{color:var(--ink)}.hnone{margin:0;color:var(--mute);font-size:14px}
-.hrows{display:grid;grid-template-columns:78px 1fr;gap:7px 12px;font-size:14px;line-height:1.35}.hk{color:var(--mute);font-size:12.5px;padding-top:1px}
-.hv{display:flex;flex-wrap:wrap;align-items:center;gap:3px 12px}.mvt{color:var(--ink);flex-basis:100%;font-size:12.5px;opacity:.85}.mva{color:var(--mute)}
+/* the same space above and below each line between kinds: 10px, rows within a kind 7px apart */
+.hrows{display:grid;grid-template-columns:78px 1fr;gap:0;font-size:14px;line-height:1.35}.hk{color:var(--mute);font-size:12.5px;padding:8px 12px 0 0}.hv{padding-top:7px}
+.hrows>.gs{border-top:1px solid var(--line);padding-top:10px;margin-top:10px}.hrows>.hk.gs{padding-top:11px}.hrows>.gs:nth-child(-n+2){border-top:0;padding-top:0;margin-top:0}.hrows>.hk.gs:first-child{padding-top:1px}
+.hv{display:flex;flex-wrap:wrap;align-items:center;gap:3px 12px}.mvl{display:grid;grid-template-columns:minmax(0,1fr);row-gap:7px}.mvr{display:flex;align-items:baseline;gap:3px 12px;min-width:0}
+.mvt{color:var(--ink);flex:0 1 auto;max-width:280px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis} /* one line; the full name shows on hover */.mvc{flex:1 1 0;min-width:0}.mvc{display:flex;flex-wrap:wrap;align-items:center;gap:3px 12px}
+@media (max-width:699px){.mvl{display:grid;grid-template-columns:minmax(0,1fr);row-gap:0}.mvr{display:block;min-width:0;padding:8px 0}.mvr:first-child{padding-top:0}.mvr:last-child{padding-bottom:0}.mvr+.mvr{border-top:1px solid var(--line)} /* same line as between kinds, only shorter */.mvt{display:block;max-width:none;padding:0 0 2px}.hrows{grid-template-columns:62px 1fr}.hk{padding-right:10px}}.mva{color:var(--mute)}
 .to{display:inline-flex;flex-wrap:wrap;align-items:center;gap:3px 12px}.to .nw{display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
-@media (max-width:699px){.hrows{grid-template-columns:62px 1fr;gap:7px 10px}}.gchip{display:inline-flex;align-items:center;gap:6px;color:var(--mute)}.gchip .gdot{width:10px;height:10px;margin:0;flex:none}
+.gchip{display:inline-flex;align-items:center;gap:6px;color:var(--mute)}.gchip .gdot{width:10px;height:10px;margin:0;flex:none}
 #pClose[hidden]{display:none}
 .rated .rate .vote{display:inline-grid;place-items:center;cursor:default}.rated .more .menu{right:0;left:auto}
 .lmore .lchip{width:35px;height:35px;padding:0;flex:none;display:inline-flex;align-items:center;justify-content:center;gap:6px} /* a perfect circle when no language is chosen */.lmore .lchip svg{width:18px;height:18px}.lmore .lchip[aria-pressed=true]{width:auto;padding:0 12px 0 9px}

@@ -2,6 +2,11 @@
 
 All notable changes to slowww. Versions follow `MAJOR.MINOR.PATCH`; while the major version is 0, anything can still change.
 
+## 0.15.2 · 2026-12-07
+
+- Filter chips stay in one row on every screen and scroll sideways (with the mouse wheel too); a soft fade shows there are more. Fixes the gap under the language chip on wider screens
+- History: each moved channel or video is one line with its old and new micro-genre, in a simple list (stacked on phones); long names are shortened with … and show in full on hover. A brighter line between days, a full-width line between kinds of change and, on phones, the same line but shorter between channels
+
 ## 0.15.1 · 2026-12-06
 
 - Taste: the Claude button opens the same small menu as the refresh button in Discover, with New picks and Re-sort my genres (and when each last ran); each opens its own short dialog

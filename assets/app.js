@@ -616,8 +616,9 @@ function changeEntry(l) {
   const fromTo = (fs, ts) => `${fs.map(chip).join('')}<span class="to"><span class="nw"><span class="mva">→</span>${chip(ts[0])}</span>${ts.slice(1).map(chip).join('')}</span>`;
   const pair = m => { const [a, b] = m.split(' → '); return fromTo([byLabel[a] || {label: a, themes: gl(b).themes}], [gl(b)]); };
   const rows = [];
-  const add = (k, items) => items.forEach((v, i) => rows.push(`<span class="hk">${i ? '' : k}</span><span class="hv">${v}</span>`)); // one row each
-  const addAll = (k, items) => { if (items.length) rows.push(`<span class="hk">${k}</span><span class="hv">${items.join('')}</span>`); }; // all in one wrapping row
+  // three levels of lines: a day (solid), a kind of change within it (fainter, gs = group start), a channel within a kind (dotted, phones)
+  const add = (k, items) => items.forEach((v, i) => rows.push(`<span class="hk${i ? '' : ' gs'}">${i ? '' : k}</span><span class="hv${i ? '' : ' gs'}">${v}</span>`)); // one row each
+  const addAll = (k, items) => { if (items.length) rows.push(`<span class="hk gs">${k}</span><span class="hv gs">${items.join('')}</span>`); }; // all in one wrapping row
   addAll('new theme', (l.themes || []).map(t => { const th = T.themes.find(x => x.label === t); return `<span class="gchip"><i class="gdot" style="background:${th ? themeColor(th.id) : 'var(--unsorted)'}"></i>${esc(t)}</span>`; }));
   // A micro-genre made in a re-sort came out of the ones its new members left: show it as split from those
   const moved = l.moved || [], splits = [], fresh = [];
@@ -625,8 +626,10 @@ function changeEntry(l) {
     if (l.kind === 'resort' && from.length) splits.push(fromTo(from.map(gl), [gl(n)])); else fresh.push(chip(gl(n))); });
   addAll('new', fresh); add('split', splits);
   add('merged', (l.merged || []).map(pair)); add('renamed', (l.renamed || []).map(pair));
-  add('moved', moved.map(m => `<span class="mvt">${esc(m.t)}</span>${fromTo(gsOf(m.fg, m.from), gsOf(m.tg, m.to))}`));
-  add('loose fit', (l.loose || []).map(m => `<span class="mvt">${esc(m.t)}</span>${chips(m.g)}`));
+  // moved and loose fits: a small list, each channel or video on one line with its genres (stacked on phones)
+  const lst = (k, items) => { if (items.length) rows.push(`<span class="hk gs">${k}</span><div class="mvl gs">${items.join('')}</div>`); };
+  lst('moved', moved.map(m => `<div class="mvr"><span class="mvt" title="${esc(m.t)}">${esc(m.t)}</span><span class="mvc">${fromTo(gsOf(m.fg, m.from), gsOf(m.tg, m.to))}</span></div>`));
+  lst('loose fit', (l.loose || []).map(m => `<div class="mvr"><span class="mvt" title="${esc(m.t)}">${esc(m.t)}</span><span class="mvc">${chips(m.g)}</span></div>`));
   addAll('seed', (l.seeds || []).map(x => chip(gl(x)))); addAll('grown', (l.promoted || []).map(x => chip(gl(x))));
   return `<div class="tlev"><p class="tlh"><b>${l.kind === 'resort' ? 'Re-sort' : 'Round ' + l.round}</b> · ${d}</p>${rows.length ? `<div class="hrows">${rows.join('')}</div>` : '<p class="hnone">No changes</p>'}</div>`;
 }
@@ -865,6 +868,12 @@ function placePill() {
   if (!pill.classList.contains('on')) requestAnimationFrame(() => pill.classList.add('on')); // no slide on the first placement
 }
 window.addEventListener('resize', () => placePill());
+// Filter rows scroll sideways: fade the side with more chips, and let a mouse wheel scroll them (until the end, then the page scrolls)
+const fEdges = f => { f.classList.toggle('fl', f.scrollLeft > 2); f.classList.toggle('fr', f.scrollLeft + f.clientWidth < f.scrollWidth - 2); };
+document.addEventListener('scroll', e => { if (e.target.classList && e.target.classList.contains('filters')) fEdges(e.target); }, true);
+document.addEventListener('wheel', e => { const f = e.target.closest && e.target.closest('.filters'); if (!f || Math.abs(e.deltaX) >= Math.abs(e.deltaY)) return;
+  const max = f.scrollWidth - f.clientWidth; if ((e.deltaY > 0 && f.scrollLeft < max - 1) || (e.deltaY < 0 && f.scrollLeft > 0)) { f.scrollLeft += e.deltaY; e.preventDefault(); } }, {passive: false});
+window.addEventListener('resize', () => document.querySelectorAll('.filters').forEach(fEdges));
 function render() {
   if (!S) return;
   let v = location.hash.slice(1) || 'feed'; if (v === 'later') v = 'list'; if (v === 'discover' || v === 'picks') v = 'feed'; if (v === 'you') v = 'taste';
@@ -875,7 +884,9 @@ function render() {
   // keep typed text in textareas across re-renders
   const keep = {}; [].forEach(id => { const e = document.getElementById(id); if (e && e.dataset.dirty) keep[id] = e.value; });
   const imgs = new Map(); $('#main').querySelectorAll('img').forEach(i => { if (i.complete && i.naturalWidth) imgs.set(i.src, i); });
+  const fScroll = [...$('#main').querySelectorAll('.filters')].map(f => f.scrollLeft);
   $('#main').innerHTML = views[view]();
+  $('#main').querySelectorAll('.filters').forEach((f, i) => { f.scrollLeft = fScroll[i] || 0; fEdges(f); });
   $('#main').querySelectorAll('img').forEach(n => { const o = imgs.get(n.src); if (o) { n.replaceWith(o); imgs.delete(n.src); } }); // reuse loaded thumbnails: no flicker on a redraw
   if (view === 'taste') { drawTaste(); markGenre(tOpen); }
   placeTails();
