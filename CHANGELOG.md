@@ -2,6 +2,10 @@
 
 All notable changes to slowww. Versions follow `MAJOR.MINOR.PATCH`; while the major version is 0, anything can still change.
 
+## 0.15.2 · 2026-12-07
+
+- Fixed: on wider screens, the second line of filter chips left a gap under the language chip; all chips now wrap together from the left edge
+
 ## 0.15.1 · 2026-12-06
 
 - Taste: the Claude button opens the same small menu as the refresh button in Discover, with New picks and Re-sort my genres (and when each last ran); each opens its own short dialog
