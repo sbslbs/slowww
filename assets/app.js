@@ -48,6 +48,8 @@ const I = {
   plus: '<path d="M12 5v14M5 12h14"/>',
   back: '<path d="M19 12H5M11 6l-6 6 6 6"/>',
   undo: '<path d="M3 4.5v5h5"/><path d="M4.6 14.5A8 8 0 1 0 6.3 6.4L3 9.5"/>',
+  share: '<path d="M12 3.5v11"/><path d="M7.8 7.7 12 3.5l4.2 4.2"/><path d="M6 11.5v8h12v-8"/>',
+  eyecheck: '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><path d="M9 12l2 2 4-4"/>',
   minus: '<circle cx="12" cy="12" r="8.5"/><path d="M8.2 12h7.6"/>',
   flag: '<path d="M6.5 21V3"/><path class="disc" d="M6.5 4 18 7.8 6.5 11.6z"/>', // the little flag on a first bike: a channel you're trying
   refresh: '<path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4.5V9h-4.5"/>',
@@ -83,7 +85,7 @@ const savePend = {}; // Continue watching: vid → {to: save or not, start, time
 const LEAVE_MS = 3000;
 const inList = v => S.watchlist.some(x => x.vid === v);
 const visible = v => leaving[v.vid] || (!isWatched(v.vid) && !isDismissed(v.vid) && voteOf(v.vid) >= 0);
-const cardDot = v => { const T = S.taste, gs = genresOf(v).map(id => T.genres.find(g => g.id === id)).filter(Boolean); if (!gs.length) return '<span class="cdot" title="Not sorted into your taste yet"><i class="gdot" style="background:var(--unsorted)"></i></span>'; // grey, like unsorted time in the bars
+const cardDot = v => { const T = S.taste, gs = genresOf(v).map(id => T.genres.find(g => g.id === id)).filter(Boolean); if (!gs.length) return '<span class="cdot" title="Newcomer: not sorted into your taste yet"><i class="gdot" style="background:var(--unsorted)"></i></span>'; // grey, like unsorted time in the bars
   const thById = Object.fromEntries(T.themes.map(t => [t.id, t])); return `<span class="cdot" title="${esc(gs.map(g => g.label).join(', '))}">${genreDot(gs[0], thById)}</span>`; };
 const card = (v, extra = '', why = '', label = 'Watch') => {
   const lv = leaving[v.vid]; if (lv && lv.gone && lv.kind !== 'unstart') return '';
@@ -114,6 +116,15 @@ const xBtn = (v, src) => leaving[v.vid] && leaving[v.vid].kind === 'hidden'
   ? `<button class="act active pending" data-undo="${esc(v.vid)}" title="Undo">${ico(I.x)}<span>Not interested</span>${pendBar(leaving[v.vid])}</button>`
   : `<button class="act" data-hide="${esc(v.vid)}" data-src="${src}" title="Not interested">${ico(I.x)}<span>Not interested</span></button>`;
 // ⋯ on a card: try the channel, and depending on the list: rate, save, remove, not interested. No menu when it would be empty
+// Share: the phone's share sheet where there is one, otherwise the link is copied
+function shareVideo(vid) { const v = lookup(vid) || {vid}, url = 'https://www.youtube.com/watch?v=' + vid;
+  if (navigator.share) navigator.share({title: v.title || 'A video', url}).catch(() => {});
+  else navigator.clipboard.writeText(url).then(() => toast('Link copied'), () => toast(url)); }
+const shareItem = v => mi(ico(I.share), 'Share', `data-share="${esc(v.vid)}"`);
+const seenItem = v => mi(ico(I.eyecheck), 'Seen it', `data-seenopen="${esc(v.vid)}"`);
+// "Seen it" from Discover or Saved: the thumbs take the place of the buttons; a thumb (or Just seen) marks it watched and the card goes
+let seenOpen = '';
+const seenRow = v => `<span class="seenrow">${rateBar(n => `data-seenrate="seen-${{2: 'love', 1: 'up', 0.5: 'mid', '-1': 'down'}[n]}" data-vid="${esc(v.vid)}"`)}<button class="ghost" data-seenrate="seen" data-vid="${esc(v.vid)}">Just seen</button></span><button class="act icononly rateback" data-seenclose="1" aria-label="Back" title="Back">${ico(I.undo)}</button>`;
 const mi = (icon, label, attrs) => `<button role="menuitem" class="mi" ${attrs}>${icon}<span>${label}</span></button>`; // a menu item with its symbol
 // Try channel: a button for channels you don't follow. The tapped button gets the line (tap again to undo); then the button
 // goes and a small flag sits after the channel's name for as long as you're trying it. Stop trying from ⋯ or Manage channels.
@@ -143,7 +154,7 @@ function moreMenu(v, items = [], withTry = true) {
   if (trying(v)) list.push(mi(ico(I.flag), 'Stop trying', `data-untry="${esc(v.channelId)}"`));
   return list.length ? `<div class="more"><button class="act icononly" data-menu="1" aria-haspopup="true" aria-expanded="false" aria-label="More" title="More">${ico(I.more)}</button><div class="menu" role="menu">${list.join('')}</div></div>` : '';
 };
-const discoverActs = (v, src) => laterBtn(v, src) + xBtn(v, src) + moreMenu(v);
+const discoverActs = (v, src) => seenOpen === v.vid ? seenRow(v) : laterBtn(v, src) + xBtn(v, src) + moreMenu(v, [seenItem(v), shareItem(v)]);
 
 /* Discover: channel videos and picks in one list, ordered by when they arrived.
  * Channel videos arrive when they're published; picks arrive with their round and are spread over
@@ -205,7 +216,19 @@ const genreDot = (g, thById) => { const c = g.themes.map(t => genreCol(thById[t]
 let tmapNodes = [];
 // theme outline sits TPAD outside its bubbles; bubbles keep 3 × TPAD apart, so between two themes bubble, outline, outline, bubble are evenly spaced
 const TPAD = 10;
+// Order the themes around the circle so themes that share micro-genres sit next to each other: fewer long bridges between areas
+function themeOrder(G, keys) {
+  if (keys.length < 4) return keys;
+  const pairs = G.filter(g => g.themes.length === 2).map(g => [keys.indexOf(g.themes[0]), keys.indexOf(g.themes[1])]).filter(([a, b]) => a >= 0 && b >= 0);
+  if (!pairs.length) return keys;
+  const n = keys.length, pos = new Array(n); let best = null, bestCost = Infinity;
+  const perm = (arr, k) => { if (k === n) { arr.forEach((t, i) => pos[t] = i); let c = 0; for (const [a, b] of pairs) { const d = Math.abs(pos[a] - pos[b]); c += Math.min(d, n - d) ** 2; } if (c < bestCost) { bestCost = c; best = arr.slice(); } return; }
+    for (let i = k; i < n; i++) { [arr[k], arr[i]] = [arr[i], arr[k]]; perm(arr, k + 1); [arr[k], arr[i]] = [arr[i], arr[k]]; } };
+  perm([...Array(n).keys()], 1); // the first theme stays put; the rest are tried in every order
+  return best.map(i => keys[i]);
+}
 function tasteLayout(G, keys, narrow) {
+  keys = themeOrder(G, keys);
   const cx = 340, cy = 240, th = {};
   keys.forEach((k, i) => { const a = -Math.PI / 2 + i * 2 * Math.PI / keys.length; th[k] = {x: cx + Math.cos(a) * (narrow ? 110 : 200), y: cy + Math.sin(a) * (narrow ? 210 : 120)}; });
   const N = G.map((g, i) => ({...g, x: g.themes.reduce((s, k) => s + th[k].x, 0) / g.themes.length + Math.cos(i * 2.4) * 18, y: g.themes.reduce((s, k) => s + th[k].y, 0) / g.themes.length + Math.sin(i * 2.4) * 18, r: minRadius(g.label, 17 + g.strength * 5.5)}));
@@ -220,10 +243,19 @@ function tasteBlobs(N, keys, box) {
   const PAD = TPAD, S2 = 4, [x0, y0, w, h] = box, nx = Math.ceil(w / S2) + 1, ny = Math.ceil(h / S2) + 1, out = {};
   for (const k of keys) {
     const m = N.filter(n => n.themes.includes(k)).map(n => ({x: n.x, y: n.y, R: n.r + PAD})), f = new Float32Array(nx * ny);
-    // a theme is one area: join its bubbles along a minimum spanning tree with thin necks, so no member floats apart
+    // A theme is one area. Like Bubble Sets (Collins, Collins & Carpendale, 2009): join its bubbles along a spanning tree that avoids
+    // other bubbles, and where a link would still cross one, bend it around that bubble. The links become thin necks of the area.
+    const others = N.filter(n => !n.themes.includes(k));
+    const hit = (ax, ay, bx, by) => { let o = null, od = Infinity; for (const n of others) { const dx = bx - ax, dy = by - ay, t = Math.max(0, Math.min(1, ((n.x - ax) * dx + (n.y - ay) * dy) / (dx * dx + dy * dy || 1))), px = ax + t * dx, py = ay + t * dy;
+      if (Math.hypot(n.x - px, n.y - py) < n.r + PAD * 1.6 && t > 0.02 && t < 0.98) { const d = Math.hypot(px - ax, py - ay); if (d < od) { od = d; o = {n, px, py}; } } } return o; };
+    const route = (ax, ay, bx, by, depth = 0) => { const o = depth < 3 && hit(ax, ay, bx, by); if (!o) return [[ax, ay, bx, by]];
+      let ux = o.px - o.n.x, uy = o.py - o.n.y, l = Math.hypot(ux, uy); if (l < 1) { ux = -(by - ay); uy = bx - ax; l = Math.hypot(ux, uy) || 1; }
+      const wx = o.n.x + ux / l * (o.n.r + PAD * 2.6), wy = o.n.y + uy / l * (o.n.r + PAD * 2.6); return [...route(ax, ay, wx, wy, depth + 1), ...route(wx, wy, bx, by, depth + 1)]; };
+    const cost = (a, b) => Math.hypot(b.x - a.x, b.y - a.y) + (hit(a.x, a.y, b.x, b.y) ? 260 : 0); // prefer links that cross nothing
     const necks = [], inT = [0]; while (m.length && inT.length < m.length) { let best = null;
-      inT.forEach(a => m.forEach((c, b) => { if (inT.includes(b)) return; const d = Math.hypot(c.x - m[a].x, c.y - m[a].y); if (!best || d < best[2]) best = [a, b, d]; }));
-      inT.push(best[1]); const A = m[best[0]], Bc = m[best[1]]; if (best[2] > A.R + Bc.R - PAD) necks.push({ax: A.x, ay: A.y, bx: Bc.x, by: Bc.y, R: Math.min(A.R, Bc.R) * .42}); }
+      inT.forEach(a => m.forEach((c, b) => { if (inT.includes(b)) return; const d = cost(m[a], c); if (!best || d < best[2]) best = [a, b, d]; }));
+      inT.push(best[1]); const A = m[best[0]], Bc = m[best[1]];
+      if (Math.hypot(Bc.x - A.x, Bc.y - A.y) > A.R + Bc.R - PAD) route(A.x, A.y, Bc.x, Bc.y).forEach(([ax, ay, bx, by]) => necks.push({ax, ay, bx, by, R: Math.min(A.R, Bc.R) * .42})); }
     for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const px = x0 + i * S2, py = y0 + j * S2; let v = 0; for (const c of m) { const q = ((px - c.x) ** 2 + (py - c.y) ** 2) / (c.R * c.R * 2.4); if (q < 1) v += (1 - q) ** 2; }
       for (const n of necks) { const dx = n.bx - n.ax, dy = n.by - n.ay, t = Math.max(0, Math.min(1, ((px - n.ax) * dx + (py - n.ay) * dy) / (dx * dx + dy * dy))), q = ((px - n.ax - t * dx) ** 2 + (py - n.ay - t * dy) ** 2) / (n.R * n.R * 2.4); if (q < 1) v = Math.max(v, (1 - q) ** 2); }
       f[j * nx + i] = v; }
@@ -402,10 +434,10 @@ list() {
   return `<div class="headrow"><h2>Saved</h2><div class="tools"><button class="iconbtn" data-act="addLater" title="Add a video by link" aria-label="Add a video by link">${ico(I.plus)}</button></div></div>
   ${cont.length ? `<h4>Continue watching</h4>
   <div class="list">${cont.map(v => card(v, rating === v.vid ? `${voteBtns(v)}<button class="act icononly rateback" data-ratedone="1" aria-label="Done" title="Done">${ico(I.undo)}</button>`
-    : laterBtn(v, 'cont') + tryBtn(v) + moreMenu(v, [mi(thumbSvg(true), 'Rate', `data-rateopen="${esc(v.vid)}"`), mi(ico(I.minus), 'Stop watching', `data-unstart="${esc(v.vid)}"`)], false), '', 'Resume')).join('')}</div>` : ''}
+    : laterBtn(v, 'cont') + tryBtn(v) + moreMenu(v, [mi(thumbSvg(true), 'Rate', `data-rateopen="${esc(v.vid)}"`), mi(ico(I.minus), 'Stop watching', `data-unstart="${esc(v.vid)}"`), shareItem(v)], false), '', 'Resume')).join('')}</div>` : ''}
   <section${cont.length ? ' class="box"' : ''}><h4>Saved for later</h4>
   ${chips.length > 1 || lTheme ? `<div class="filters" role="group" aria-label="Filter">${chips.join('')}</div>` : ''}
-  <div class="list">${saved.map(v => card(v, laterBtn(v, 'list') + tryBtn(v) + moreMenu(v, [mi(ico(I.x), 'Not interested', `data-hidesaved="${esc(v.vid)}"`)], false), v.why || '')).join('') || '<p class="lede">Tap Save on any video to keep it here.</p>'}</div></section>`;
+  <div class="list">${saved.map(v => card(v, (seenOpen === v.vid ? seenRow(v) : laterBtn(v, 'list') + tryBtn(v) + moreMenu(v, [seenItem(v), mi(ico(I.x), 'Not interested', `data-hidesaved="${esc(v.vid)}"`), shareItem(v)], false)), v.why || '')).join('') || '<p class="lede">Tap Save on any video to keep it here.</p>'}</div></section>`;
 },
 channels() {
   const st = S.settings;
@@ -616,7 +648,14 @@ function finishLeaving(vid) { // fade the card out, then do what was decided
 function rate(vid, kind, src) {
   const v = lookup(vid) || {vid};
   const send = () => act('rate', {vid, kind, src, t: v.title || '', c: v.channel || '', cid: v.channelId || '', q: v.q || ''}, {quiet: true, noRender: true});
-  S.dismissed[vid] = {t: v.title}; startLeaving(vid, 'Not interested', kind); send();
+  if (kind === 'hidden') { S.dismissed[vid] = {t: v.title}; startLeaving(vid, 'Not interested', kind); send(); return; }
+  seenOpen = '';
+  startGone(vid, {seen: 'Marked as seen', 'seen-love': 'Seen · really good', 'seen-up': 'Seen · worth it', 'seen-mid': 'Seen · okay', 'seen-down': 'Seen · not worth it'}[kind] || 'Marked as seen', kind, () => {
+    S.watched[vid] = true; if (S.started) delete S.started[vid]; delete S.pos[vid];
+    const sv = {'seen-love': 2, 'seen-up': 1, 'seen-mid': 0.5, 'seen-down': -1}[kind];
+    if (sv) { S.votes = S.votes && !Array.isArray(S.votes) ? S.votes : {}; S.votes[vid] = {v: sv, q: v.q || ''}; }
+    send();
+  });
 }
 async function unrate(vid) {
   if (vid.startsWith('try:')) { cancelTry(vid.slice(4)); return; }
@@ -685,7 +724,7 @@ const themeColor = (id, light = false) => {
   const t = themeById(id), c = t ? themeCol(t.color) : 'var(--unsorted)';
   return light ? `color-mix(in oklab,${c} 42%,#fff)` : c; // light: the color laid over white, the same in light and dark mode
 };
-const themeName = id => id.includes('+') ? id.split('+').map(themeName).join(' + ') : (themeById(id) || {label: 'Not sorted yet'}).label;
+const themeName = id => id.includes('+') ? id.split('+').map(themeName).join(' + ') : (themeById(id) || {label: 'Newcomer'}).label;
 function themeSplit(k) {
   const w = day(k).w, src = Object.entries((S.byTheme || {})[k] || {}).filter(([, v]) => v > 0), sum = src.reduce((a, [, v]) => a + v, 0);
   if (!w) return [];
@@ -735,7 +774,7 @@ function sessLines(sess, hhmm) {
 function rateCell(v) {
   const cur = voteOf(v.vid), r = RATE.find(x => x[0] === cur);
   if (!r) return voteBtns(v);
-  return `<span class="rated"><span class="rate"><button class="vote${r[3]}" aria-pressed="true" data-rerate="${esc(v.vid)}" title="${r[1]} · tap to change">${r[2]}</button></span><button class="rerate" data-rerate="${esc(v.vid)}" aria-label="Change rating" title="Change rating">${ico(I.more)}</button></span>`;
+  return `<span class="rated"><span class="rate"><span class="vote${r[3]}" aria-pressed="true" title="${r[1]}">${r[2]}</span></span><div class="more"><button class="rerate" data-menu="1" aria-haspopup="true" aria-expanded="false" aria-label="More" title="More">${ico(I.more)}</button><div class="menu" role="menu">${mi(thumbSvg(true), 'Rate again', `data-rerate="${esc(v.vid)}"`)}${shareItem(v)}</div></div></span>`;
 }
 function recentHtml(limit, q) {
   const t0 = today(), t1 = dayOffset(1), fmt = k => { const x = new Date(k + 'T12:00'); return `${x.toLocaleDateString('en-GB', {weekday: 'short'})} ${x.getDate()} ${x.toLocaleDateString('en-GB', {month: 'short'})}`; };
@@ -883,6 +922,7 @@ function flush() {
 let capsOff = false;
 const noCaptions = p => { try { p.unloadModule('captions'); p.unloadModule('cc'); } catch (e) {} };
 async function play(vid) {
+  $('#pClose').hidden = false;
   capsOff = false;
   cur = lookup(vid) || {vid, title: 'Video', channel: ''}; sess = 0; pending = 0; sid = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   $('#pTitle').textContent = cur.title; $('#player').classList.add('on'); $('#budgetHit').style.display = 'none';
@@ -919,6 +959,7 @@ function finish(ended) {
     $('#stage').innerHTML = `<div class="done"><h2>Done.</h2>${budgetRead(Math.max(0, day(today()).w - sess), sess, videoTheme(cur))}
      <p class="dq">Was it worth your time?</p><div class="acts" style="margin-top:16px">${voteBtns(cur)}</div>
      <div class="acts" style="margin-top:22px"><button class="primary" data-act="close">Go back</button>${tryBtn(cur)}</div></div>`;
+    $('#pClose').hidden = true;
   } else closePlayer();
 }
 // a video that was deleted or made private: say so, and offer to clear it out of Saved and Continue watching
@@ -933,7 +974,7 @@ function gone(vid) {
 }
 // YouTube answers a deleted video's thumbnail with a small grey placeholder (120×90), so such cards can say so before you tap them
 document.addEventListener('load', e => { const i = e.target; if (i.tagName === 'IMG' && i.naturalWidth === 120 && i.naturalHeight === 90 && i.closest('.thumb')) i.closest('.card')?.classList.add('unavail'); }, true);
-function closePlayer() { $('#player').classList.remove('on'); $('#stage').innerHTML = ''; render(); setTimeout(() => freshen(0), 1500); } // fresh numbers once the last minutes are saved
+function closePlayer() { $('#pClose').hidden = false; $('#player').classList.remove('on'); $('#stage').innerHTML = ''; render(); setTimeout(() => freshen(0), 1500); } // fresh numbers once the last minutes are saved
 window.addEventListener('pagehide', flush);
 document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); else freshen(0); });
 // keep the bar and lists current: when slowww comes back to the front (also as a home-screen app), when you switch tabs, and every few minutes
@@ -997,6 +1038,10 @@ document.addEventListener('click', async e => {
   else if (ds.ignoresub) { subs = subs.filter(x => x.id !== ds.ignoresub); act('subsIgnore', {id: ds.ignoresub}, {quiet: true}); }
   else if (ds.clear) act('secrets', {[ds.clear]: ''});
   else if (ds.menu) { const m = t.parentElement, open = !m.classList.contains('open'); closeMenus(); m.classList.toggle('open', open); t.setAttribute('aria-expanded', open); }
+  else if (ds.share) shareVideo(ds.share);
+  else if (ds.seenopen) { seenOpen = ds.seenopen; render(); }
+  else if (ds.seenclose) { seenOpen = ''; render(); }
+  else if (ds.seenrate) rate(ds.vid, ds.seenrate, curView() === 'list' ? 'list' : 'feed');
   else if (ds.histmore) { histLimit += 200; const l = $('#histList'); if (l) l.innerHTML = histList(); }
   else if (ds.rateopen) { rating = ds.rateopen; render(); }
   else if (ds.ratedone) { rating = ''; render(); }
@@ -1062,7 +1107,7 @@ document.addEventListener('change', async e => {
   if (el.id === 'csv') act('csv', {text: txt});
   if (el.id === 'imp') { try { act('import', {data: JSON.parse(txt)}); } catch (err) { toast('Not a valid backup file'); } }
 });
-window.addEventListener('hashchange', render);
+window.addEventListener('hashchange', () => { window.scrollTo(0, 0); render(); }); // a new page starts at the top
 let resizeT; window.addEventListener('resize', () => { clearTimeout(resizeT); resizeT = setTimeout(() => { if (document.getElementById('tmap')) drawTaste(); }, 200); });
 
 /* ---------- start ---------- */

@@ -4,7 +4,13 @@ All notable changes to slowww. Versions follow `MAJOR.MINOR.PATCH`; while the ma
 
 ## 0.14.2 · 2026-12-06
 
-- Taste map: every theme is one connected area again; bubbles that ended up apart are joined by a thin neck
+- Taste map: every theme is one connected area again. Themes that share micro-genres are placed next to each other, and where a theme's bubbles still end up apart they're joined by a thin neck that bends around other bubbles (the idea of Bubble Sets)
+- One home per channel and per video: each sits in exactly one micro-genre (a seed's video also sits loosely in the closest one). Channels and videos that were in two keep the first until the next re-sort
+- Discover and Saved: "Seen it" in the … menu again; rate it right there (or Just seen) and it leaves the list, with Undo
+- Share in every … menu and in the watch history: the phone's share sheet, or the link is copied
+- Watch history: a rating can only be changed with … → Rate again; pages now open at the top
+- After a video: only Go back, no extra Close button
+- Videos not sorted into your taste yet are called Newcomer
 - Re-sort moved into the Claude button at the top of Taste, next to new picks; it no longer has its own box
 - All changes in the timeline lists each moved channel or video with its old and new micro-genre as colored chips and an arrow; merges and renames look the same, and the whole re-sort summary is kept
 - Timeline: names show when you point at a line (or tap it), the others dim; micro-genres in two themes are drawn as two stripes
