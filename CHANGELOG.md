@@ -2,6 +2,13 @@
 
 All notable changes to slowww. Versions follow `MAJOR.MINOR.PATCH`; while the major version is 0, anything can still change.
 
+## 0.14.2 · 2026-12-06
+
+- Taste map: every theme is one connected area again; bubbles that ended up apart are joined by a thin neck
+- Re-sort moved into the Claude button at the top of Taste, next to new picks; it no longer has its own box
+- All changes in the timeline lists each moved channel or video with its old and new micro-genre as colored chips and an arrow; merges and renames look the same, and the whole re-sort summary is kept
+- Timeline: names show when you point at a line (or tap it), the others dim; micro-genres in two themes are drawn as two stripes
+
 ## 0.14.1 · 2026-12-06
 
 - The timeline's thickness is now worked out from your whole history: for each day (each week once the history is long), slowww replays what you watched, rated, saved and followed and calculates how strong each micro-genre was then, with the same formula as the map. It works for everything you already watched, and uses today's sorting so the lines stay consistent

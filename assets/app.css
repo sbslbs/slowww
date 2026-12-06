@@ -389,8 +389,10 @@ button.icon svg.i{fill:none}
 p.center{text-align:center;margin:18px 0}
 .rs{margin-top:14px;border-top:1px solid var(--line);padding-top:12px}.rsl{margin:6px 0;color:var(--mute);line-height:1.45}.rsl b{color:var(--ink);margin-right:4px}
 .tlsvg{display:block;max-width:100%;height:auto;margin:6px 0 4px;overflow:visible}
-.tlsvg .tlt{font-size:12px;fill:var(--ink)}.tlsvg .gone .tlt{fill:var(--mute)}.tlsvg .hid{opacity:.4}
+.tlsvg .tlt{font-size:12px;font-weight:500;fill:var(--ink);opacity:0;pointer-events:none;paint-order:stroke;stroke:var(--bg);stroke-width:4px;stroke-linejoin:round}.tlsvg .tln:hover .tlt,.tlsvg .tln.on .tlt{opacity:1}.tlsvg .hid{opacity:.4}
+.tlsvg .tln{cursor:pointer;transition:opacity .15s}.tlsvg:has(.tln:hover) .tln:not(:hover),.tlsvg:has(.tln.on) .tln:not(.on){opacity:.3}
 .tlsvg .tll{font-size:11px;fill:var(--mute)}.tlsvg .tlm{stroke:var(--line);stroke-dasharray:2 3}.tlsvg .tlm.rs{stroke-dasharray:1 5}
 .tlsvg line{stroke-linecap:round}.tlsvg .tle{fill:var(--bg);stroke-width:1.5}
-.tlsvg [data-tlgo]{cursor:pointer}.tlsvg [data-tlgo]:hover .tlt{fill:var(--hl)}
 .tldet{margin-top:10px}.tldet summary{cursor:pointer;color:var(--mute)}.tlev{padding:8px 0;border-top:1px solid var(--line)}.tlev:first-of-type{border-top:0}
+.mvs{margin:2px 0 8px}.mv{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;padding:5px 0;border-top:1px solid var(--line)}.mv:first-child{border-top:0}
+.mvt{flex-basis:100%;color:var(--ink)}.mva{color:var(--mute)}.gchip{display:inline-flex;align-items:center;gap:6px;color:var(--mute)}.gchip .gdot{width:10px;height:10px;margin:0;flex:none}

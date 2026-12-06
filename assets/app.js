@@ -220,7 +220,13 @@ function tasteBlobs(N, keys, box) {
   const PAD = TPAD, S2 = 4, [x0, y0, w, h] = box, nx = Math.ceil(w / S2) + 1, ny = Math.ceil(h / S2) + 1, out = {};
   for (const k of keys) {
     const m = N.filter(n => n.themes.includes(k)).map(n => ({x: n.x, y: n.y, R: n.r + PAD})), f = new Float32Array(nx * ny);
-    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const px = x0 + i * S2, py = y0 + j * S2; let v = 0; for (const c of m) { const q = ((px - c.x) ** 2 + (py - c.y) ** 2) / (c.R * c.R * 2.4); if (q < 1) v += (1 - q) ** 2; } f[j * nx + i] = v; }
+    // a theme is one area: join its bubbles along a minimum spanning tree with thin necks, so no member floats apart
+    const necks = [], inT = [0]; while (m.length && inT.length < m.length) { let best = null;
+      inT.forEach(a => m.forEach((c, b) => { if (inT.includes(b)) return; const d = Math.hypot(c.x - m[a].x, c.y - m[a].y); if (!best || d < best[2]) best = [a, b, d]; }));
+      inT.push(best[1]); const A = m[best[0]], Bc = m[best[1]]; if (best[2] > A.R + Bc.R - PAD) necks.push({ax: A.x, ay: A.y, bx: Bc.x, by: Bc.y, R: Math.min(A.R, Bc.R) * .42}); }
+    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const px = x0 + i * S2, py = y0 + j * S2; let v = 0; for (const c of m) { const q = ((px - c.x) ** 2 + (py - c.y) ** 2) / (c.R * c.R * 2.4); if (q < 1) v += (1 - q) ** 2; }
+      for (const n of necks) { const dx = n.bx - n.ax, dy = n.by - n.ay, t = Math.max(0, Math.min(1, ((px - n.ax) * dx + (py - n.ay) * dy) / (dx * dx + dy * dy))), q = ((px - n.ax - t * dx) ** 2 + (py - n.ay - t * dy) ** 2) / (n.R * n.R * 2.4); if (q < 1) v = Math.max(v, (1 - q) ** 2); }
+      f[j * nx + i] = v; }
     const T0 = (1 - 1 / 2.4) ** 2, seg = [], P = (i, j) => f[j * nx + i], lerp = (a, b) => (T0 - a) / (b - a);
     for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) { const a = P(i, j), b = P(i + 1, j), c = P(i + 1, j + 1), d = P(i, j + 1), idx = (a > T0) | (b > T0) << 1 | (c > T0) << 2 | (d > T0) << 3; if (idx === 0 || idx === 15) continue;
       const X = x0 + i * S2, Y = y0 + j * S2, top = [X + lerp(a, b) * S2, Y], right = [X + S2, Y + lerp(b, c) * S2], bot = [X + lerp(d, c) * S2, Y + S2], left = [X, Y + lerp(a, d) * S2];
@@ -355,11 +361,11 @@ taste() {
   const kinds = {hidden: 'Not interested', seen: 'Seen', 'seen-love': 'Seen · really good', 'seen-up': 'Seen · worth it', 'seen-mid': 'Seen · okay', 'seen-down': 'Seen · not worth it', love: 'Really good', up: 'Worth it', mid: 'Okay', down: 'Not worth it'};
   const gById = Object.fromEntries(T.genres.map(g => [g.id, g])), thById = Object.fromEntries(T.themes.map(t => [t.id, t]));
   const qs = S.discover.queries || [];
-  return `<div class="headrow"><h2>Taste</h2><div class="tools"><button class="iconbtn" data-act="picksDialog" title="New picks from Claude" aria-label="New picks from Claude">${ico(I.refresh)}</button></div></div>
+  return `<div class="headrow"><h2>Taste</h2><div class="tools"><button class="iconbtn" data-act="picksDialog" title="Claude: new picks or re-sort" aria-label="Claude: new picks or re-sort my genres">${ico(I.refresh)}</button></div></div>
   ${T.genres.length ? `<div class="tgrid"><div class="tmap"><svg id="tmap" role="img" aria-label="Map of your themes and micro-genres"></svg></div>
    <div id="tlist" class="tlist">${tasteList()}</div></div>`
    : `<div class="empty"><b>Your taste map starts with the first round</b>Tap refresh to let Claude sort what you watch into themes and micro-genres.</div>`}
-  ${T.genres.length ? resortBox() + timelineBox() : ''}
+  ${T.genres.length ? timelineBox() : ''}
   <section class="box"><h4>Your searches</h4>
    <p class="lede">Claude's weekly searches for your picks. Rating a pick counts for its search.</p>
    ${qs.length ? `<div class="queries">${qs.map(q => { const x = sc[q.q] || [0, 0], g = gById[q.g]; return `<div class="q"><b>${esc(q.q)}</b><em><span class="kind ${esc(q.kind)}">${esc(q.kind)}</span>${x[0] + x[1] ? ` · ${x[0]} up / ${x[1]} down` : ''}</em><span>${g ? `${genreDot(g, thById)} ${esc(g.label)} · ` : ''}${esc(q.why)}</span></div>`; }).join('')}</div>` : '<p class="lede">No searches yet.</p>'}</section>
@@ -505,48 +511,50 @@ function loadReplay() { const k = (S.taste.log || []).length + '|' + S.history.l
 // The timeline: every micro-genre as a line from when it appeared to now (or to when it was merged), thicker when it was stronger
 function timelineBox() {
   const T = S.taste, G = T.timeline || [], log = T.log || []; if (!G.length) return '';
+  loadReplay();
   const now = Date.now() / 1000, t0 = Math.min(...G.map(g => g.first), ...log.map(l => l.at)) - 3600, span = Math.max(now - t0, 86400);
-  const W = Math.max(320, Math.min(($('#main') || {}).clientWidth || 700, 1400)), lw = Math.min(170, Math.round(W * 0.36)), cw = W - lw - 14, rh = 22, top = 26;
+  const W = Math.max(320, Math.min(($('#main') || {}).clientWidth || 700, 1400)), pad = 6, cw = W - 2 * pad, rh = 18, top = 26, snaps = replay || [];
   const ti = Object.fromEntries((T.themes || []).map((t, i) => [t.id, i])), rows = [...G].sort((a, b) => (ti[a.themes[0]] ?? 99) - (ti[b.themes[0]] ?? 99) || a.first - b.first);
-  loadReplay(); const x = t => lw + 8 + (t - t0) / span * cw, H = top + rows.length * rh + 22, snaps = replay || [];
-  const fit = (str, px) => { const n = Math.floor(px / 6.6); return str.length > n ? str.slice(0, n - 1) + '…' : str; };
+  const x = t => pad + (t - t0) / span * cw, H = top + rows.length * rh + 22;
   let marks = '', lastX = -99;
   [...log].reverse().forEach(l => { const xx = x(l.at), rs = l.kind === 'resort';
     marks += `<line x1="${xx}" x2="${xx}" y1="${top - 6}" y2="${H - 20}" class="tlm${rs ? ' rs' : ''}"/>`;
     if (xx - lastX > 24) { marks += `<text x="${xx}" y="${top - 10}" class="tll" text-anchor="middle">${rs ? '↻' : 'R' + l.round}</text>`; lastX = xx; } });
   const lanes = rows.map((g, i) => {
-    const y = top + i * rh + rh / 2, end = g.until || now, col = g.themes.length ? themeColor(g.themes[0]) : 'var(--unsorted)';
+    const y = top + i * rh + rh / 2, end = g.until || now, cols = g.themes.length ? g.themes.map(t => themeColor(t)) : ['var(--unsorted)'];
     const pts = [g.first, ...snaps.map(sn => sn.at).filter(t => t > g.first && t < end), end];
     const w = t => { let v = 0; snaps.forEach(sn => { if (sn.at <= t + 1 && sn.g && sn.g[g.id]) v = sn.g[g.id]; }); return v ? 1.5 + v * 1.2 : 2.5; };
-    let segs = ''; for (let k = 0; k < pts.length - 1; k++) segs += `<line x1="${x(pts[k])}" x2="${Math.max(x(pts[k]) + 0.5, x(pts[k + 1]))}" y1="${y}" y2="${y}" stroke="${col}" stroke-width="${g.seed ? 1.5 : w(pts[k])}"${g.seed ? ' stroke-dasharray="3 4"' : ''}/>`;
-    const tip = `${g.label}${g.seed ? ' · seed' : ''} · since ${new Date(g.first * 1000).toLocaleDateString('en-GB', {day: 'numeric', month: 'short'})}${g.until ? ` · merged into ${g.into || 'another micro-genre'}` : ''}`;
-    const live = !g.until && !g.seed && T.genres.some(x => x.id === g.id);
-    return `<g class="tln${g.until ? ' gone' : ''}${g.hidden ? ' hid' : ''}"${live ? ` data-tlgo="${esc(g.id)}"` : ''}><title>${esc(tip)}</title><rect x="0" y="${y - rh / 2}" width="${W}" height="${rh}" fill="transparent"/>
-      <text x="0" y="${y + 4}" class="tlt">${esc(fit(g.label, lw))}</text>${segs}<circle cx="${x(g.first)}" cy="${y}" r="3" fill="${col}"/>${g.until ? `<circle cx="${x(end)}" cy="${y}" r="3" class="tle" stroke="${col}"/>` : ''}</g>`;
+    let segs = '';
+    for (let k = 0; k < pts.length - 1; k++) { const xa = x(pts[k]), xb = Math.max(xa + 0.5, x(pts[k + 1])), sw = g.seed ? 1.5 : w(pts[k]);
+      if (cols[1] && !g.seed) cols.forEach((c, n) => { segs += `<line x1="${xa}" x2="${xb}" y1="${y + (n ? sw / 4 : -sw / 4)}" y2="${y + (n ? sw / 4 : -sw / 4)}" stroke="${c}" stroke-width="${sw / 2}"/>`; }); // two themes: two stripes
+      else segs += `<line x1="${xa}" x2="${xb}" y1="${y}" y2="${y}" stroke="${cols[0]}" stroke-width="${sw}"${g.seed ? ' stroke-dasharray="3 4"' : ''}/>`; }
+    const xs = x(g.first), right = xs > W * 0.6, name = `${g.label}${g.seed ? ' · seed' : ''}${g.until ? ` → merged into ${g.into || 'another micro-genre'}` : ''}`;
+    const dot = cols[1] ? `<circle cx="${xs}" cy="${y}" r="3.2" fill="${cols[1]}"/><path d="M${xs},${y - 3.2}A3.2,3.2 0 0 0 ${xs},${y + 3.2}Z" fill="${cols[0]}"/>` : `<circle cx="${xs}" cy="${y}" r="3" fill="${cols[0]}"/>`;
+    return `<g class="tln${g.until ? ' gone' : ''}${g.hidden ? ' hid' : ''}" data-tl="${i}"><rect x="0" y="${y - rh / 2}" width="${W}" height="${rh}" fill="transparent"/>${segs}${dot}${g.until ? `<circle cx="${x(end)}" cy="${y}" r="3" class="tle" stroke="${cols[0]}"/>` : ''}
+      <text x="${right ? x(end) : xs}" y="${y - 7}" class="tlt" text-anchor="${right ? 'end' : 'start'}">${esc(name)}</text></g>`;
   }).join('');
   const d = t => new Date(t * 1000).toLocaleDateString('en-GB', {day: 'numeric', month: 'short', ...(new Date(t * 1000).getFullYear() !== new Date().getFullYear() ? {year: 'numeric'} : {})});
-  const ev = l => { const p = (k, xs) => xs && xs.length ? `<p class="rsl"><b>${k}</b> ${xs.map(esc).join(' · ')}</p>` : '';
-    return `<div class="tlev"><p class="rsl"><b>${l.kind === 'resort' ? 'Re-sort' : 'Round ' + l.round}, ${d(l.at)}</b>${l.summary ? ' ' + esc(l.summary) : ''}</p>${p('Themes', l.themes)}${p(l.kind === 'resort' ? 'Split off' : 'New', l.new)}${p('Seeds', l.seeds)}${p('Became micro-genres', l.promoted)}${p('Merged', l.merged)}${p('Renamed', l.renamed)}${l.moved && l.moved.length ? `<p class="rsl"><b>Moved</b> ${l.moved.length} channel${l.moved.length === 1 ? '' : 's'} or video${l.moved.length === 1 ? '' : 's'}</p>` : ''}</div>`; };
   return `<section class="box"><h4>How your taste evolved</h4>
-   <p class="lede">Each line is a micro-genre, from when it appeared until now or until it was merged. Thicker means stronger at that time, worked out from what you watched, rated and saved. R marks a round of picks, ↻ a re-sort; dashed lines are seeds.</p>
+   <p class="lede">Each line is a micro-genre, from when it appeared until now or until it was merged; point at one (or tap it) to see its name. Thicker means stronger at that time, worked out from what you watched, rated and saved. Two stripes: it belongs to two themes. R marks a round of picks, ↻ a re-sort; dashed lines are seeds.</p>
    <svg class="tlsvg" viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Timeline of your micro-genres">${marks}${lanes}
-    <text x="${lw + 8}" y="${H - 4}" class="tll">${d(t0)}</text><text x="${W - 6}" y="${H - 4}" class="tll" text-anchor="end">today</text></svg>
-   <details class="tldet"><summary>All changes (${log.length})</summary>${log.map(ev).join('')}</details>
+    <text x="${pad}" y="${H - 4}" class="tll">${d(t0)}</text><text x="${W - pad}" y="${H - 4}" class="tll" text-anchor="end">today</text></svg>
+   <details class="tldet"><summary>All changes (${log.length})</summary>${log.map(changeEntry).join('')}</details>
   </section>`;
 }
-// Re-sort my genres: Claude looks at everything sorted so far and improves it a little (moves, renames, merges, splits)
-let resortText = '';
-function resortBox() {
-  const T = S.taste, r = T.resort, run = busy.resortRun || busy.resortManual, seeds = T.seeds || [];
-  const list = (title, xs) => xs && xs.length ? `<p class="rsl"><b>${title}</b> ${xs.map(esc).join(' · ')}</p>` : '';
-  return `<section class="box"><h4>Re-sort my genres</h4>
-   <p class="lede">Claude looks at everything sorted so far, moves what fits better elsewhere (up to 30 at a time), and renames, merges or splits micro-genres where it helps.</p>
-   ${seeds.length ? `<p class="lede">${seeds.length} seed${seeds.length === 1 ? '' : 's'} waiting for a second video: ${seeds.map(g => esc(g.label)).join(', ')}</p>` : ''}
-   <div class="acts" style="justify-content:flex-start">${run ? '<span class="busy"></span> Re-sorting…' : `<button data-act="resort">Re-sort now</button>`}</div>
-   ${r ? `<div class="rs"><p class="rsl"><b>Last re-sort, ${sinceS(r.at)}</b>${r.summary ? ' ' + esc(r.summary) : ''}</p>
-     ${list('Moved', (r.moved || []).map(m => `${m.t}: ${m.from || 'unsorted'} → ${m.to}`))}${list('Merged', r.merged)}${list('Split off', r.new)}${list('Renamed', r.renamed)}${list('Seeds that became micro-genres', r.promoted)}
-     ${!(r.moved || []).length && !(r.merged || []).length && !(r.new || []).length && !(r.renamed || []).length ? '<p class="rsl">Nothing needed to change.</p>' : ''}</div>` : ''}
-  </section>`;
+// One entry under All changes: what happened in a round or a re-sort, with each moved channel or video shown from → to in its colors
+function changeEntry(l) {
+  const T = S.taste, G = T.timeline || [], byId = Object.fromEntries(G.map(g => [g.id, g])), byLabel = Object.fromEntries(G.map(g => [g.label, g]));
+  const d = new Date(l.at * 1000).toLocaleDateString('en-GB', {day: 'numeric', month: 'short'});
+  const dot = g => { if (!g) return '<i class="gdot" style="background:var(--unsorted)"></i>'; const c = g.themes.map(t => themeColor(t)); return `<i class="gdot" style="background:${c[1] ? `conic-gradient(${c[1]} 0 50%,${c[0]} 0 100%)` : c[0] || 'var(--unsorted)'}"></i>`; };
+  const chip = g => `<span class="gchip">${dot(g)}${esc(g ? g.label : 'not sorted')}</span>`;
+  const chips = (ids, labels) => { const gs = ids && ids.length ? ids.map(id => byId[id]) : (labels ? labels.split(' + ').map(x => byLabel[x] || {label: x, themes: []}) : []); return gs.length ? gs.map(chip).join(' ') : chip(null); };
+  const pairs = xs => (xs || []).map(m => { const [a, b] = m.split(' → '); return `<div class="mv"><span class="mvg">${chip(byLabel[a] || {label: a, themes: (byLabel[b] || {}).themes || []})}</span><span class="mva">→</span><span class="mvg">${chip(byLabel[b] || {label: b, themes: []})}</span></div>`; }).join('');
+  const list = (k, xs) => xs && xs.length ? `<p class="rsl"><b>${k}</b></p><div class="mvs">${xs.map(x => `<div class="mv">${chip(byLabel[x] || {label: x, themes: []})}</div>`).join('')}</div>` : '';
+  const moved = (l.moved || []).map(m => `<div class="mv"><span class="mvt">${esc(m.t)}</span><span class="mvg">${chips(m.fg, m.from)}</span><span class="mva">→</span><span class="mvg">${chips(m.tg, m.to)}</span></div>`).join('');
+  return `<div class="tlev"><p class="rsl"><b>${l.kind === 'resort' ? 'Re-sort' : 'Round ' + l.round}, ${d}</b></p>${l.summary ? `<p class="rsl">${esc(l.summary)}</p>` : ''}
+    ${l.themes && l.themes.length ? `<p class="rsl"><b>New themes</b> ${l.themes.map(esc).join(' · ')}</p>` : ''}${list(l.kind === 'resort' ? 'Split off' : 'New micro-genres', l.new)}${list('Seeds', l.seeds)}${list('Seeds that became micro-genres', l.promoted)}
+    ${l.merged && l.merged.length ? `<p class="rsl"><b>Merged</b></p><div class="mvs">${pairs(l.merged)}</div>` : ''}${l.renamed && l.renamed.length ? `<p class="rsl"><b>Renamed</b></p><div class="mvs">${pairs(l.renamed)}</div>` : ''}
+    ${moved ? `<p class="rsl"><b>Moved</b></p><div class="mvs">${moved}</div>` : ''}</div>`;
 }
 function openResort() {
   $('#dlgBody').innerHTML = `<div class="dlghead"><h3>Re-sort my genres</h3><button class="ghost icon" data-act="cancel" aria-label="Close">${closeSvg}</button></div>
@@ -565,10 +573,15 @@ function openPicks() {
      <li>Paste it into a new chat with Claude.</li>
      <li>Paste Claude's whole reply here:<textarea id="reply" rows="5" placeholder='{"persona": "…", "queries": […]}' style="margin-top:8px"></textarea>
       <div class="acts" style="justify-content:flex-start"><button class="primary" data-act="discoverManual">Make picks</button></div></li></ol>`;
-  $('#dlgBody').innerHTML = `<div class="dlghead"><h3>New picks</h3><button class="ghost icon" data-act="cancel" aria-label="Close">${closeSvg}</button></div>
+  const rrun = busy.resortRun || busy.resortManual, seeds = (S.taste.seeds || []), hasMap = S.taste.genres.length;
+  $('#dlgBody').innerHTML = `<div class="dlghead"><h3>Claude</h3><button class="ghost icon" data-act="cancel" aria-label="Close">${closeSvg}</button></div>
+   <h3 style="margin-top:4px">New picks</h3>
    ${run ? '<p><span class="busy"></span>A round is already running.</p>' : has('claude')
      ? `<p>Claude updates your taste map from what you've watched and rated, then searches YouTube for new picks. Takes about 30 seconds and happens weekly on its own.</p><div class="acts" style="justify-content:flex-start"><button class="primary" data-act="discoverRun">Make new picks</button></div><details><summary>Or do it by hand</summary>${manual}</details>`
-     : `<p>Without a Claude API key, you run the round in a Claude chat. It takes a minute.</p>${manual}`}`;
+     : `<p>Without a Claude API key, you run the round in a Claude chat. It takes a minute.</p>${manual}`}
+   ${hasMap ? `<h3 style="margin-top:26px">Re-sort my genres</h3>
+   <p>Claude looks at everything sorted so far and moves what fits better elsewhere (up to 30 at a time), and renames, merges or splits micro-genres where it helps. What changed shows in Taste, under How your taste evolved.${seeds.length ? ` ${seeds.length} seed${seeds.length === 1 ? ' is' : 's are'} waiting for a second video: ${seeds.map(g => esc(g.label)).join(', ')}.` : ''}</p>
+   <div class="acts" style="justify-content:flex-start">${rrun ? '<span class="busy"></span> Re-sorting…' : `<button data-act="resort">Re-sort now</button>`}</div>` : ''}`;
   if (!dlg.open) dlg.showModal();
 }
 function openAddLater() {
@@ -965,7 +978,7 @@ document.addEventListener('click', async e => {
   else if (ds.act === 'moreToday') { try { localStorage.setItem(moreKey, today()); } catch {} render(); }
   else if (ds.act === 'discoverRun') { dlg.close(); location.hash = 'feed'; fSrc = ''; act('discoverRun'); }
   else if (ds.act === 'picksDialog') openPicks();
-  else if (ds.act === 'resort') { if (has('claude')) act('resortRun'); else openResort(); }
+  else if (ds.act === 'resort') { if (has('claude')) { dlg.close(); location.hash = 'taste'; toast('Re-sorting your genres…'); act('resortRun'); } else openResort(); }
   else if (ds.act === 'resortPrompt') {
     t.textContent = 'Preparing…';
     try { resortText = (await api('resortPrompt')).prompt; await navigator.clipboard.writeText(resortText); t.textContent = 'Copied'; toast('Prompt copied. Paste it into a chat with Claude.'); }
@@ -984,7 +997,6 @@ document.addEventListener('click', async e => {
   else if (ds.ignoresub) { subs = subs.filter(x => x.id !== ds.ignoresub); act('subsIgnore', {id: ds.ignoresub}, {quiet: true}); }
   else if (ds.clear) act('secrets', {[ds.clear]: ''});
   else if (ds.menu) { const m = t.parentElement, open = !m.classList.contains('open'); closeMenus(); m.classList.toggle('open', open); t.setAttribute('aria-expanded', open); }
-  else if (ds.tlgo) openGenre(ds.tlgo, true);
   else if (ds.histmore) { histLimit += 200; const l = $('#histList'); if (l) l.innerHTML = histList(); }
   else if (ds.rateopen) { rating = ds.rateopen; render(); }
   else if (ds.ratedone) { rating = ''; render(); }
@@ -1020,6 +1032,8 @@ document.addEventListener('click', async e => {
   else if (ds.unchan) act('channelRemove', {id: ds.unchan});
   else if (ds.keep) act('channelKeep', {id: ds.keep});
 });
+// timeline: tap a line to show its name (pointing at it does the same on a computer)
+document.addEventListener('click', e => { const g = e.target.closest('.tln'); document.querySelectorAll('.tln.on').forEach(x => { if (x !== g) x.classList.remove('on'); }); if (g) g.classList.toggle('on'); });
 // tapping the tab you're already on scrolls back to the top
 $('#nav').addEventListener('click', e => { const a = e.target.closest('a'); if (a && a.hash === (location.hash || '#feed')) { e.preventDefault(); window.scrollTo({top: 0, behavior: 'smooth'}); } });
 $('#pClose').onclick = () => P ? finish(false) : closePlayer();

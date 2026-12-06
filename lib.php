@@ -2,7 +2,7 @@
 declare(strict_types=1);
 if (!defined('DL')) { http_response_code(404); exit; }
 
-const VERSION = '0.14.1';
+const VERSION = '0.14.2';
 const DEFAULT_REPO = '';   // e.g. 'yourname/slowww' — used when Settings → Updates is empty
 const DATA_DIR = __DIR__ . '/data';
 const STATE_FILE = DATA_DIR . '/state.php';
@@ -619,7 +619,7 @@ function apply_taste(array &$s, array $plan, bool $resort = false): array {
         $assign($ref, array_map('strval', (array)($a['genres'] ?? [])), !empty($a['loose']) && $a['loose'] !== 'false');
         if ($resort) {
             $after = $x['type'] === 'c' ? array_keys(array_filter($T['genres'], fn($g) => isset($g['ch'][$x['id']]) && $g['status'] !== 'archived')) : ($T['videos'][$x['id']]['g'] ?? []);
-            if ($before != $after) { $log['moved'] = array_values(array_filter($log['moved'], fn($m) => $m['ref'] !== $ref)); $log['moved'][] = ['ref' => $ref, 't' => $x['title'], 'from' => $glabel($before), 'to' => $glabel($after)]; }
+            if ($before != $after) { $log['moved'] = array_values(array_filter($log['moved'], fn($m) => $m['ref'] !== $ref)); $log['moved'][] = ['ref' => $ref, 't' => $x['title'], 'kind' => $x['type'], 'from' => $glabel($before), 'to' => $glabel($after), 'fg' => array_values($before), 'tg' => array_values($after)]; }
         }
     }
     // A seed with a second member becomes a real micro-genre; its videos leave their loose places elsewhere.
@@ -636,7 +636,7 @@ function apply_taste(array &$s, array $plan, bool $resort = false): array {
         foreach ($T['genres'] as &$g) unset($g['touched']); unset($g);
         $T['resortRefs'] = [];
         foreach ($log['moved'] as &$m) unset($m['ref']); unset($m);
-        array_unshift($T['log'], ['at' => $now, 'round' => $T['round'], 'kind' => 'resort', 'summary' => str_clean($plan['summary'] ?? '', 400)] + $log);
+        array_unshift($T['log'], ['at' => $now, 'round' => $T['round'], 'kind' => 'resort', 'summary' => str_clean($plan['summary'] ?? '', 1200)] + $log);
         return [];
     }
     // Searches belong to genres; keep the latest ones per genre.
