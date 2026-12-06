@@ -616,8 +616,9 @@ function changeEntry(l) {
   const fromTo = (fs, ts) => `${fs.map(chip).join('')}<span class="to"><span class="nw"><span class="mva">→</span>${chip(ts[0])}</span>${ts.slice(1).map(chip).join('')}</span>`;
   const pair = m => { const [a, b] = m.split(' → '); return fromTo([byLabel[a] || {label: a, themes: gl(b).themes}], [gl(b)]); };
   const rows = [];
-  const add = (k, items) => items.forEach((v, i) => rows.push(`<span class="hk">${i ? '' : k}</span><span class="hv">${v}</span>`)); // one row each
-  const addAll = (k, items) => { if (items.length) rows.push(`<span class="hk">${k}</span><span class="hv">${items.join('')}</span>`); }; // all in one wrapping row
+  // three levels of lines: a day (solid), a kind of change within it (fainter, gs = group start), a channel within a kind (dotted, phones)
+  const add = (k, items) => items.forEach((v, i) => rows.push(`<span class="hk${i ? '' : ' gs'}">${i ? '' : k}</span><span class="hv${i ? '' : ' gs'}">${v}</span>`)); // one row each
+  const addAll = (k, items) => { if (items.length) rows.push(`<span class="hk gs">${k}</span><span class="hv gs">${items.join('')}</span>`); }; // all in one wrapping row
   addAll('new theme', (l.themes || []).map(t => { const th = T.themes.find(x => x.label === t); return `<span class="gchip"><i class="gdot" style="background:${th ? themeColor(th.id) : 'var(--unsorted)'}"></i>${esc(t)}</span>`; }));
   // A micro-genre made in a re-sort came out of the ones its new members left: show it as split from those
   const moved = l.moved || [], splits = [], fresh = [];
@@ -626,7 +627,7 @@ function changeEntry(l) {
   addAll('new', fresh); add('split', splits);
   add('merged', (l.merged || []).map(pair)); add('renamed', (l.renamed || []).map(pair));
   // moved and loose fits: a small list, each channel or video on one line with its genres (stacked on phones)
-  const lst = (k, items) => { if (items.length) rows.push(`<span class="hk">${k}</span><div class="mvl">${items.join('')}</div>`); };
+  const lst = (k, items) => { if (items.length) rows.push(`<span class="hk gs">${k}</span><div class="mvl gs">${items.join('')}</div>`); };
   lst('moved', moved.map(m => `<div class="mvr"><span class="mvt" title="${esc(m.t)}">${esc(m.t)}</span><span class="mvc">${fromTo(gsOf(m.fg, m.from), gsOf(m.tg, m.to))}</span></div>`));
   lst('loose fit', (l.loose || []).map(m => `<div class="mvr"><span class="mvt" title="${esc(m.t)}">${esc(m.t)}</span><span class="mvc">${chips(m.g)}</span></div>`));
   addAll('seed', (l.seeds || []).map(x => chip(gl(x)))); addAll('grown', (l.promoted || []).map(x => chip(gl(x))));
