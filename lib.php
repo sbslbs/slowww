@@ -2,7 +2,7 @@
 declare(strict_types=1);
 if (!defined('DL')) { http_response_code(404); exit; }
 
-const VERSION = '0.14.2';
+const VERSION = '0.15.0';
 const DEFAULT_REPO = '';   // e.g. 'yourname/slowww' — used when Settings → Updates is empty
 const DATA_DIR = __DIR__ . '/data';
 const STATE_FILE = DATA_DIR . '/state.php';
@@ -23,7 +23,7 @@ function defaults(): array {
         'auth' => ['hash' => '', 'tokens' => [], 'cron' => bin2hex(random_bytes(16)), 'fails' => 0, 'lockUntil' => 0],
         'secrets' => ['yt' => '', 'claude' => '', 'gh' => ''],
         'settings' => [
-            'budget' => 60, 'hardStop' => false, 'minDur' => 4, 'maxAge' => 21, 'feedSize' => 15,
+            'budget' => 60, 'dayStart' => 0, 'hardStop' => false, 'minDur' => 4, 'maxAge' => 21, 'feedSize' => 15,
             'discoverSize' => 12, 'model' => 'claude-sonnet-5-5', 'myChannel' => '', 'interests' => '', 'timezone' => '', 'updateRepo' => '', 'palette' => 'ultramarine', 'appearance' => 'auto', 'autoUpdate' => false,
         ],
         'channels' => [], 'ignoredSubs' => [], 'watchlist' => [],

@@ -4,7 +4,10 @@ let S = null, busy = {}, subs = null, promptText = '', onConfirm = null;
 let lTheme = '', lGenre = '', fSrc = '', fTheme = '', fGenre = '', searchOpen = false, searchQ = '', found = null; // Discover filters and search
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const today = () => new Date().toLocaleDateString('sv-SE');
+// A day runs from the hour in Settings → Limits (midnight by default) to the same hour the next morning,
+// so watching at 1 am still counts for the evening before when the new day starts at 3
+const dayNow = () => new Date(Date.now() - ((S && S.settings && +S.settings.dayStart) || 0) * 3600e3);
+const today = () => dayNow().toLocaleDateString('sv-SE');
 const day = d => (S.days && S.days[d]) || {w: 0, l: 0};
 const mins = s => Math.round(s / 60);
 const clock = s => { s = Math.round(s); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(x).padStart(2, '0'); };
@@ -487,7 +490,7 @@ settings() {
   return `<div class="headrow"><h2>Settings</h2><div class="tools"><button class="${has('yt') ? '' : 'primary'}" data-act="guide">Setup guide</button></div></div>
   <div class="srows">
    ${row('channels', 'Channels', `You follow ${S.channels.length} channel${S.channels.length === 1 ? '' : 's'}`)}
-   ${row('limits', 'Limits and lists', `${st.budget} min a day · ${st.feedSize} channel videos · ${st.discoverSize} picks`)}
+   ${row('limits', 'Limits and lists', `${st.budget} min a day${+st.dayStart ? ` (from 0${+st.dayStart}:00)` : ''} · ${st.feedSize} channel videos · ${st.discoverSize} picks`)}
    ${row('keys', 'Keys', `YouTube ${has('yt') ? 'saved' : 'missing'} · Claude ${has('claude') ? 'saved' : 'not set'}`, !has('yt'))}
   </div>
   <div class="srows">
@@ -508,6 +511,7 @@ limits() {
   const st = S.settings;
   return `${subHead('Limits and lists')}<div class="grid2">
    <label><span>Daily budget (minutes)</span><input data-set="budget" type="number" min="5" step="5" value="${st.budget}"></label>
+   <label><span>A new day starts at</span><select data-set="dayStart">${[0, 1, 2, 3, 4, 5, 6].map(h => `<option value="${h}"${(+st.dayStart || 0) === h ? ' selected' : ''}>${h ? `0${h}:00 (+${h})` : '00:00 (midnight)'}</option>`).join('')}</select></label>
    <label><span>Hide videos shorter than (minutes)</span><input data-set="minDur" type="number" min="0" value="${st.minDur}"></label>
    <label><span>Pick up new channel videos from the last (days)</span><input data-set="maxAge" type="number" min="1" value="${st.maxAge}"></label>
    <label><span>Videos in the channel list</span><input data-set="feedSize" type="number" min="3" max="50" value="${st.feedSize}"></label>
@@ -731,7 +735,7 @@ async function runUpdate(a, data) {
   catch (e) { toast(e.message); busy[a] = false; render(); }
 }
 
-const dayOffset = n => { const x = new Date(); x.setDate(x.getDate() - n); return x.toLocaleDateString('sv-SE'); };
+const dayOffset = n => { const x = dayNow(); x.setDate(x.getDate() - n); return x.toLocaleDateString('sv-SE'); };
 const dayName = d => d === today() ? 'today' : d === dayOffset(1) ? 'yesterday' : new Date(d + 'T12:00').toLocaleDateString('en-GB', {weekday: 'short', day: 'numeric', month: 'short'});
 
 /* theme colors for watch time: each day's minutes split by the theme of what was watched */
@@ -829,7 +833,7 @@ function meter() {
   $('#mToday').textContent = mins(d.w); $('#mBudget').textContent = S.settings.budget;
   $('#mScale').innerHTML = daySegments(today()).map(([t, secs, title]) => `<i style="width:${secs / range * 100}%;background:${themeColor(t)}" title="${esc(title || themeName(t))}: ${mins(secs)} min"></i>`).join('')
     + (d.w > b ? `<b class="ov" style="left:${b / range * 100}%;width:${(d.w - b) / range * 100}%"></b>` : '');
-  $('#dateline').textContent = new Date().toLocaleDateString('en-GB', {weekday: 'long', day: 'numeric', month: 'long'});
+  $('#dateline').textContent = dayNow().toLocaleDateString('en-GB', {weekday: 'long', day: 'numeric', month: 'long'});
 }
 // point each note's spike at the middle of its card's first button
 function placeTails() { document.querySelectorAll('.card .why').forEach(w => { const b = w.parentElement.querySelector('.acts .primary'); if (b) w.style.setProperty('--tail', Math.max(8, b.offsetLeft - w.offsetLeft + b.offsetWidth / 2 - 6) + 'px'); }); }

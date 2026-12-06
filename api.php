@@ -32,7 +32,7 @@ try {
         'state' => $state(),
 
         'settings' => (function () use ($in, $state) {
-            $spec = ['budget' => [5, 600], 'minDur' => [0, 60], 'maxAge' => [1, 365], 'feedSize' => [3, 50], 'discoverSize' => [4, 30]];
+            $spec = ['budget' => [5, 600], 'dayStart' => [0, 6], 'minDur' => [0, 60], 'maxAge' => [1, 365], 'feedSize' => [3, 50], 'discoverSize' => [4, 30]];
             mutate(function (array &$s) use ($in, $spec) {
                 foreach ((array)($in['settings'] ?? []) as $k => $v) {
                     if (isset($spec[$k])) $s['settings'][$k] = max($spec[$k][0], min($spec[$k][1], (int)$v));
@@ -163,7 +163,7 @@ try {
         })(),
 
         'watch' => (function () use ($in) {
-            $d = (string)($in['d'] ?? ''); if (!preg_match(DAY_RE, $d)) $d = date('Y-m-d');
+            $d = (string)($in['d'] ?? ''); if (!preg_match(DAY_RE, $d)) $d = date('Y-m-d', time() - (int)(load_state()['settings']['dayStart'] ?? 0) * 3600);
             $secs = max(0, min(120, (int)($in['secs'] ?? 0)));
             mutate(function (array &$s) use ($in, $d, $secs) {
                 $s['days'][$d] ??= ['w' => 0, 'l' => 0];
@@ -279,7 +279,7 @@ try {
             mutate(function (array &$s) use ($d) {
                 foreach (['channels', 'ignoredSubs', 'watchlist', 'ratings', 'watched', 'pos', 'started', 'days', 'history', 'votes', 'feed', 'discover', 'persona', 'taste'] as $k) if (isset($d[$k]) && is_array($d[$k])) $s[$k] = $d[$k];
                 if (isset($d['dismissed']) && is_array($d['dismissed'])) foreach ($d['dismissed'] as $vid => $x) $s['dismissed'][$vid] = is_array($x) ? $x : ['t' => '', 'c' => '', 'at' => 0];
-                foreach (['budget', 'hardStop', 'minDur', 'maxAge', 'feedSize', 'discoverSize', 'model', 'myChannel', 'interests', 'timezone'] as $k) if (isset($d['settings'][$k])) $s['settings'][$k] = $d['settings'][$k];
+                foreach (['budget', 'dayStart', 'hardStop', 'minDur', 'maxAge', 'feedSize', 'discoverSize', 'model', 'myChannel', 'interests', 'timezone'] as $k) if (isset($d['settings'][$k])) $s['settings'][$k] = $d['settings'][$k];
                 foreach (['budget', 'hardStop', 'minDur', 'maxAge', 'feedSize'] as $k) if (isset($d[$k]) && !is_array($d[$k])) $s['settings'][$k] = $d[$k]; // v1 backups
                 if (isset($d['feed']['at']) && $d['feed']['at'] > 2e10) $s['feed']['at'] = 0; // v1 stored ms
                 if (isset($d['historyArchive']) && is_array($d['historyArchive'])) side_save(ARCHIVE_FILE, array_values($d['historyArchive']));

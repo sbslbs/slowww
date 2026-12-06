@@ -2,8 +2,9 @@
 
 All notable changes to slowww. Versions follow `MAJOR.MINOR.PATCH`; while the major version is 0, anything can still change.
 
-## 0.14.2 · 2026-12-06
+## 0.15.0 · 2026-12-06
 
+- A new day can start later than midnight: Settings → Limits → "A new day starts at" (midnight up to 06:00). With 03:00, watching at 1 am still counts for the evening before, and the date at the top follows along
 - Taste map: the same layout on phone and computer (it just scales). Every theme is one connected area again: themes that share micro-genres are placed next to each other, and a theme's bubbles are pulled together until they touch. Only if that's impossible are they joined by a thin neck that bends around other bubbles (the idea of Bubble Sets)
 - One home per channel and per video: each sits in exactly one micro-genre (a seed's video also sits loosely in the closest one). Channels and videos that were in two keep the first until the next re-sort
 - Discover and Saved: Rate in the … menu, like in Continue watching: the thumbs show right in the card and the video stays where it is (a "not worth it" takes it out of Discover and Saved)
