@@ -2,6 +2,10 @@
 
 All notable changes to slowww. Versions follow `MAJOR.MINOR.PATCH`; while the major version is 0, anything can still change.
 
+## 0.15.3 · 2026-12-07
+
+- History: every change now remembers its micro-genres by id, not only by name, so the colored dots stay right after a rename. Older entries get their ids once, following the recorded renames (also when a backup is restored); names stay as they were at the time
+
 ## 0.15.2 · 2026-12-07
 
 - Filter chips stay in one row on every screen and scroll sideways (with the mouse wheel too); a soft fade shows there are more. Fixes the gap under the language chip on wider screens

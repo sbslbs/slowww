@@ -286,6 +286,7 @@ try {
                 if (isset($d['feed']['at']) && $d['feed']['at'] > 2e10) $s['feed']['at'] = 0; // v1 stored ms
                 if (isset($d['historyArchive']) && is_array($d['historyArchive'])) side_save(ARCHIVE_FILE, array_values($d['historyArchive']));
                 history_overflow($s);
+                history_ids($s['taste']); // a backup from before 0.15.3 gets the ids in its history too
             });
             return $state() + ['msg' => 'Backup restored'];
         })(),
