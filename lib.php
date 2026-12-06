@@ -2,7 +2,7 @@
 declare(strict_types=1);
 if (!defined('DL')) { http_response_code(404); exit; }
 
-const VERSION = '0.14.1';
+const VERSION = '0.15.0';
 const DEFAULT_REPO = '';   // e.g. 'yourname/slowww' — used when Settings → Updates is empty
 const DATA_DIR = __DIR__ . '/data';
 const STATE_FILE = DATA_DIR . '/state.php';
@@ -23,7 +23,7 @@ function defaults(): array {
         'auth' => ['hash' => '', 'tokens' => [], 'cron' => bin2hex(random_bytes(16)), 'fails' => 0, 'lockUntil' => 0],
         'secrets' => ['yt' => '', 'claude' => '', 'gh' => ''],
         'settings' => [
-            'budget' => 60, 'hardStop' => false, 'minDur' => 4, 'maxAge' => 21, 'feedSize' => 15,
+            'budget' => 60, 'dayStart' => 0, 'hardStop' => false, 'minDur' => 4, 'maxAge' => 21, 'feedSize' => 15,
             'discoverSize' => 12, 'model' => 'claude-sonnet-5-5', 'myChannel' => '', 'interests' => '', 'timezone' => '', 'updateRepo' => '', 'palette' => 'ultramarine', 'appearance' => 'auto', 'autoUpdate' => false,
         ],
         'channels' => [], 'ignoredSubs' => [], 'watchlist' => [],
@@ -183,6 +183,38 @@ function need_yt(array $s): string {
     return $s['secrets']['yt'];
 }
 
+/** The spoken language of a video as a short code ('en', 'de', 'ja'…), or '' when unknown: what YouTube says about the audio,
+ *  then the video's own language, then the script of the title (Japanese, Korean, Russian… give themselves away). */
+function video_lang(array $sn): string {
+    foreach (['defaultAudioLanguage', 'defaultLanguage'] as $k) {
+        $l = strtolower(explode('-', (string)($sn[$k] ?? ''))[0]);
+        if (preg_match('/^[a-z]{2,3}$/', $l) && !in_array($l, ['zxx', 'und', 'mul'], true)) return $l;
+    }
+    return title_lang((string)($sn['title'] ?? ''));
+}
+function title_lang(string $t): string {
+    foreach (['ja' => '/[\x{3040}-\x{30ff}]/u', 'ko' => '/[\x{ac00}-\x{d7af}]/u', 'ru' => '/[\x{0400}-\x{04ff}]/u', 'ar' => '/[\x{0600}-\x{06ff}]/u', 'th' => '/[\x{0e00}-\x{0e7f}]/u',
+              'el' => '/[\x{0370}-\x{03ff}]/u', 'he' => '/[\x{0590}-\x{05ff}]/u', 'hi' => '/[\x{0900}-\x{097f}]/u', 'zh' => '/[\x{4e00}-\x{9fff}]/u'] as $l => $re) if (preg_match($re, $t)) return $l;
+    return '';
+}
+
+/** Videos in Discover, Saved and Continue watching that don't know their language yet get it (once; 50 per request). */
+function lang_backfill(): void {
+    $s = load_state(); $key = (string)($s['secrets']['yt'] ?? ''); if ($key === '') return;
+    $need = [];
+    foreach ([$s['feed']['items'], $s['discover']['items'] ?? [], $s['watchlist'], array_values($s['started'] ?? [])] as $list) foreach ($list as $v) if (!array_key_exists('lang', $v) && !empty($v['vid'])) $need[$v['vid']] = $v['title'] ?? '';
+    if (!$need) return;
+    $need = array_slice($need, 0, 600, true);
+    try { $meta = video_meta(array_keys($need), $key); } catch (Throwable) { return; }
+    $langs = []; foreach ($need as $vid => $t) $langs[$vid] = $meta[$vid]['lang'] ?? title_lang($t);
+    mutate(function (array &$x) use ($langs) {
+        foreach ($x['feed']['items'] as &$v) if (isset($langs[$v['vid']])) $v['lang'] = $langs[$v['vid']]; unset($v);
+        foreach ($x['discover']['items'] as &$v) if (isset($langs[$v['vid']])) $v['lang'] = $langs[$v['vid']]; unset($v);
+        foreach ($x['watchlist'] as &$v) if (isset($langs[$v['vid']])) $v['lang'] = $langs[$v['vid']]; unset($v);
+        foreach ($x['started'] as &$v) if (isset($langs[$v['vid']])) $v['lang'] = $langs[$v['vid']]; unset($v);
+    });
+}
+
 /** Metadata for up to many video ids, keyed by id. */
 function video_meta(array $ids, string $key): array {
     $urls = [];
@@ -194,6 +226,7 @@ function video_meta(array $ids, string $key): array {
                 'vid' => $it['id'], 'title' => $it['snippet']['title'], 'channel' => $it['snippet']['channelTitle'],
                 'channelId' => $it['snippet']['channelId'], 'published' => $it['snippet']['publishedAt'],
                 'dur' => iso_dur($it['contentDetails']['duration'] ?? ''), 'live' => $it['snippet']['liveBroadcastContent'] ?? 'none',
+                'lang' => video_lang($it['snippet']),
             ];
         }
     }
@@ -403,7 +436,7 @@ function build_prompt(array $s): array {
 
 ## Your task
 1. Refine the register. $caps Micro-genres are specific, lowercase, 2–5 words. Themes are lowercase, 2–3 words. Each micro-genre belongs to 1 or 2 themes (2 only when it genuinely bridges them).
-2. Assign the references listed above (c… and v…) to 1–2 micro-genres each. Every video they watched, rated, saved or started gets a place: when it fits a micro-genre only roughly, assign it anyway with "loose": true. When nothing fits even roughly, start a seed (a genres_new entry with "seed": true and just that video in refs) and also assign the video loosely to the closest micro-genre. When a reference fits an existing seed, assign it to the seed. Assign every channel the same way, unless their reactions to it are clearly negative. Skip only videos marked not interested or disliked, unless one clarifies a genre to avoid. The YouTube category, tags and "about" text come from YouTube and help you see what a video or channel is really about.
+2. Assign each reference listed above (c… and v…) to exactly one micro-genre: its home, what it's mostly about. A single video may have a different home than its channel when it's about something else. Every video they watched, rated, saved or started gets a place: when it fits a micro-genre only roughly, assign it anyway with "loose": true. When nothing fits even roughly, start a seed (a genres_new entry with "seed": true and just that video in refs) and also assign the video loosely to the closest micro-genre. When a reference fits an existing seed, assign it to the seed. Assign every channel the same way, unless their reactions to it are clearly negative. Skip only videos marked not interested or disliked, unless one clarifies a genre to avoid. The YouTube category, tags and "about" text come from YouTube and help you see what a video or channel is really about.
 3. Write 8 YouTube searches for longer videos (not Shorts) from channels they don't follow yet, each tied to one micro-genre: 5 for strong genres, 2 adjacent, 1 wildcard. Specific (3–6 words), the way a person types into YouTube, in whichever language finds the best content. Keep searches that were liked, replace disliked ones. Never search for hidden genres.
 4. Note a few things to avoid, if the data shows any.
 5. Freshen the words on their "why are you watching" field: 3 per corner, lowercase, 1–3 words, at most 16 characters. Corners: relaxed + for the mind, focused + for the mind, relaxed + for the feeling, focused + for the feeling. Keep the meaning of each corner, vary the words. Current: $iw
@@ -477,14 +510,14 @@ function build_resort_prompt(array $s): array {
             . (!empty($g['hidden']) ? ' · HIDDEN BY THEM' : '') . (!empty($g['locked']) ? ' · name set by them, keep it' : '');
     }
     $L[] = "\n## Channels they follow, with their micro-genres now";
-    foreach ($refs as $r => $x) if ($x['type'] === 'c') $L[] = "$r: {$x['title']} · now: " . $gl($x['now']) . info_line($info, 'c', $x['id']);
+    foreach ($refs as $r => $x) if ($x['type'] === 'c') $L[] = "$r: {$x['title']} · now: " . $gl($x['now']) . (count($x['now']) > 1 ? ' (in two: give it one home)' : '') . info_line($info, 'c', $x['id']);
     $L[] = "\n## Single videos (from channels they don't follow, loose fits and seeds), with their micro-genres now";
     foreach ($refs as $r => $x) if ($x['type'] === 'v') $L[] = "$r: {$x['title']} — {$x['channel']} · now: " . $gl($x['now'], $x['loose']) . info_line($info, 'v', $x['id']);
     $L[] = <<<TXT
 
 ## Your task
 Improve the sorting, within these limits:
-- Move at most 30 channels or videos. A move gives the reference its micro-genres (1–2) from scratch; mark "loose": true when the fit is only rough.
+- Move at most 30 channels or videos. Each channel and each video has exactly one micro-genre, its home; a move gives it a new one. Mark "loose": true when the fit is only rough.
 - Rename at most 5 micro-genres, only where the name no longer says what is in them. Keep names set by them.
 - Merge at most 3 pairs of micro-genres that are really the same thing.
 - Split a micro-genre that holds two clearly different things: create a new one (at most 3 new, each with at least two references or one channel) and move its part there.
@@ -557,11 +590,16 @@ function apply_taste(array &$s, array $plan, bool $resort = false): array {
     $assign = function (string $ref, array $gids, bool $loose = false) use (&$T, $refs, &$live, &$done, $unplace) {
         $x = $refs[$ref] ?? null; if (!$x) return false;
         $gids = array_values(array_unique(array_filter($gids, $live))); if (!$gids) return false;
-        $prev = isset($done[$ref]) ? ($x['type'] === 'v' ? ($T['videos'][$x['id']] ?? ['g' => [], 'loose' => []]) : null) : null;
-        if (!isset($done[$ref])) $unplace($x);
-        $done[$ref] = true;
-        $all = array_values(array_slice(array_unique(array_merge($prev['g'] ?? [], $gids)), 0, 2));
-        $lo = array_values(array_unique(array_merge($prev['loose'] ?? [], $loose ? array_filter($gids, fn($id) => empty($T['genres'][$id]['seed'])) : [])));
+        // One home each: a channel or video sits in exactly one micro-genre. The one exception is a seed's video, which also sits
+        // loosely in the closest real micro-genre until the seed grows. A later assignment in the same reply replaces an earlier one.
+        $prev = isset($done[$ref]) && $x['type'] === 'v' ? ($T['videos'][$x['id']] ?? null) : null;
+        $unplace($x); $done[$ref] = true;
+        $isSeed = fn($id) => !empty($T['genres'][$id]['seed']);
+        $cand = array_values(array_unique(array_merge($gids, $prev['g'] ?? [])));
+        $seedG = current(array_filter($cand, $isSeed)) ?: null; $real = current(array_filter($cand, fn($id) => !$isSeed($id))) ?: null;
+        $all = $x['type'] === 'c' ? [$gids[0]] : ($seedG && in_array($seedG, $gids, true) ? array_values(array_filter([$seedG, $real])) : ($seedG && !$real ? [$seedG] : array_values(array_filter([$real ?? $gids[0], $seedG && $prev ? $seedG : null]))));
+        $all = array_values(array_unique(array_filter($all)));
+        $lo = $x['type'] === 'v' ? array_values(array_filter($all, fn($id) => !$isSeed($id) && (($seedG && in_array($seedG, $all, true)) || ($loose && in_array($id, $gids, true)) || (!in_array($id, $gids, true) && in_array($id, $prev['loose'] ?? [], true))))) : [];
         foreach ($all as $gid) {
             if ($x['type'] === 'c') $T['genres'][$gid]['ch'][$x['id']] = $x['title'];
             else {
@@ -619,7 +657,7 @@ function apply_taste(array &$s, array $plan, bool $resort = false): array {
         $assign($ref, array_map('strval', (array)($a['genres'] ?? [])), !empty($a['loose']) && $a['loose'] !== 'false');
         if ($resort) {
             $after = $x['type'] === 'c' ? array_keys(array_filter($T['genres'], fn($g) => isset($g['ch'][$x['id']]) && $g['status'] !== 'archived')) : ($T['videos'][$x['id']]['g'] ?? []);
-            if ($before != $after) { $log['moved'] = array_values(array_filter($log['moved'], fn($m) => $m['ref'] !== $ref)); $log['moved'][] = ['ref' => $ref, 't' => $x['title'], 'from' => $glabel($before), 'to' => $glabel($after)]; }
+            if ($before != $after) { $log['moved'] = array_values(array_filter($log['moved'], fn($m) => $m['ref'] !== $ref)); $log['moved'][] = ['ref' => $ref, 't' => $x['title'], 'kind' => $x['type'], 'from' => $glabel($before), 'to' => $glabel($after), 'fg' => array_values($before), 'tg' => array_values($after)]; }
         }
     }
     // A seed with a second member becomes a real micro-genre; its videos leave their loose places elsewhere.
@@ -636,7 +674,7 @@ function apply_taste(array &$s, array $plan, bool $resort = false): array {
         foreach ($T['genres'] as &$g) unset($g['touched']); unset($g);
         $T['resortRefs'] = [];
         foreach ($log['moved'] as &$m) unset($m['ref']); unset($m);
-        array_unshift($T['log'], ['at' => $now, 'round' => $T['round'], 'kind' => 'resort', 'summary' => str_clean($plan['summary'] ?? '', 400)] + $log);
+        array_unshift($T['log'], ['at' => $now, 'round' => $T['round'], 'kind' => 'resort', 'summary' => str_clean($plan['summary'] ?? '', 1200)] + $log);
         return [];
     }
     // Searches belong to genres; keep the latest ones per genre.
@@ -1135,6 +1173,15 @@ function cleanup_retired(array $s): void {
 // One-time data repairs, run with the cleanup above once per version (each repair checks itself, so running it again changes nothing)
 function repair_once(array &$s): void {
     unset($s['taste']['snaps']); // the timeline replays strength from the history now
+    $T = &$s['taste']; $seen = []; // one micro-genre per channel: until a re-sort decides, the first one counts
+    foreach ($T['genres'] as $id => &$g) { if ($g['status'] === 'archived') continue; foreach ($g['ch'] as $cid => $_) { if (isset($seen[$cid])) unset($g['ch'][$cid]); else $seen[$cid] = $id; } }
+    unset($g);
+    foreach ($T['videos'] as $vid => &$v) {
+        $real = array_values(array_filter($v['g'] ?? [], fn($id) => empty($T['genres'][$id]['seed']))); if (count($real) < 2) continue;
+        $drop = array_slice($real, 1); $v['g'] = array_values(array_diff($v['g'], $drop)); if (isset($v['loose'])) $v['loose'] = array_values(array_diff($v['loose'], $drop));
+        foreach ($drop as $id) if (isset($T['genres'][$id])) { $T['genres'][$id]['vids'] = array_values(array_diff($T['genres'][$id]['vids'], [$vid])); $T['genres'][$id]['loose'] = array_values(array_diff($T['genres'][$id]['loose'] ?? [], [$vid])); }
+    }
+    unset($v, $T);
     unset($s['learn'], $s['learnLog']); // the Learn list was removed in 0.8
     // Sessions that ran past midnight used to stay whole on their first day, while the day totals moved on.
     // Move the part after midnight to a new entry for the next day: what the first day has too much and the next day too little.

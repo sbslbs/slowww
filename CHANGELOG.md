@@ -2,6 +2,21 @@
 
 All notable changes to slowww. Versions follow `MAJOR.MINOR.PATCH`; while the major version is 0, anything can still change.
 
+## 0.15.0 · 2026-12-06
+
+- A new day can start later than midnight: Settings → Limits → "A new day starts at" (midnight up to 06:00). With 03:00, watching at 1 am still counts for the evening before, and the date at the top follows along
+- Taste map: the same layout on phone and computer (it just scales). Every theme is one connected area again: themes that share micro-genres are placed next to each other, and a theme's bubbles are pulled together until they touch. Only if that's impossible are they joined by a thin neck that bends around other bubbles (the idea of Bubble Sets)
+- One home per channel and per video: each sits in exactly one micro-genre (a seed's video also sits loosely in the closest one). Channels and videos that were in two keep the first until the next re-sort
+- Discover and Saved: Rate in the … menu, like in Continue watching: the thumbs show right in the card and the video stays where it is (a "not worth it" takes it out of Discover and Saved)
+- Share in every … menu and in the watch history: the phone's share sheet, or the link is copied
+- Watch history: a rating can only be changed with … → Rate again; pages now open at the top
+- After a video: only Go back, no extra Close button
+- Videos not sorted into your taste yet are called newcomer (also in the change list)
+- Language filter in Discover and Saved: a small round chip with a voice wave in front of the filters; its menu lists the languages with a count. The language comes from YouTube, otherwise from the title's script or the channel's other videos, and is filled in for existing videos at the next refresh
+- Re-sort moved into the Claude button at the top of Taste, next to new picks; it no longer has its own box
+- All changes in the timeline lists each moved channel or video with its old and new micro-genre as colored chips and an arrow; merges and renames look the same, and the whole re-sort summary is kept
+- Timeline: names show when you point at a line (or tap it), the others dim; micro-genres in two themes are drawn as two stripes
+
 ## 0.14.1 · 2026-12-06
 
 - The timeline's thickness is now worked out from your whole history: for each day (each week once the history is long), slowww replays what you watched, rated, saved and followed and calculates how strong each micro-genre was then, with the same formula as the map. It works for everything you already watched, and uses today's sorting so the lines stay consistent
