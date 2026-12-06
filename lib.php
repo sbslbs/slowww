@@ -1186,29 +1186,7 @@ function repair_once(array &$s): void {
         $drop = array_slice($real, 1); $v['g'] = array_values(array_diff($v['g'], $drop)); if (isset($v['loose'])) $v['loose'] = array_values(array_diff($v['loose'], $drop));
         foreach ($drop as $id) if (isset($T['genres'][$id])) { $T['genres'][$id]['vids'] = array_values(array_diff($T['genres'][$id]['vids'], [$vid])); $T['genres'][$id]['loose'] = array_values(array_diff($T['genres'][$id]['loose'] ?? [], [$vid])); }
     }
-    unset($v);
-    // Re-sorts from before 0.15 could give a channel or video a second micro-genre, and the history still shows both.
-    // Since then each keeps one home, so show the move as it stands: to that home, or not at all if it's back where it came from.
-    foreach ($T['log'] as &$l) {
-        if (($l['kind'] ?? '') !== 'resort' || empty($l['moved'])) continue;
-        $keep = [];
-        foreach ($l['moved'] as $m) {
-            $real = array_values(array_filter($m['tg'] ?? [], fn($id) => empty($T['genres'][$id]['seed'])));
-            if (count($real) > 1) {
-                $t = (string)($m['t'] ?? '');
-                $home = array_values(array_filter($real, fn($id) => ($m['kind'] ?? '') === 'c'
-                    ? in_array($t, array_map('strval', $T['genres'][$id]['ch'] ?? []), true)
-                    : (bool)array_filter($T['videos'], fn($v) => ($v['t'] ?? '') === $t && in_array($id, $v['g'] ?? [], true))));
-                $home = $home ? [$home[0]] : [$real[0]];
-                $m['tg'] = array_values(array_merge($home, array_diff($m['tg'], $real))); // a seed's video keeps its seed
-                $m['to'] = implode(' + ', array_map(fn($id) => $T['genres'][$id]['label'] ?? $id, $m['tg']));
-                if ($m['tg'] == ($m['fg'] ?? [])) continue; // back home: no move left to show
-            }
-            $keep[] = $m;
-        }
-        $l['moved'] = $keep;
-    }
-    unset($l, $T);
+    unset($v, $T);
     unset($s['learn'], $s['learnLog']); // the Learn list was removed in 0.8
     // Sessions that ran past midnight used to stay whole on their first day, while the day totals moved on.
     // Move the part after midnight to a new entry for the next day: what the first day has too much and the next day too little.
