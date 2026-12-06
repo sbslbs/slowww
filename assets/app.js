@@ -1,6 +1,6 @@
 {
 /* ---------- basics ---------- */
-let S = null, busy = {}, subs = null, promptText = '', onConfirm = null;
+let S = null, busy = {}, subs = null, promptText = '', resortText = '', onConfirm = null;
 let lTheme = '', lGenre = '', fSrc = '', fTheme = '', fGenre = '', searchOpen = false, searchQ = '', found = null; // Discover filters and search
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -419,7 +419,9 @@ taste() {
   const kinds = {hidden: 'Not interested', seen: 'Seen', 'seen-love': 'Seen · really good', 'seen-up': 'Seen · worth it', 'seen-mid': 'Seen · okay', 'seen-down': 'Seen · not worth it', love: 'Really good', up: 'Worth it', mid: 'Okay', down: 'Not worth it'};
   const gById = Object.fromEntries(T.genres.map(g => [g.id, g])), thById = Object.fromEntries(T.themes.map(t => [t.id, t]));
   const qs = S.discover.queries || [];
-  return `<div class="headrow"><h2>Taste</h2><div class="tools"><button class="iconbtn" data-act="picksDialog" title="Claude: new picks or re-sort" aria-label="Claude: new picks or re-sort my genres">${ico(I.refresh)}</button></div></div>
+  const crun = busy.discoverRun || busy.discoverManual || busy.resortRun || busy.resortManual, lastRs = Math.max(0, ...(T.log || []).filter(l => l.kind === 'resort').map(l => l.at || 0));
+  return `<div class="headrow"><h2>Taste</h2><div class="tools"><div class="more"><button class="iconbtn" data-menu="1" aria-haspopup="true" aria-expanded="false" title="Claude" aria-label="Claude: new picks or re-sort my genres" ${crun ? 'disabled' : ''}>${crun ? '<span class="busy"></span>' : ico(I.refresh)}</button>
+   <div class="menu stack" role="menu"><button role="menuitem" data-act="picksDialog">New picks from Claude<span>${S.discover.at ? 'last round ' + sinceS(S.discover.at) : 'no picks yet'}</span></button>${T.genres.length ? `<button role="menuitem" data-act="resortDialog">Re-sort my genres<span>${lastRs ? 'last re-sort ' + sinceS(lastRs) : 'not re-sorted yet'}</span></button>` : ''}</div></div></div></div>
   ${T.genres.length ? `<div class="tgrid"><div class="tmap"><svg id="tmap" role="img" aria-label="Map of your themes and micro-genres"></svg></div>
    <div id="tlist" class="tlist">${tasteList()}</div></div>`
    : `<div class="empty"><b>Your taste map starts with the first round</b>Tap refresh to let Claude sort what you watch into themes and micro-genres.</div>`}
@@ -617,13 +619,17 @@ function changeEntry(l) {
     ${moved ? `<p class="rsl"><b>Moved</b></p><div class="mvs">${moved}</div>` : ''}</div>`;
 }
 function openResort() {
-  $('#dlgBody').innerHTML = `<div class="dlghead"><h3>Re-sort my genres</h3><button class="ghost icon" data-act="cancel" aria-label="Close">${closeSvg}</button></div>
-   <p>Without a Claude API key, you run the re-sort in a Claude chat. It takes a minute.</p>
-   <ol class="guide">
+  const rrun = busy.resortRun || busy.resortManual, seeds = S.taste.seeds || [];
+  const about = `<p>Claude looks at everything sorted so far and moves what fits better elsewhere (up to 30 at a time), and renames, merges or splits micro-genres where it helps. What changed shows under How your taste evolved.${seeds.length ? ` ${seeds.length} seed${seeds.length === 1 ? ' is' : 's are'} waiting for a second video: ${seeds.map(g => esc(g.label)).join(', ')}.` : ''}</p>`;
+  const manual = `<ol class="guide">
      <li><button data-act="resortPrompt">${resortText ? 'Copy prompt again' : 'Copy prompt'}</button> It holds your micro-genres and what's in them.</li>
      <li>Paste it into a new chat with Claude.</li>
      <li>Paste Claude's whole reply here:<textarea id="resortReply" rows="5" placeholder='{"moves": […], "summary": "…"}' style="margin-top:8px"></textarea>
       <div class="acts" style="justify-content:flex-start"><button class="primary" data-act="resortManual">Re-sort</button></div></li></ol>`;
+  $('#dlgBody').innerHTML = `<div class="dlghead"><h3>Re-sort my genres</h3><button class="ghost icon" data-act="cancel" aria-label="Close">${closeSvg}</button></div>${about}
+   ${rrun ? '<p><span class="busy"></span>Re-sorting…</p>' : has('claude')
+     ? `<div class="acts" style="justify-content:flex-start"><button class="primary" data-act="resort">Re-sort now</button></div><details><summary>Or do it by hand</summary>${manual}</details>`
+     : `<p>Without a Claude API key, you run the re-sort in a Claude chat. It takes a minute.</p>${manual}`}`;
   if (!dlg.open) dlg.showModal();
 }
 function openPicks() {
@@ -633,15 +639,10 @@ function openPicks() {
      <li>Paste it into a new chat with Claude.</li>
      <li>Paste Claude's whole reply here:<textarea id="reply" rows="5" placeholder='{"persona": "…", "queries": […]}' style="margin-top:8px"></textarea>
       <div class="acts" style="justify-content:flex-start"><button class="primary" data-act="discoverManual">Make picks</button></div></li></ol>`;
-  const rrun = busy.resortRun || busy.resortManual, seeds = (S.taste.seeds || []), hasMap = S.taste.genres.length;
-  $('#dlgBody').innerHTML = `<div class="dlghead"><h3>Claude</h3><button class="ghost icon" data-act="cancel" aria-label="Close">${closeSvg}</button></div>
-   <h3 style="margin-top:4px">New picks</h3>
+  $('#dlgBody').innerHTML = `<div class="dlghead"><h3>New picks</h3><button class="ghost icon" data-act="cancel" aria-label="Close">${closeSvg}</button></div>
    ${run ? '<p><span class="busy"></span>A round is already running.</p>' : has('claude')
      ? `<p>Claude updates your taste map from what you've watched and rated, then searches YouTube for new picks. Takes about 30 seconds and happens weekly on its own.</p><div class="acts" style="justify-content:flex-start"><button class="primary" data-act="discoverRun">Make new picks</button></div><details><summary>Or do it by hand</summary>${manual}</details>`
-     : `<p>Without a Claude API key, you run the round in a Claude chat. It takes a minute.</p>${manual}`}
-   ${hasMap ? `<h3 style="margin-top:26px">Re-sort my genres</h3>
-   <p>Claude looks at everything sorted so far and moves what fits better elsewhere (up to 30 at a time), and renames, merges or splits micro-genres where it helps. What changed shows in Taste, under How your taste evolved.${seeds.length ? ` ${seeds.length} seed${seeds.length === 1 ? ' is' : 's are'} waiting for a second video: ${seeds.map(g => esc(g.label)).join(', ')}.` : ''}</p>
-   <div class="acts" style="justify-content:flex-start">${rrun ? '<span class="busy"></span> Re-sorting…' : `<button data-act="resort">Re-sort now</button>`}</div>` : ''}`;
+     : `<p>Without a Claude API key, you run the round in a Claude chat. It takes a minute.</p>${manual}`}`;
   if (!dlg.open) dlg.showModal();
 }
 function openAddLater() {
@@ -1040,6 +1041,7 @@ document.addEventListener('click', async e => {
   else if (ds.act === 'moreToday') { try { localStorage.setItem(moreKey, today()); } catch {} render(); }
   else if (ds.act === 'discoverRun') { dlg.close(); location.hash = 'feed'; fSrc = ''; act('discoverRun'); }
   else if (ds.act === 'picksDialog') openPicks();
+  else if (ds.act === 'resortDialog') openResort();
   else if (ds.act === 'resort') { if (has('claude')) { dlg.close(); location.hash = 'taste'; toast('Re-sorting your genres…'); act('resortRun'); } else openResort(); }
   else if (ds.act === 'resortPrompt') {
     t.textContent = 'Preparing…';
@@ -1135,6 +1137,7 @@ async function refreshState() { lastFresh = Date.now(); try { S = (await api('st
   await refreshState(); if (!S) return;
   const now = Date.now() / 1000;
   if (has('yt') && S.channels.length && now - S.feed.at > 3 * 3600) await act('refresh', {}, {quiet: true});
+  if (has('yt') && [...S.feed.items, ...(S.discover.items || []), ...S.watchlist, ...Object.values(S.started || {})].some(v => !('lang' in v))) { try { const j = await api('langFill'); if (j.state) { S = j.state; render(); } } catch (e) { /* tried again next time */ } }
   if (has('yt') && has('claude') && now - S.discover.at > 7 * 86400) { toast('Making this week\'s picks…'); await act('discoverRun'); }
   if ((S.settings.updateRepo || S.defaultRepo) && now - S.update.checkedAt > 86400) { try { S = (await api('updateCheck')).state; render(); } catch (e) { /* silent: shown when checking by hand */ } }
 })();

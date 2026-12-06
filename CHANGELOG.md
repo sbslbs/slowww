@@ -2,6 +2,12 @@
 
 All notable changes to slowww. Versions follow `MAJOR.MINOR.PATCH`; while the major version is 0, anything can still change.
 
+## 0.15.1 · 2026-12-06
+
+- Taste: the Claude button opens the same small menu as the refresh button in Discover, with New picks and Re-sort my genres (and when each last ran); each opens its own short dialog
+- Languages for videos from before 0.15 are now filled in right after the update, instead of waiting for the next channel check. If YouTube doesn't answer, slowww tries again later instead of guessing from the title
+- Fixed: re-sorting by hand (Copy prompt) didn't open
+
 ## 0.15.0 · 2026-12-06
 
 - A new day can start later than midnight: Settings → Limits → "A new day starts at" (midnight up to 06:00). With 03:00, watching at 1 am still counts for the evening before, and the date at the top follows along

@@ -2,7 +2,7 @@
 declare(strict_types=1);
 if (!defined('DL')) { http_response_code(404); exit; }
 
-const VERSION = '0.15.0';
+const VERSION = '0.15.1';
 const DEFAULT_REPO = '';   // e.g. 'yourname/slowww' — used when Settings → Updates is empty
 const DATA_DIR = __DIR__ . '/data';
 const STATE_FILE = DATA_DIR . '/state.php';
@@ -206,7 +206,8 @@ function lang_backfill(): void {
     if (!$need) return;
     $need = array_slice($need, 0, 600, true);
     try { $meta = video_meta(array_keys($need), $key); } catch (Throwable) { return; }
-    $langs = []; foreach ($need as $vid => $t) $langs[$vid] = $meta[$vid]['lang'] ?? title_lang($t);
+    if (!$meta) return; // YouTube didn't answer (quota, network): try again later instead of settling on the title alone
+    $langs = []; foreach ($need as $vid => $t) $langs[$vid] = $meta[$vid]['lang'] ?? title_lang($t); // missing: deleted or private
     mutate(function (array &$x) use ($langs) {
         foreach ($x['feed']['items'] as &$v) if (isset($langs[$v['vid']])) $v['lang'] = $langs[$v['vid']]; unset($v);
         foreach ($x['discover']['items'] as &$v) if (isset($langs[$v['vid']])) $v['lang'] = $langs[$v['vid']]; unset($v);

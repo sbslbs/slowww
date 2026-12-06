@@ -56,6 +56,8 @@ try {
             return $state();
         })(),
 
+        'langFill' => (function () use ($state) { lang_backfill(); return $state(); })(), // videos from before 0.15 get their language without waiting for a channel check
+
         'refresh' => (function () use ($state) {
             $feed = refresh_feed(load_state());
             mutate(function (array &$s) use ($feed) { apply_feed($s, $feed); });
