@@ -393,9 +393,12 @@ p.center{text-align:center;margin:18px 0}
 .tlsvg .tln{cursor:pointer;transition:opacity .15s}.tlsvg:has(.tln:hover) .tln:not(:hover),.tlsvg:has(.tln.on) .tln:not(.on){opacity:.3}
 .tlsvg .tll{font-size:11px;fill:var(--mute)}.tlsvg .tlm{stroke:var(--line);stroke-dasharray:2 3}.tlsvg .tlm.rs{stroke-dasharray:1 5}
 .tlsvg line{stroke-linecap:round}.tlsvg .tle{fill:var(--bg);stroke-width:1.5}
-.tldet{margin-top:10px}.tldet summary{cursor:pointer;color:var(--mute)}.tlev{padding:8px 0;border-top:1px solid var(--line)}.tlev:first-of-type{border-top:0}
-.mvs{margin:2px 0 8px}.mv{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;padding:5px 0;border-top:1px solid var(--line)}.mv:first-child{border-top:0}
-.mvt{flex-basis:100%;color:var(--ink)}.mva{color:var(--mute)}.gchip{display:inline-flex;align-items:center;gap:6px;color:var(--mute)}.gchip .gdot{width:10px;height:10px;margin:0;flex:none}
+.tldet{margin-top:10px}.tldet summary{cursor:pointer;color:var(--mute)}.tlev{padding:12px 0;border-top:1px solid var(--line)}.tlev:first-of-type{border-top:0}
+.tlh{margin:0 0 8px;color:var(--mute)}.tlh b{color:var(--ink)}.hnone{margin:0;color:var(--mute);font-size:14px}
+.hrows{display:grid;grid-template-columns:78px 1fr;gap:7px 12px;font-size:14px;line-height:1.35}.hk{color:var(--mute);font-size:12.5px;padding-top:1px}
+.hv{display:flex;flex-wrap:wrap;align-items:center;gap:3px 12px}.mvt{color:var(--ink);flex-basis:100%;font-size:12.5px;opacity:.85}.mva{color:var(--mute)}
+.to{display:inline-flex;flex-wrap:wrap;align-items:center;gap:3px 12px}.to .nw{display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
+@media (max-width:699px){.hrows{grid-template-columns:62px 1fr;gap:7px 10px}}.gchip{display:inline-flex;align-items:center;gap:6px;color:var(--mute)}.gchip .gdot{width:10px;height:10px;margin:0;flex:none}
 #pClose[hidden]{display:none}
 .rated .rate .vote{display:inline-grid;place-items:center;cursor:default}.rated .more .menu{right:0;left:auto}
 .lmore .lchip{width:35px;height:35px;padding:0;flex:none;display:inline-flex;align-items:center;justify-content:center;gap:6px} /* a perfect circle when no language is chosen */.lmore .lchip svg{width:18px;height:18px}.lmore .lchip[aria-pressed=true]{width:auto;padding:0 12px 0 9px}
