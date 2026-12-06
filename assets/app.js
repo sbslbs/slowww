@@ -602,21 +602,33 @@ function timelineBox() {
    <details class="tldet"><summary>History (${log.length})</summary>${log.map(changeEntry).join('')}</details>
   </section>`;
 }
-// One entry in the History list: what happened in a round or a re-sort, with each moved channel or video shown from → to in its colors
+// One entry in the History list: a header, then one compact row per change, with a small label on the left
+// (new theme, new, split, merged, renamed, moved, loose fit, seed, grown) and the genres as chips in their colors
 function changeEntry(l) {
   const T = S.taste, G = T.timeline || [], byId = Object.fromEntries(G.map(g => [g.id, g])), byLabel = Object.fromEntries(G.map(g => [g.label, g]));
   const d = new Date(l.at * 1000).toLocaleDateString('en-GB', {day: 'numeric', month: 'short'});
   const dot = g => { if (!g) return '<i class="gdot" style="background:var(--unsorted)"></i>'; const c = g.themes.map(t => themeColor(t)); return `<i class="gdot" style="background:${c[1] ? `conic-gradient(${c[1]} 0 50%,${c[0]} 0 100%)` : c[0] || 'var(--unsorted)'}"></i>`; };
   const chip = g => `<span class="gchip">${dot(g)}${esc(g ? g.label : 'newcomer')}</span>`;
-  const chips = (ids, labels) => { const gs = ids && ids.length ? ids.map(id => byId[id]) : (labels ? labels.split(' + ').map(x => byLabel[x] || {label: x, themes: []}) : []); return gs.length ? gs.map(chip).join(' ') : chip(null); };
-  const pairs = xs => (xs || []).map(m => { const [a, b] = m.split(' → '); return `<div class="mv"><span class="mvg">${chip(byLabel[a] || {label: a, themes: (byLabel[b] || {}).themes || []})}</span><span class="mva">→</span><span class="mvg">${chip(byLabel[b] || {label: b, themes: []})}</span></div>`; }).join('');
-  const list = (k, xs) => xs && xs.length ? `<p class="rsl"><b>${k}</b></p><div class="mvs">${xs.map(x => `<div class="mv">${chip(byLabel[x] || {label: x, themes: []})}</div>`).join('')}</div>` : '';
-  const loose = (l.loose || []).map(m => `<div class="mv"><span class="mvt">${esc(m.t)}</span><span class="mvg">${chips(m.g)}</span></div>`).join('');
-  const moved = (l.moved || []).map(m => `<div class="mv"><span class="mvt">${esc(m.t)}</span><span class="mvg">${chips(m.fg, m.from)}</span><span class="mva">→</span><span class="mvg">${chips(m.tg, m.to)}</span></div>`).join('');
-  return `<div class="tlev"><p class="rsl"><b>${l.kind === 'resort' ? 'Re-sort' : 'Round ' + l.round}, ${d}</b></p>${l.summary && l.kind !== 'resort' ? `<p class="rsl">${esc(l.summary)}</p>` : ''}
-    ${l.themes && l.themes.length ? `<p class="rsl"><b>New themes</b> ${l.themes.map(esc).join(' · ')}</p>` : ''}${list(l.kind === 'resort' ? 'Split off' : 'New micro-genres', l.new)}${list('Seeds', l.seeds)}${list('Seeds that became micro-genres', l.promoted)}
-    ${l.merged && l.merged.length ? `<p class="rsl"><b>Merged</b></p><div class="mvs">${pairs(l.merged)}</div>` : ''}${l.renamed && l.renamed.length ? `<p class="rsl"><b>Renamed</b></p><div class="mvs">${pairs(l.renamed)}</div>` : ''}
-    ${moved ? `<p class="rsl"><b>Moved</b></p><div class="mvs">${moved}</div>` : ''}${loose ? `<p class="rsl"><b>Now a loose fit</b></p><div class="mvs">${loose}</div>` : ''}</div>`;
+  const gl = x => byLabel[x] || {label: x, themes: []};
+  const gsOf = (ids, labels) => { const gs = ids && ids.length ? ids.map(id => byId[id]).filter(Boolean) : (labels ? labels.split(' + ').map(gl) : []); return gs.length ? gs : [null]; };
+  const chips = (ids, labels) => gsOf(ids, labels).map(chip).join('');
+  // from → to: the arrow sticks to the first target, so a narrow screen breaks the line before "→ to", never after the arrow
+  const fromTo = (fs, ts) => `${fs.map(chip).join('')}<span class="to"><span class="nw"><span class="mva">→</span>${chip(ts[0])}</span>${ts.slice(1).map(chip).join('')}</span>`;
+  const pair = m => { const [a, b] = m.split(' → '); return fromTo([byLabel[a] || {label: a, themes: gl(b).themes}], [gl(b)]); };
+  const rows = [];
+  const add = (k, items) => items.forEach((v, i) => rows.push(`<span class="hk">${i ? '' : k}</span><span class="hv">${v}</span>`)); // one row each
+  const addAll = (k, items) => { if (items.length) rows.push(`<span class="hk">${k}</span><span class="hv">${items.join('')}</span>`); }; // all in one wrapping row
+  addAll('new theme', (l.themes || []).map(t => { const th = T.themes.find(x => x.label === t); return `<span class="gchip"><i class="gdot" style="background:${th ? themeColor(th.id) : 'var(--unsorted)'}"></i>${esc(t)}</span>`; }));
+  // A micro-genre made in a re-sort came out of the ones its new members left: show it as split from those
+  const moved = l.moved || [], splits = [], fresh = [];
+  (l.new || []).forEach(n => { const from = [...new Set(moved.filter(m => (m.to || '').split(' + ').includes(n)).flatMap(m => (m.from || '').split(' + ')).filter(x => x && x !== n))];
+    if (l.kind === 'resort' && from.length) splits.push(fromTo(from.map(gl), [gl(n)])); else fresh.push(chip(gl(n))); });
+  addAll('new', fresh); add('split', splits);
+  add('merged', (l.merged || []).map(pair)); add('renamed', (l.renamed || []).map(pair));
+  add('moved', moved.map(m => `<span class="mvt">${esc(m.t)}</span>${fromTo(gsOf(m.fg, m.from), gsOf(m.tg, m.to))}`));
+  add('loose fit', (l.loose || []).map(m => `<span class="mvt">${esc(m.t)}</span>${chips(m.g)}`));
+  addAll('seed', (l.seeds || []).map(x => chip(gl(x)))); addAll('grown', (l.promoted || []).map(x => chip(gl(x))));
+  return `<div class="tlev"><p class="tlh"><b>${l.kind === 'resort' ? 'Re-sort' : 'Round ' + l.round}</b> · ${d}</p>${rows.length ? `<div class="hrows">${rows.join('')}</div>` : '<p class="hnone">No changes</p>'}</div>`;
 }
 function openResort() {
   const rrun = busy.resortRun || busy.resortManual, seeds = S.taste.seeds || [];

@@ -7,7 +7,7 @@ All notable changes to slowww. Versions follow `MAJOR.MINOR.PATCH`; while the ma
 - Taste: the Claude button opens the same small menu as the refresh button in Discover, with New picks and Re-sort my genres (and when each last ran); each opens its own short dialog
 - Languages for videos from before 0.15 are now filled in right after the update, instead of waiting for the next channel check. If YouTube doesn't answer, slowww tries again later instead of guessing from the title
 - Taste evolution (was How your taste evolved) without the long explanation; All changes is now History
-- Re-sorts in the History no longer show Claude's prose summary, since the chips show the same; videos Claude marks as only a rough fit now appear under Now a loose fit
+- History is more compact: each change is one row with a small label (new theme, new, split, merged, renamed, moved, loose fit) and the genres as colored chips, new themes included. A micro-genre made in a re-sort shows where it split off from. Re-sorts no longer show Claude's prose summary, since the chips show the same; videos marked as only a rough fit appear as loose fit
 - Fixed: re-sorting by hand (Copy prompt) didn't open
 
 ## 0.15.0 · 2026-12-06
