@@ -830,13 +830,15 @@ function sessLines(sess, hhmm) {
   return sess.map(x => [x.at ? hhmm(x.at) : '', esc(x.why)].filter(Boolean).join(' · ')).filter(Boolean).map(l => `<span class="rs">${l}</span>`).join('');
 }
 // once rated, Recently watched shows just your rating; "…" (or tapping it) brings back all four to change it
-// a history entry's rating: a small thumb after the minutes once rated; the buttons sit in the entry's bottom right corner:
-// all four while it's unrated, then only "…" (Rate again, Share)
+// a history entry's rating: once rated, a small thumb in a colored circle after the minutes. The bottom right corner holds
+// "Rate" (until it's rated) and "…" (Rate again, Share); the four buttons open over the entry and close once you pick one
 const rateMini = v => { const r = RATE.find(x => x[0] === voteOf(v.vid)); return r ? `<em class="rmini${r[3]}" title="${r[1]}" aria-label="Rated: ${r[1]}">${r[2]}</em>` : ''; };
 function rateCell(v) {
   const rated = RATE.some(x => x[0] === voteOf(v.vid));
-  return `<div class="ract${rated ? '' : ' open'}">${rated ? '' : voteBtns(v)}<div class="more"><button class="rerate" data-menu="1" aria-haspopup="true" aria-expanded="false" aria-label="More" title="More">${ico(I.more)}</button><div class="menu" role="menu">${rated ? mi(thumbSvg(true), 'Rate again', `data-rerate="${esc(v.vid)}"`) : ''}${shareItem(v)}</div></div></div>`;
+  return `<div class="ract">${rated ? '' : `<button class="rerate" data-hrate="${esc(v.vid)}" aria-label="Rate" title="Rate">${thumbSvg(true)}</button>`}<div class="more"><button class="rerate" data-menu="1" aria-haspopup="true" aria-expanded="false" aria-label="More" title="More">${ico(I.more)}</button><div class="menu" role="menu">${rated ? mi(thumbSvg(true), 'Rate again', `data-rerate="${esc(v.vid)}"`) : ''}${shareItem(v)}</div></div></div>`;
 }
+function ratePop(vid, from) { const rw = from.closest('.rw'); if (!rw) return; closeMenus(); document.querySelectorAll('.rpop').forEach(x => x.remove()); rw.insertAdjacentHTML('beforeend', `<div class="rpop">${voteBtns(lookup(vid) || {vid})}</div>`); }
+document.addEventListener('click', e => { if (!e.target.closest('.rpop, [data-hrate], [data-rerate]')) document.querySelectorAll('.rpop').forEach(x => x.remove()); });
 function recentHtml(limit, q) {
   const t0 = today(), t1 = dayOffset(1), fmt = k => { const x = new Date(k + 'T12:00'); return `${x.toLocaleDateString('en-GB', {weekday: 'short'})} ${x.getDate()} ${x.toLocaleDateString('en-GB', {month: 'short'})}`; };
   const hhmm = at => new Date(at * 1000).toLocaleTimeString('en-GB', {hour: '2-digit', minute: '2-digit'});
@@ -1092,6 +1094,7 @@ document.addEventListener('click', async e => {
     if (rating === ds.vid && nv) setTimeout(() => { if (rating === ds.vid) { rating = ''; render(); } }, 600);
     if (nv < 0 && !$('#player').classList.contains('on')) toast('Noted. Fewer like this.');
     if (t.getAttribute('role') === 'menuitem') render();
+    if (t.closest('.rpop')) setTimeout(() => { const l = $('#histList'); if (l) l.innerHTML = histTab === 'skipped' ? skipHtml() : histList(); else render(); }, 350); // picked in the pop-over: show the thumb
   }
   else if (ds.act === 'cancel') dlg.close();
   else if (ds.act === 'confirmOk') { dlg.close(); const f = onConfirm; onConfirm = null; if (f) f(); }
@@ -1160,7 +1163,7 @@ document.addEventListener('click', async e => {
   else if (ds.dismiss) { const v = lookup(ds.dismiss) || {}; S.dismissed[ds.dismiss] = {t: v.title}; render(); act('dismiss', {vid: ds.dismiss, t: v.title || '', c: v.channel || ''}, {quiet: true}); }
   else if (ds.unsave) { if (ds.src === 'list') startLeaving(ds.unsave, 'Removed', 'unlater'); else { S.watchlist = S.watchlist.filter(x => x.vid !== ds.unsave); render(); toast('Removed from Saved'); act('laterRemove', {vid: ds.unsave}, {quiet: true, noRender: true}); } }
   else if (ds.hidesaved) { const vid = ds.hidesaved, v = lookup(vid) || {vid}; startGone(vid, 'Not interested', 'hiddenSaved', () => { S.dismissed[vid] = {t: v.title}; S.watchlist = S.watchlist.filter(x => x.vid !== vid); act('laterRemove', {vid}, {quiet: true, noRender: true}); act('rate', {vid, kind: 'hidden', src: 'list', t: v.title || '', c: v.channel || '', cid: v.channelId || '', q: v.q || ''}, {quiet: true, noRender: true}); }); }
-  else if (ds.rerate) { const c = t.closest('.ract'); if (c) { closeMenus(); c.classList.add('open'); c.insertAdjacentHTML('afterbegin', voteBtns(lookup(ds.rerate) || {vid: ds.rerate})); } } // Rate again: the four buttons come back in the corner
+  else if (ds.rerate || ds.hrate) ratePop(ds.rerate || ds.hrate, t);
   else if (ds.unchan) act('channelRemove', {id: ds.unchan});
   else if (ds.keep) act('channelKeep', {id: ds.keep});
 });
