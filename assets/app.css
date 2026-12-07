@@ -378,13 +378,13 @@ button.icon svg.i{fill:none}
 .recent .dayh b{font-size:17px;font-stretch:110%}.recent .dayh span{color:var(--mute);font-size:14px}
 /* one entry: a line below it only; the title runs full width, the buttons sit in the bottom right corner */
 .rw{position:relative;padding:11px 0;border-bottom:1px solid var(--line)}
-.rw .rc,.rw .rs{padding-right:100px}
+.rw .rc,.rw .rs{padding-right:100px}.rw:not(:has(.rs)) .rt{padding-right:52px} /* two-line entries: the title leaves room for "…" */
 .ract{position:absolute;right:0;bottom:8px;display:flex;align-items:center;gap:6px}
 /* the four buttons open over the entry's corner, on top of its text */
 .rpop{position:absolute;right:0;bottom:8px;z-index:5;display:flex;align-items:center;gap:6px;padding-left:10px;background:var(--bg);box-shadow:-14px 0 14px var(--bg)} /* covers the text under it, softly */
 .rw .rerate>svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round}
 .ract .more .menu{right:0;left:auto}
-.rw .rc .rmini,.rmini{flex:none;display:inline-grid;place-items:center;color:var(--mute);margin-left:-1px}.rmini svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round}.rmini svg.two{width:16.3px}.rmini .front{fill:var(--bg)} /* your rating: a small grey thumb */
+.rw .rc .rmini,.rmini{flex:none;display:inline-grid;place-items:center;color:var(--mute);margin-left:-1px}.rmini svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round}.rmini svg.two{width:16.3px}.rmini .front{fill:var(--bg)} /* your rating: a small grey thumb */.rmini.rno svg{width:13px;height:13px;stroke-width:2}
 .rw .rplay{display:contents;text-align:left;cursor:pointer} /* the text lines are one button: tap to watch again */
 .rw .rt,.rw .rc,.rw .rs{display:block}.rw .rc{display:flex}
 .rw:has(.rplay:hover) .rt{text-decoration:underline;text-underline-offset:3px}
