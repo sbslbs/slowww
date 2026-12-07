@@ -381,10 +381,10 @@ button.icon svg.i{fill:none}
 .rw .rc,.rw .rs{padding-right:100px}
 .ract{position:absolute;right:0;bottom:8px;display:flex;align-items:center;gap:6px}
 /* the four buttons open over the entry's corner, on top of its text */
-.rpop{position:absolute;right:0;bottom:6px;z-index:5;padding:2px;border-radius:999px;background:var(--bg);box-shadow:0 6px 24px #0004}
+.rpop{position:absolute;right:0;bottom:8px;z-index:5;display:flex;align-items:center;gap:6px;padding-left:10px;background:var(--bg);box-shadow:-14px 0 14px var(--bg)} /* covers the text under it, softly */
 .rw .rerate>svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round}
 .ract .more .menu{right:0;left:auto}
-.rw .rc .rmini,.rmini{flex:none;display:inline-grid;place-items:center;width:21px;height:21px;border-radius:50%;background:var(--hl);color:var(--hl-ink);margin-left:4px;--vbg:var(--hl)}.rmini svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round}.rmini svg.two{width:13px}.rmini .front{fill:var(--vbg)} /* your rating: a thumb in a colored circle, like a pressed rating button */
+.rw .rc .rmini,.rmini{flex:none;display:inline-grid;place-items:center;color:var(--mute);margin-left:4px}.rmini svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round}.rmini svg.two{width:16.3px}.rmini .front{fill:var(--bg)} /* your rating: a small grey thumb */
 .rw .rplay{display:contents;text-align:left;cursor:pointer} /* the text lines are one button: tap to watch again */
 .rw .rt,.rw .rc,.rw .rs{display:block}.rw .rc{display:flex}
 .rw:has(.rplay:hover) .rt{text-decoration:underline;text-underline-offset:3px}

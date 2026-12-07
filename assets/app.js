@@ -460,7 +460,7 @@ stats() {
   ${whyBox(last)}
   ${topL.length ? `<section class="box"><h4>Most watched channels, 7 days</h4>${topL.map(([c, v]) => `<div class="chan"><span class="cdot">${chanDot(c)}${esc(c)}</span><span class="info">${mins(v)} min</span></div>`).join('')}</section>` : ''}
   ${S.history.length ? `<section class="box recent"><h4>Recently watched</h4>${recentHtml(4)}
-   <a class="srow" href="#history"><span><b>Watch history</b><small>every video you watched, by day, and the ones you're not interested in</small></span>${ico(I.chev)}</a></section>` : ''}`;
+   <a class="srow" href="#history"><span><b>Watch history</b><small>every video you watched, by day, and the ones you passed on</small></span>${ico(I.chev)}</a></section>` : ''}`;
 },
 list() {
   const cont = startedList().filter(v => !(leaving[v.vid] && leaving[v.vid].kind === 'unstart')), all = S.watchlist.filter(v => visible(v) && !cont.some(c => c.vid === v.vid)).map(tagThemes), themed = applyThemeFilter(all, lTheme, lGenre);
@@ -539,7 +539,7 @@ backups() {
 history() {
   loadArchive();
   return `<a href="#stats" class="back">← Stats</a><h2>Watch history</h2>
-   <div class="mode htabs" role="tablist"><button role="tab" data-htab="watched" aria-pressed="${histTab === 'watched'}">Watched</button><button role="tab" data-htab="skipped" aria-pressed="${histTab === 'skipped'}">Not interested</button></div>
+   <div class="mode htabs" role="tablist"><button role="tab" data-htab="watched" aria-pressed="${histTab === 'watched'}">Watched</button><button role="tab" data-htab="skipped" aria-pressed="${histTab === 'skipped'}">Not watched</button></div>
    <input type="search" id="histQ" class="histq" placeholder="Search titles and channels" value="${esc(histQ)}" autocomplete="off">
    <section class="recent" id="histList">${histTab === 'skipped' ? skipHtml() : histList()}</section>`;
 },
@@ -797,15 +797,13 @@ function cidOf(h) {
 let histTab = 'watched', histQ = '', histLimit = 200, histArchive = null; // the Watch history page: search, how many videos are shown, and the older entries (loaded once)
 const allHistory = () => histArchive ? S.history.concat(histArchive) : S.history;
 function loadArchive() { if (histArchive !== null) return; histArchive = []; api('historyArchive').then(j => { histArchive = j.archive || []; if (curView() === 'history' && histArchive.length) { const l = $('#histList'); if (l) l.innerHTML = histList(); } }).catch(() => { histArchive = null; }); }
-// the Not interested tab: videos you hid, newest first, and anything rated that isn't in your history
+// the Not watched tab: everything you reacted to without watching it here (Not interested, or rated from a card), newest first
 const RKINDS = {hidden: 'Not interested', seen: 'Seen', 'seen-love': 'Seen · really good', 'seen-up': 'Seen · worth it', 'seen-mid': 'Seen · okay', 'seen-down': 'Seen · not worth it', love: 'Really good', up: 'Worth it', mid: 'Okay', down: 'Not worth it'};
-const skippedList = q => { q = q.toLowerCase(); return (S.ratings || []).filter(r => r.kind === 'hidden' && (!q || `${r.t} ${r.c}`.toLowerCase().includes(q))); };
 function skipHtml() {
   const q = histQ.toLowerCase(), seen = new Set(allHistory().map(h => h.vid));
-  const row = r => `<div class="chan"><span>${esc(r.t || 'Video')}<br><small>${r.kind === 'hidden' ? '' : esc(RKINDS[r.kind] || r.kind) + ' · '}${esc(r.c || '')} · ${sinceS(r.at)}</small></span><button class="ghost" data-unrate="${esc(r.vid)}">Undo</button></div>`;
-  const hid = skippedList(histQ), rated = (S.ratings || []).filter(r => r.kind !== 'hidden' && !seen.has(r.vid) && (!q || `${r.t} ${r.c}`.toLowerCase().includes(q)));
-  return (hid.map(row).join('') || `<p class="lede">${q ? 'Nothing found.' : 'Nothing hidden yet. Videos you mark Not interested land here, so you can bring them back.'}</p>`)
-    + (rated.length ? `<h4 style="margin-top:22px">Rated, not in your history</h4>${rated.map(row).join('')}` : '');
+  const row = r => `<div class="chan"><span>${esc(r.t || 'Video')}<br><small>${esc(RKINDS[r.kind] || r.kind)} · ${esc(r.c || '')} · ${sinceS(r.at)}</small></span><button class="ghost" data-unrate="${esc(r.vid)}">Undo</button></div>`;
+  const list = (S.ratings || []).filter(r => !seen.has(r.vid) && (!q || `${r.t} ${r.c}`.toLowerCase().includes(q))).sort((a, b) => (b.at || 0) - (a.at || 0));
+  return list.map(row).join('') || `<p class="lede">${q ? 'Nothing found.' : 'Nothing here yet. Videos you mark Not interested, or rate without watching, land here, so you can take it back.'}</p>`;
 }
 function histList() {
   const html = recentHtml(histLimit, histQ), more = recentDays(histLimit + 1, histQ).reduce((n, d) => n + d.items.length, 0) > histLimit;
@@ -837,8 +835,9 @@ function rateCell(v) {
   const rated = RATE.some(x => x[0] === voteOf(v.vid));
   return `<div class="ract">${rated ? '' : `<button class="rerate" data-hrate="${esc(v.vid)}" aria-label="Rate" title="Rate">${thumbSvg(true)}</button>`}<div class="more"><button class="rerate" data-menu="1" aria-haspopup="true" aria-expanded="false" aria-label="More" title="More">${ico(I.more)}</button><div class="menu" role="menu">${rated ? mi(thumbSvg(true), 'Rate again', `data-rerate="${esc(v.vid)}"`) : ''}${shareItem(v)}</div></div></div>`;
 }
-function ratePop(vid, from) { const rw = from.closest('.rw'); if (!rw) return; closeMenus(); document.querySelectorAll('.rpop').forEach(x => x.remove()); rw.insertAdjacentHTML('beforeend', `<div class="rpop">${voteBtns(lookup(vid) || {vid})}</div>`); }
-document.addEventListener('click', e => { if (!e.target.closest('.rpop, [data-hrate], [data-rerate]')) document.querySelectorAll('.rpop').forEach(x => x.remove()); });
+// the four buttons with the same "go back" button as in Discover, in the corner where "…" was
+function ratePop(vid, from) { const rw = from.closest('.rw'); if (!rw) return; closeMenus(); document.querySelectorAll('.rpop').forEach(x => x.remove()); rw.insertAdjacentHTML('beforeend', `<div class="rpop">${voteBtns(lookup(vid) || {vid})}<button class="rerate" data-hrateback="1" aria-label="Go back" title="Go back">${ico(I.undo)}</button></div>`); }
+document.addEventListener('click', e => { if (!e.target.closest('.rpop, [data-hrate], [data-rerate]') || e.target.closest('[data-hrateback]')) document.querySelectorAll('.rpop').forEach(x => x.remove()); });
 function recentHtml(limit, q) {
   const t0 = today(), t1 = dayOffset(1), fmt = k => { const x = new Date(k + 'T12:00'); return `${x.toLocaleDateString('en-GB', {weekday: 'short'})} ${x.getDate()} ${x.toLocaleDateString('en-GB', {month: 'short'})}`; };
   const hhmm = at => new Date(at * 1000).toLocaleTimeString('en-GB', {hour: '2-digit', minute: '2-digit'});

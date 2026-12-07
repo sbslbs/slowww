@@ -10,8 +10,8 @@ All notable changes to slowww. Versions follow `MAJOR.MINOR.PATCH`; while the ma
 - Taste evolution: tapping a genre in the timeline or in the History opens it in the list above and scrolls there
 - Stats: point at (or tap) a bar in the last 14 days, or at today's bar at the top, to see which video it was, its channel and minutes, in a bubble that follows light or dark mode
 - Stats: most watched channels show their micro-genre's color; the dots in Why you watched take their theme's color and show which video they were
-- Watch history: cleaner entries, with one line below each video and none inside it. Your rating shows as a thumb in a colored circle after the minutes; the bottom right corner holds Rate (until it's rated) and …, and the four rating buttons open over the entry
-- Watch history: a second tab, Not interested, with the videos you hid (and undo); it replaces the ratings list at the bottom of Taste
+- Watch history: cleaner entries, with one line below each video and none inside it. Your rating shows as a small grey thumb after the minutes; the bottom right corner holds Rate (until it's rated) and …, and the four rating buttons open over the entry with a go back button
+- Watch history: a second tab, Not watched, with everything you passed on or rated without watching (and undo); it replaces the ratings list at the bottom of Taste
 
 ## 0.15.3 · 2026-12-07
 
