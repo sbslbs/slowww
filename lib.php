@@ -2,7 +2,7 @@
 declare(strict_types=1);
 if (!defined('DL')) { http_response_code(404); exit; }
 
-const VERSION = '0.15.3';
+const VERSION = '0.16.0';
 const DEFAULT_REPO = '';   // e.g. 'yourname/slowww' — used when Settings → Updates is empty
 const DATA_DIR = __DIR__ . '/data';
 const STATE_FILE = DATA_DIR . '/state.php';
@@ -203,12 +203,15 @@ function lang_backfill(): void {
     $s = load_state(); $key = (string)($s['secrets']['yt'] ?? ''); if ($key === '') return;
     $need = [];
     foreach ([$s['feed']['items'], $s['discover']['items'] ?? [], $s['watchlist'], array_values($s['started'] ?? [])] as $list) foreach ($list as $v) if (!array_key_exists('lang', $v) && !empty($v['vid'])) $need[$v['vid']] = $v['title'] ?? '';
-    if (!$need) return;
-    $need = array_slice($need, 0, 600, true);
+    $durNeed = []; foreach ($s['ratings'] as $r) if ($r['kind'] !== 'hidden' && !array_key_exists('dur', $r)) $durNeed[$r['vid']] = true; // ratings from before 0.16 have no length
+    if (!$need && !$durNeed) return;
+    $need = array_slice($need, 0, 600, true); foreach ($durNeed as $vid => $_) $need[$vid] ??= '';
     try { $meta = video_meta(array_keys($need), $key); } catch (Throwable) { return; }
     if (!$meta) return; // YouTube didn't answer (quota, network): try again later instead of settling on the title alone
     $langs = []; foreach ($need as $vid => $t) $langs[$vid] = $meta[$vid]['lang'] ?? title_lang($t); // missing: deleted or private
-    mutate(function (array &$x) use ($langs) {
+    $durs = []; foreach ($durNeed as $vid => $_) $durs[$vid] = (int)($meta[$vid]['dur'] ?? 0);
+    mutate(function (array &$x) use ($langs, $durs) {
+        foreach ($x['ratings'] as &$r) if (isset($durs[$r['vid']]) && !array_key_exists('dur', $r)) $r['dur'] = $durs[$r['vid']]; unset($r);
         foreach ($x['feed']['items'] as &$v) if (isset($langs[$v['vid']])) $v['lang'] = $langs[$v['vid']]; unset($v);
         foreach ($x['discover']['items'] as &$v) if (isset($langs[$v['vid']])) $v['lang'] = $langs[$v['vid']]; unset($v);
         foreach ($x['watchlist'] as &$v) if (isset($langs[$v['vid']])) $v['lang'] = $langs[$v['vid']]; unset($v);
@@ -784,7 +787,7 @@ function taste_view(array $s): array {
         $score = max(0.5, $score);
         $item = ['id' => $g['id'], 'label' => $g['label'], 'themes' => array_values(array_filter($g['themes'], fn($t) => isset($T['themes'][$t]))), 'why' => $g['why'],
                  'score' => $score, 'since' => date('M Y', $g['first']), 'first' => $g['first'], 'born' => (int)($g['born'] ?? 1), 'last' => $g['last'], 'rounds' => $g['rounds'],
-                 'channels' => array_values(array_slice($g['ch'], 0, 8)), 'cids' => array_keys($g['ch']), 'vids' => array_values($g['vids']), 'nc' => count($g['ch']), 'nv' => count($g['vids']),
+                 'channels' => array_values($g['ch']), 'cids' => array_keys($g['ch']), 'vids' => array_values($g['vids']), 'nc' => count($g['ch']), 'nv' => count($g['vids']),
                  'queries' => array_map(fn($q) => ['q' => $q, 'up' => $sc[$q][0] ?? 0, 'down' => $sc[$q][1] ?? 0], $g['queries']),
                  'trend' => $r > $p * 1.25 + 5 ? 'rising' : ($p > 5 && $r < $p * 0.6 ? 'fading' : 'steady'),
                  'locked' => !empty($g['locked']), 'hidden' => !empty($g['hidden'])];
@@ -927,9 +930,9 @@ function run_round(?string $reply, string $via): int {
 }
 
 /** One entry per video in the ratings history (newest first), so every rating can be undone. */
-function rate_log(array &$s, string $vid, string $kind, string $t, string $c, string $src): void {
+function rate_log(array &$s, string $vid, string $kind, string $t, string $c, string $src, int $dur = 0): void {
     $s['ratings'] = array_values(array_filter($s['ratings'], fn($r) => $r['vid'] !== $vid));
-    array_unshift($s['ratings'], ['vid' => $vid, 'kind' => $kind, 't' => $t, 'c' => $c, 'src' => str_clean($src, 20), 'at' => time()]);
+    array_unshift($s['ratings'], ['vid' => $vid, 'kind' => $kind, 't' => $t, 'c' => $c, 'src' => str_clean($src, 20), 'at' => time()] + ($dur > 0 ? ['dur' => $dur] : [])); // dur: the history shows it for videos rated without watching
     $s['ratings'] = array_slice($s['ratings'], 0, 200);
 }
 

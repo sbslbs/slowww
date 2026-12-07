@@ -2,6 +2,17 @@
 
 All notable changes to slowww. Versions follow `MAJOR.MINOR.PATCH`; while the major version is 0, anything can still change.
 
+## 0.16.0 · 2026-12-07
+
+- Discover and Saved: a filter chip only shows when picking it, together with the filters already on, still leaves videos (language included)
+- Taste: an open micro-genre lists its channels, one short grey line each
+- Shapes: a circle is a micro-genre, a diamond is a channel, both in the micro-genre's colors (micro-genre channel lists, most watched channels, the watch history, moved channels in the History)
+- Taste evolution: tapping a genre in the timeline or in the History opens it in the list above and scrolls there
+- Stats: point at (or tap) a bar in the last 14 days, or at today's bar at the top, to see which video it was, its channel and minutes, in a bubble that follows light or dark mode
+- Stats: most watched channels show their micro-genre's color; the dots in Why you watched take their theme's color and show which video they were
+- Watch history: cleaner entries, with one line below each video and none inside it. Your rating shows as a small grey thumb after the minutes; the bottom right corner holds Rate (until it's rated) and …, and the four rating buttons open over the entry with a go back button
+- Watch history: two tabs. Watched & rated has every video you watched, plus the ones you rated without watching (with the video's length, marked not watched, on the day you rated them); Not interested has the videos you passed on, with the time, and … to bring one back. Together they replace the ratings list at the bottom of Taste
+
 ## 0.15.3 · 2026-12-07
 
 - History: every change now remembers its micro-genres by id, not only by name, so the colored dots stay right after a rename. Older entries get their ids once, following the recorded renames (also when a backup is restored); names stay as they were at the time
