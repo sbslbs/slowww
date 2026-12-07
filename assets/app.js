@@ -234,6 +234,7 @@ const themeCol = hex => hex; // themes already carry their colorway's color
 const genreCol = themeCol; // micro-genres share their theme's color and brightness
 // shapes: a circle is a micro-genre, a diamond is a channel, both in the micro-genre's colors (the dots in Why you watched are taps, so they stay round)
 const chanMark = (g, thById) => { if (!g) return '<i class="cdia" style="background:var(--unsorted)"></i>'; const c = g.themes.map(t => genreCol(thById[t].color)); return `<i class="cdia" style="background:${c[1] ? `linear-gradient(45deg,${c[0]} 50%,${c[1]} 50%)` : c[0]}"></i>`; };
+const diaBg = t => !t ? 'var(--unsorted)' : t.includes('+') ? `linear-gradient(45deg,${t.split('+').slice(0, 2).map(x => themeColor(x)).join(' 50%,')} 50%)` : themeColor(t);
 const genreDot = (g, thById) => { const c = g.themes.map(t => genreCol(thById[t].color)); return `<i class="gdot" style="background:${c[1] ? `conic-gradient(${c[1]} 0 50%,${c[0]} 0 100%)` : c[0]}"></i>`; };
 let tmapNodes = [];
 // theme outline sits TPAD outside its bubbles; bubbles keep 3 × TPAD apart, so between two themes bubble, outline, outline, bubble are evenly spaced
@@ -638,7 +639,8 @@ function changeEntry(l) {
   add('renamed', (l.renamed || []).map((m, i) => pair(m, at('renamed', i), at('renamed', i)))); // a rename keeps its id
   // moved and loose fits: a small list, each channel or video on one line with its genres (stacked on phones)
   const lst = (k, items) => { if (items.length) rows.push(`<span class="hk gs">${k}</span><div class="mvl gs">${items.join('')}</div>`); };
-  lst('moved', moved.map(m => `<div class="mvr"><span class="mvt" title="${esc(m.t)}">${esc(m.t)}</span><span class="mvc">${fromTo(gsOf(m.fg, m.from), gsOf(m.tg, m.to))}</span></div>`));
+  const tdot = m => { if (m.kind === 'v') return ''; const g = gsOf(m.tg, m.to)[0]; return `<i class="cdia" style="background:${diaBg(g ? g.themes.slice(0, 2).join('+') : '')}"></i>`; };
+  lst('moved', moved.map(m => `<div class="mvr"><span class="mvt" title="${esc(m.t)}">${tdot(m)}${esc(m.t)}</span><span class="mvc">${fromTo(gsOf(m.fg, m.from), gsOf(m.tg, m.to))}</span></div>`));
   lst('loose fit', (l.loose || []).map(m => `<div class="mvr"><span class="mvt" title="${esc(m.t)}">${esc(m.t)}</span><span class="mvc">${chips(m.g)}</span></div>`));
   addAll('seed', (l.seeds || []).map((x, i) => chip(ng(x, at('seeds', i))))); addAll('grown', (l.promoted || []).map((x, i) => chip(ng(x, at('promoted', i)))));
   return `<div class="tlev"><p class="tlh"><b>${l.kind === 'resort' ? 'Re-sort' : 'Round ' + l.round}</b> · ${d}</p>${rows.length ? `<div class="hrows">${rows.join('')}</div>` : '<p class="hnone">No changes</p>'}</div>`;
@@ -838,7 +840,7 @@ function recentHtml(limit, q) {
   const hhmm = at => new Date(at * 1000).toLocaleTimeString('en-GB', {hour: '2-digit', minute: '2-digit'});
   return recentDays(limit, q).map(d => `<div class="dayh"><b>${d.date === t0 ? 'Today' : d.date === t1 ? 'Yesterday' : fmt(d.date)}</b>${d.date === t0 || d.date === t1 ? `<span>${fmt(d.date)}</span>` : ''}</div>
     ${d.items.map(it => `<div class="rw"><button class="rplay" data-play="${esc(it.vid)}" title="Watch again"><span class="rt">${esc(it.title)}</span>
-      <span class="rc"><i style="background:${themeColor(videoTheme({vid: it.vid, channelId: it.cid || '', g: it.g}))}"></i><span>${esc(it.channel)}</span><em>· ${Math.max(1, mins(it.secs))} min</em></span>
+      <span class="rc"><i class="cdia" style="background:${diaBg(videoTheme({vid: it.vid, channelId: it.cid || '', g: it.g}))}"></i><span>${esc(it.channel)}</span><em>· ${Math.max(1, mins(it.secs))} min</em></span>
       ${sessLines(it.sess, hhmm)}</button>
       ${rateCell(it)}</div>`).join('')}`).join('');
 }
