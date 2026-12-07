@@ -799,7 +799,7 @@ let histTab = 'watched', histQ = '', histLimit = 200, histArchive = null; // the
 const allHistory = () => histArchive ? S.history.concat(histArchive) : S.history;
 function loadArchive() { if (histArchive !== null) return; histArchive = []; api('historyArchive').then(j => { histArchive = j.archive || []; if (curView() === 'history' && histArchive.length) { const l = $('#histList'); if (l) l.innerHTML = histList(); } }).catch(() => { histArchive = null; }); }
 // the Not interested tab: videos you passed on, by day, in the same layout as the watched ones: the time after the
-// channel and a small grey ✕ (the Not interested symbol from the cards); "…" brings one back
+// channel; "…" brings one back
 function skipHtml() {
   const q = histQ.trim().toLowerCase(), shift = (+S.settings.dayStart || 0) * 3600;
   const list = (S.ratings || []).filter(r => r.kind === 'hidden' && (!q || `${r.t} ${r.c}`.toLowerCase().includes(q))).sort((a, b) => (b.at || 0) - (a.at || 0));
@@ -808,7 +808,7 @@ function skipHtml() {
   const days = []; list.forEach(r => { const k = new Date(((r.at || 0) - shift) * 1000).toLocaleDateString('sv-SE'); (days.at(-1) && days.at(-1).k === k ? days.at(-1).items : (days.push({k, items: []}), days.at(-1).items)).push(r); });
   return days.map(d => `${dayHead(d.k)}${d.items.map(r => { const v = {vid: r.vid, title: r.t, channel: r.c};
     return `<div class="rw"><button class="rplay" data-play="${esc(r.vid)}" title="Watch"><span class="rt">${esc(r.t || 'Video')}</span>
-      <span class="rc"><i class="cdia" style="background:${diaBg(chanG(r.c))}"></i><span>${esc(r.c || '')}</span><em>· ${hhmm(r.at || 0)}</em><em class="rmini rno" title="Not interested" aria-label="Not interested">${ico(I.x)}</em></span></button>
+      <span class="rc"><i class="cdia" style="background:${diaBg(chanG(r.c))}"></i><span>${esc(r.c || '')}</span><em>· ${hhmm(r.at || 0)}</em></span></button>
       <div class="ract"><div class="more"><button class="rerate" data-menu="1" aria-haspopup="true" aria-expanded="false" aria-label="More" title="More">${ico(I.more)}</button><div class="menu" role="menu">${mi(ico(I.undo), 'Interested after all', `data-unrate="${esc(r.vid)}"`)}${shareItem(v)}</div></div></div></div>`; }).join('')}`).join('');
 }
 function histList() {
@@ -818,7 +818,7 @@ function histList() {
 // rated without watching (from a card, or the old "Seen it"): shown among the watched ones, on the day of the rating
 function ratedOnly() {
   const seen = new Set(allHistory().map(h => h.vid)), shift = (+S.settings.dayStart || 0) * 3600, byName = Object.fromEntries(S.channels.map(c => [c.title, c.id]));
-  return (S.ratings || []).filter(r => r.kind !== 'hidden' && !seen.has(r.vid)).map(r => ({vid: r.vid, title: r.t, channel: r.c, cid: byName[r.c] || '', at: r.at || 0, secs: 0, rateOnly: true, date: new Date(((r.at || 0) - shift) * 1000).toLocaleDateString('sv-SE')}));
+  return (S.ratings || []).filter(r => r.kind !== 'hidden' && !seen.has(r.vid)).map(r => ({vid: r.vid, title: r.t, channel: r.c, cid: byName[r.c] || '', at: r.at || 0, secs: 0, dur: r.dur || 0, rateOnly: true, date: new Date(((r.at || 0) - shift) * 1000).toLocaleDateString('sv-SE')}));
 }
 function recentDays(limit = 15, q = '', withRated = false) {
   const days = [], all = {}; let n = 0; q = q.trim().toLowerCase();
@@ -828,7 +828,7 @@ function recentDays(limit = 15, q = '', withRated = false) {
     let d = days.find(x => x.date === h.date);
     if (!d) { if (n >= limit) break; d = {date: h.date, items: []}; days.push(d); }
     const key = h.date + '|' + h.vid; let it = all[key];
-    if (!it) { if (n >= limit) continue; it = all[key] = {vid: h.vid, title: h.title, channel: h.channel, cid: h.rateOnly ? h.cid : cidOf(h), g: h.g, secs: 0, sess: [], rateOnly: !!h.rateOnly}; d.items.push(it); n++; }
+    if (!it) { if (n >= limit) continue; it = all[key] = {vid: h.vid, title: h.title, channel: h.channel, cid: h.rateOnly ? h.cid : cidOf(h), g: h.g, secs: 0, sess: [], rateOnly: !!h.rateOnly, dur: h.dur || 0}; d.items.push(it); n++; }
     it.secs += h.secs;
     it.sess.push({at: h.at || 0, why: h.rateOnly ? 'not watched' : h.ix !== undefined ? nearestWord(h.ix, h.iy) : h.intent || ''});
   }
@@ -859,7 +859,7 @@ function dayHead(k) {
 function recentHtml(limit, q, withRated) {
   return recentDays(limit, q, withRated).map(d => `${dayHead(d.date)}
     ${d.items.map(it => `<div class="rw"><button class="rplay" data-play="${esc(it.vid)}" title="Watch again"><span class="rt">${esc(it.title)}</span>
-      <span class="rc"><i class="cdia" style="background:${diaBg(videoTheme({vid: it.vid, channelId: it.cid || '', g: it.g}))}"></i><span>${esc(it.channel)}</span>${it.rateOnly ? '' : `<em>· ${Math.max(1, mins(it.secs))} min</em>`}${rateMini(it)}</span>
+      <span class="rc"><i class="cdia" style="background:${diaBg(videoTheme({vid: it.vid, channelId: it.cid || '', g: it.g}))}"></i><span>${esc(it.channel)}</span>${it.rateOnly ? (it.dur ? `<em>· ${Math.max(1, mins(it.dur))} min</em>` : '') : `<em>· ${Math.max(1, mins(it.secs))} min</em>`}${rateMini(it)}</span>
       ${sessLines(it.sess, hhmm)}</button>
       ${rateCell(it)}</div>`).join('')}`).join('');
 }
@@ -1105,7 +1105,7 @@ document.addEventListener('click', async e => {
     S.votes = S.votes && !Array.isArray(S.votes) ? S.votes : {};
     if (nv) S.votes[ds.vid] = {v: nv, q: v.q || ''}; else delete S.votes[ds.vid];
     document.querySelectorAll('.vote[data-vote]').forEach(b => { if (b.dataset.vid === ds.vid) b.setAttribute('aria-pressed', voteOf(ds.vid) === +b.dataset.vote); }); // every place the video shows up
-    act('vote', {vid: ds.vid, v: nv, t: v.title || '', c: v.channel || '', cid: v.channelId || '', q: v.q || ''}, {quiet: true, noRender: true});
+    act('vote', {vid: ds.vid, v: nv, t: v.title || '', c: v.channel || '', cid: v.channelId || '', q: v.q || '', dur: durOf(v) || v.dur || 0}, {quiet: true, noRender: true});
     if (rating === ds.vid && nv) setTimeout(() => { if (rating === ds.vid) { rating = ''; render(); } }, 600);
     if (nv < 0 && !$('#player').classList.contains('on')) toast('Noted. Fewer like this.');
     if (t.getAttribute('role') === 'menuitem') render();
@@ -1223,7 +1223,7 @@ async function refreshState() { lastFresh = Date.now(); try { S = (await api('st
   await refreshState(); if (!S) return;
   const now = Date.now() / 1000;
   if (has('yt') && S.channels.length && now - S.feed.at > 3 * 3600) await act('refresh', {}, {quiet: true});
-  if (has('yt') && [...S.feed.items, ...(S.discover.items || []), ...S.watchlist, ...Object.values(S.started || {})].some(v => !('lang' in v))) { try { const j = await api('langFill'); if (j.state) { S = j.state; render(); } } catch (e) { /* tried again next time */ } }
+  if (has('yt') && [...S.feed.items, ...(S.discover.items || []), ...S.watchlist, ...Object.values(S.started || {})].some(v => !('lang' in v)) || (S.ratings || []).some(r => r.kind !== 'hidden' && !('dur' in r))) { try { const j = await api('langFill'); if (j.state) { S = j.state; render(); } } catch (e) { /* tried again next time */ } }
   if (has('yt') && has('claude') && now - S.discover.at > 7 * 86400) { toast('Making this week\'s picks…'); await act('discoverRun'); }
   if ((S.settings.updateRepo || S.defaultRepo) && now - S.update.checkedAt > 86400) { try { S = (await api('updateCheck')).state; render(); } catch (e) { /* silent: shown when checking by hand */ } }
 })();
