@@ -345,8 +345,10 @@ function drawTaste() {
   svg.innerHTML = o;
 }
 let tOpen = '', tOpenT = ''; // the micro-genre whose details are open in the list, and under which theme
+// an open micro-genre: when it started and how it's going, then its channels
 function genreDetail(n) {
-  return `<div class="tdetail"><p>${n.status === 'new' ? 'new' : 'since ' + esc(n.since)} · ${n.nc} channel${n.nc === 1 ? '' : 's'} · ${esc(n.status === 'dormant' ? 'dormant' : n.trend)}</p></div>`;
+  const chans = [...(n.channels || [])].sort((a, b) => a.localeCompare(b, undefined, {sensitivity: 'base'}));
+  return `<div class="tdetail"><p>${n.status === 'new' ? 'new' : 'since ' + esc(n.since)} · ${n.nc} channel${n.nc === 1 ? '' : 's'} · ${esc(n.status === 'dormant' ? 'dormant' : n.trend)}</p>${chans.length ? `<ul class="tchans">${chans.map(c => `<li title="${esc(c)}">${esc(c)}</li>`).join('')}</ul>` : ''}</div>`;
 }
 function tasteList() {
   const T = S.taste, thById = Object.fromEntries(T.themes.map(t => [t.id, t]));
@@ -389,17 +391,19 @@ feed() {
     <div class="empty"><b>Set up first</b>Add your YouTube API key in <a href="#settings">Settings</a>, then your channels under <a href="#channels">Manage channels</a>.</div>`;
   if (day(today()).w >= S.settings.budget * 60 && !moreToday()) return `${head}${search}${dayEnd()}`;
   const all = discoverItems(), T = S.taste, thById = Object.fromEntries(T.themes.map(t => [t.id, t])), gById = Object.fromEntries(T.genres.map(g => [g.id, g]));
-  // filters: picking a chip hides its siblings and shows the next level, until it's picked again
-  let list = fSrc ? all.filter(v => v._src === fSrc) : all;
-  const themes = T.themes.filter(t => list.some(v => v._t.includes(t.id)));
-  if (fTheme) list = list.filter(v => v._t.includes(fTheme));
-  const genres = fTheme ? T.genres.filter(g => g.themes.includes(fTheme) && list.some(v => v._g.includes(g.id))) : [];
-  if (fGenre) list = list.filter(v => v._g.includes(fGenre));
-  chanLangMap = chanLangs(); const lchip = langChip(list, 'feed'); list = byLang(list, 'feed');
+  // filters: picking a chip hides its siblings and shows the next level, until it's picked again.
+  // A chip only shows if picking it, together with the other filters already on, leaves at least one video.
+  chanLangMap = chanLangs();
+  const sOK = v => !fSrc || v._src === fSrc, tOK = v => !fTheme || v._t.includes(fTheme), gOK = v => !fGenre || v._g.includes(fGenre), lOK = v => !langF.feed || langOf(v) === langF.feed;
+  const srcs = ['ch', 'pick'].filter(k => all.some(v => v._src === k && tOK(v) && gOK(v) && lOK(v)));
+  const themes = T.themes.filter(t => all.some(v => v._t.includes(t.id) && sOK(v) && lOK(v)));
+  const genres = fTheme ? T.genres.filter(g => g.themes.includes(fTheme) && all.some(v => v._g.includes(g.id) && sOK(v) && tOK(v) && lOK(v))) : [];
+  let list = all.filter(v => sOK(v) && tOK(v) && gOK(v));
+  const lchip = langChip(list, 'feed'); list = byLang(list, 'feed');
   const chip = (f, v, label, dot = '') => `<button class="chip fchip" data-f="${f}" data-v="${esc(v)}" aria-pressed="${(f === 'src' ? fSrc : f === 'theme' ? fTheme : fGenre) === v}">${dot}${esc(label)}</button>`;
   const srcLabel = {ch: 'Channels', pick: 'Picks'};
   const chips = [
-    ...(fSrc ? [chip('src', fSrc, srcLabel[fSrc])] : ['ch', 'pick'].filter(k => all.some(v => v._src === k)).map(k => chip('src', k, srcLabel[k]))),
+    ...(fSrc ? [chip('src', fSrc, srcLabel[fSrc])] : srcs.length > 1 ? srcs.map(k => chip('src', k, srcLabel[k])) : []),
     ...(fTheme && thById[fTheme] ? [chip('theme', fTheme, thById[fTheme].label, `<i class="gdot" style="background:${themeCol(thById[fTheme].color)}"></i>`)] : themes.length > 1 ? themes.map(t => chip('theme', t.id, t.label, `<i class="gdot" style="background:${themeCol(t.color)}"></i>`)) : []),
     ...(fGenre && gById[fGenre] ? [chip('genre', fGenre, gById[fGenre].label, genreDot(gById[fGenre], thById))] : genres.length > 1 ? genres.map(g => chip('genre', g.id, g.label, genreDot(g, thById))) : []),
   ];
@@ -416,7 +420,6 @@ feed() {
 taste() {
   const T = S.taste, sc = {};
   Object.values(S.votes || {}).forEach(v => { if (v.q && (v.v >= 1 || v.v < 0)) { sc[v.q] = sc[v.q] || [0, 0]; sc[v.q][v.v > 0 ? 0 : 1]++; } });
-  const kinds = {hidden: 'Not interested', seen: 'Seen', 'seen-love': 'Seen · really good', 'seen-up': 'Seen · worth it', 'seen-mid': 'Seen · okay', 'seen-down': 'Seen · not worth it', love: 'Really good', up: 'Worth it', mid: 'Okay', down: 'Not worth it'};
   const gById = Object.fromEntries(T.genres.map(g => [g.id, g])), thById = Object.fromEntries(T.themes.map(t => [t.id, t]));
   const qs = S.discover.queries || [];
   const crun = busy.discoverRun || busy.discoverManual || busy.resortRun || busy.resortManual, lastRs = Math.max(0, ...(T.log || []).filter(l => l.kind === 'resort').map(l => l.at || 0));
@@ -428,15 +431,14 @@ taste() {
   ${T.genres.length ? timelineBox() : ''}
   <section class="box"><h4>Your searches</h4>
    <p class="lede">Claude's weekly searches for your picks. Rating a pick counts for its search.</p>
-   ${qs.length ? `<div class="queries">${qs.map(q => { const x = sc[q.q] || [0, 0], g = gById[q.g]; return `<div class="q"><b>${esc(q.q)}</b><em><span class="kind ${esc(q.kind)}">${esc(q.kind)}</span>${x[0] + x[1] ? ` · ${x[0]} up / ${x[1]} down` : ''}</em><span>${g ? `${genreDot(g, thById)} ${esc(g.label)} · ` : ''}${esc(q.why)}</span></div>`; }).join('')}</div>` : '<p class="lede">No searches yet.</p>'}</section>
-  <section class="box"><h4>Your ratings</h4>
-   ${(S.ratings || []).slice(0, 40).map(r => `<div class="chan"><span>${esc(r.t || 'Video')}<br><small>${esc(kinds[r.kind] || r.kind)} · ${esc(r.c || '')} · ${sinceS(r.at)}</small></span><button class="ghost" data-unrate="${esc(r.vid)}">Undo</button></div>`).join('') || '<p class="lede">Nothing rated yet.</p>'}</section>`;
+   ${qs.length ? `<div class="queries">${qs.map(q => { const x = sc[q.q] || [0, 0], g = gById[q.g]; return `<div class="q"><b>${esc(q.q)}</b><em><span class="kind ${esc(q.kind)}">${esc(q.kind)}</span>${x[0] + x[1] ? ` · ${x[0]} up / ${x[1]} down` : ''}</em><span>${g ? `${genreDot(g, thById)} ${esc(g.label)} · ` : ''}${esc(q.why)}</span></div>`; }).join('')}</div>` : '<p class="lede">No searches yet.</p>'}</section>`;
 },
 stats() {
   const last = [...Array(14)].map((_, i) => dayOffset(i)), b = S.settings.budget * 60;
   const wk = last.slice(0, 7).reduce((a, k) => a + day(k).w, 0), prev = last.slice(7).reduce((a, k) => a + day(k).w, 0);
   const max = Math.max(b, ...last.map(k => day(k).w));
-  const top = {}; S.history.filter(h => last.slice(0, 7).includes(h.date)).forEach(h => top[h.channel] = (top[h.channel] || 0) + h.secs);
+  const top = {}, topCid = {}; S.history.filter(h => last.slice(0, 7).includes(h.date)).forEach(h => { top[h.channel] = (top[h.channel] || 0) + h.secs; topCid[h.channel] = topCid[h.channel] || cidOf(h); });
+  const thById = Object.fromEntries(S.taste.themes.map(t => [t.id, t])), chanDot = c => { const g = S.taste.genres.find(x => (x.cids || []).includes(topCid[c])); return g ? genreDot(g, thById) : '<i class="gdot" style="background:var(--unsorted)"></i>'; };
   const topL = Object.entries(top).sort((a, c) => c[1] - a[1]).slice(0, 5);
   const tw = {}; last.slice(0, 7).forEach(k => themeSplit(k).forEach(([t, secs]) => { const parts = t.split('+'); parts.forEach(p => tw[p] = (tw[p] || 0) + secs / parts.length); })); // a mix counts half for each
   const twL = Object.entries(tw).filter(([, v]) => v >= 30).sort((a, c) => c[1] - a[1]), twSum = twL.reduce((a, [, v]) => a + v, 0) || 1;
@@ -450,16 +452,16 @@ stats() {
   ${twL.length ? `<h4>By theme, last 7 days</h4><div class="shares">${twL.map(([t, v]) => `<div class="share"><span><i style="background:${themeColor(t)}"></i>${esc(themeName(t))}</span><div class="sbar"><i style="width:${v / twL[0][1] * 100}%;background:${themeColor(t)}"></i></div><em>${mins(v)} min · ${Math.round(v / twSum * 100)}%</em></div>`).join('')}</div>` : ''}
   <h4>Last 14 days</h4>
   <div class="days">${last.map(k => { const x = day(k), lbl = new Date(k + 'T12:00').toLocaleDateString('en-GB', {weekday: 'short', day: 'numeric'});
-    return `<div class="day"><span>${lbl}</span><div class="bars" title="${mins(x.w)} min watched">${daySegments(k).map(([t, secs]) => `<i style="width:${secs / max * 100}%;background:${themeColor(t)}"></i>`).join('')}${x.w > b ? `<b class="ov" style="left:${b / max * 100}%;width:${(x.w - b) / max * 100}%"></b>` : ''}<s style="left:${b / max * 100}%"></s></div><em>${mins(x.w)} min</em></div>`; }).join('')}</div>
+    return `<div class="day"><span>${lbl}</span><div class="bars">${daySegments(k).map(([t, secs, title, ch]) => `<i style="width:${secs / max * 100}%;background:${themeColor(t)}" ${segTip(t, secs, title, ch)}></i>`).join('')}${x.w > b ? `<b class="ov" style="left:${b / max * 100}%;width:${(x.w - b) / max * 100}%"></b>` : ''}<s style="left:${b / max * 100}%"></s></div><em>${mins(x.w)} min</em></div>`; }).join('')}</div>
   <div class="legend"><span><i class="overkey"></i>over budget</span><span><i style="border-left:1px dashed var(--mute);width:1px"></i>budget</span></div>
   ${whyBox(last)}
-  ${topL.length ? `<section class="box"><h4>Most watched channels, 7 days</h4>${topL.map(([c, v]) => `<div class="chan"><span>${esc(c)}</span><span class="info">${mins(v)} min</span></div>`).join('')}</section>` : ''}
+  ${topL.length ? `<section class="box"><h4>Most watched channels, 7 days</h4>${topL.map(([c, v]) => `<div class="chan"><span class="cdot">${chanDot(c)}${esc(c)}</span><span class="info">${mins(v)} min</span></div>`).join('')}</section>` : ''}
   ${S.history.length ? `<section class="box recent"><h4>Recently watched</h4>${recentHtml(4)}
-   <a class="srow" href="#history"><span><b>Watch history</b><small>every video you watched, by day, with search</small></span>${ico(I.chev)}</a></section>` : ''}`;
+   <a class="srow" href="#history"><span><b>Watch history</b><small>every video you watched, by day, and the ones you're not interested in</small></span>${ico(I.chev)}</a></section>` : ''}`;
 },
 list() {
-  const cont = startedList().filter(v => !(leaving[v.vid] && leaving[v.vid].kind === 'unstart')), all = S.watchlist.filter(v => visible(v) && !cont.some(c => c.vid === v.vid)).map(tagThemes), themed = applyThemeFilter(all, lTheme, lGenre), chips = themeChips(all, lTheme, lGenre, 'ltheme', 'lgenre');
-  chanLangMap = chanLangs(); const lchip = langChip(themed, 'list'), saved = byLang(themed, 'list');
+  const cont = startedList().filter(v => !(leaving[v.vid] && leaving[v.vid].kind === 'unstart')), all = S.watchlist.filter(v => visible(v) && !cont.some(c => c.vid === v.vid)).map(tagThemes), themed = applyThemeFilter(all, lTheme, lGenre);
+  chanLangMap = chanLangs(); const chips = themeChips(byLang(all, 'list'), lTheme, lGenre, 'ltheme', 'lgenre'), lchip = langChip(themed, 'list'), saved = byLang(themed, 'list');
   return `<div class="headrow"><h2>Saved</h2><div class="tools"><button class="iconbtn" data-act="addLater" title="Add a video by link" aria-label="Add a video by link">${ico(I.plus)}</button></div></div>
   ${cont.length ? `<h4>Continue watching</h4>
   <div class="list">${cont.map(v => card(v, rating === v.vid ? rateRow(v)
@@ -533,9 +535,11 @@ backups() {
 },
 history() {
   loadArchive();
+  const nSkip = skippedList('').length;
   return `<a href="#stats" class="back">← Stats</a><h2>Watch history</h2>
+   <div class="mode htabs" role="tablist"><button role="tab" data-htab="watched" aria-pressed="${histTab === 'watched'}">Watched</button><button role="tab" data-htab="skipped" aria-pressed="${histTab === 'skipped'}">Not interested${nSkip ? ` <small>${nSkip}</small>` : ''}</button></div>
    <input type="search" id="histQ" class="histq" placeholder="Search titles and channels" value="${esc(histQ)}" autocomplete="off">
-   <section class="recent" id="histList">${histList()}</section>`;
+   <section class="recent" id="histList">${histTab === 'skipped' ? skipHtml() : histList()}</section>`;
 },
 colors() {
   const cur = S.settings.palette in S.palettes ? S.settings.palette : 'ultramarine';
@@ -592,7 +596,7 @@ function timelineBox() {
       else segs += `<line x1="${xa}" x2="${xb}" y1="${y}" y2="${y}" stroke="${cols[0]}" stroke-width="${sw}"${g.seed ? ' stroke-dasharray="3 4"' : ''}/>`; }
     const xs = x(g.first), right = xs > W * 0.6, name = `${g.label}${g.seed ? ' · seed' : ''}${g.until ? ` → merged into ${g.into || 'another micro-genre'}` : ''}`;
     const dot = cols[1] ? `<circle cx="${xs}" cy="${y}" r="3.2" fill="${cols[1]}"/><path d="M${xs},${y - 3.2}A3.2,3.2 0 0 0 ${xs},${y + 3.2}Z" fill="${cols[0]}"/>` : `<circle cx="${xs}" cy="${y}" r="3" fill="${cols[0]}"/>`;
-    return `<g class="tln${g.until ? ' gone' : ''}${g.hidden ? ' hid' : ''}" data-tl="${i}"><rect x="0" y="${y - rh / 2}" width="${W}" height="${rh}" fill="transparent"/>${segs}${dot}${g.until ? `<circle cx="${x(end)}" cy="${y}" r="3" class="tle" stroke="${cols[0]}"/>` : ''}
+    return `<g class="tln${g.until ? ' gone' : ''}${g.hidden ? ' hid' : ''}" data-tl="${i}" data-gid="${esc(g.id)}"><rect x="0" y="${y - rh / 2}" width="${W}" height="${rh}" fill="transparent"/>${segs}${dot}${g.until ? `<circle cx="${x(end)}" cy="${y}" r="3" class="tle" stroke="${cols[0]}"/>` : ''}
       <text x="${right ? x(end) : xs}" y="${y - 7}" class="tlt" text-anchor="${right ? 'end' : 'start'}">${esc(name)}</text></g>`;
   }).join('');
   const d = t => new Date(t * 1000).toLocaleDateString('en-GB', {day: 'numeric', month: 'short', ...(new Date(t * 1000).getFullYear() !== new Date().getFullYear() ? {year: 'numeric'} : {})});
@@ -608,9 +612,10 @@ function changeEntry(l) {
   const T = S.taste, G = T.timeline || [], byId = Object.fromEntries(G.map(g => [g.id, g])), byLabel = Object.fromEntries(G.map(g => [g.label, g]));
   const d = new Date(l.at * 1000).toLocaleDateString('en-GB', {day: 'numeric', month: 'short'});
   const dot = g => { if (!g) return '<i class="gdot" style="background:var(--unsorted)"></i>'; const c = g.themes.map(t => themeColor(t)); return `<i class="gdot" style="background:${c[1] ? `conic-gradient(${c[1]} 0 50%,${c[0]} 0 100%)` : c[0] || 'var(--unsorted)'}"></i>`; };
-  const chip = g => `<span class="gchip">${dot(g)}${esc(g ? g.label : 'newcomer')}</span>`;
+  const live = id => id && S.taste.genres.some(x => x.id === id);
+  const chip = g => live(g && g.id) ? `<button class="gchip jump" data-gjump="${esc(g.id)}" title="Show on the map">${dot(g)}${esc(g.label)}</button>` : `<span class="gchip">${dot(g)}${esc(g ? g.label : 'newcomer')}</span>`;
   // names as they were at the time, colors from the genre's id (an id never changes; older entries without ids go by name)
-  const ng = (label, id) => { const g = byId[id] || byLabel[label]; return label ? {label, themes: g ? g.themes : []} : g || null; };
+  const ng = (label, id) => { const g = byId[id] || byLabel[label]; return label ? {label, themes: g ? g.themes : [], id: g ? g.id : ''} : g || null; };
   const gl = x => ng(x);
   const ids = l.ids || {}, at = (k, i) => (ids[k] || [])[i] || '';
   const gsOf = (gids, labels) => { const ls = labels ? labels.split(' + ') : []; const gs = ls.length ? ls.map((x, i) => ng(x, (gids || [])[i])) : (gids || []).map(id => byId[id]).filter(Boolean); return gs.length ? gs : [null]; };
@@ -786,9 +791,19 @@ function cidOf(h) {
   return cidOf.map[(h.channel || '').toLowerCase()] || '';
 }
 // recently watched, by day: all sessions of a video on one day become one entry (one rating), newest first; up to 15 entries
-let histQ = '', histLimit = 200, histArchive = null; // the Watch history page: search, how many videos are shown, and the older entries (loaded once)
+let histTab = 'watched', histQ = '', histLimit = 200, histArchive = null; // the Watch history page: search, how many videos are shown, and the older entries (loaded once)
 const allHistory = () => histArchive ? S.history.concat(histArchive) : S.history;
 function loadArchive() { if (histArchive !== null) return; histArchive = []; api('historyArchive').then(j => { histArchive = j.archive || []; if (curView() === 'history' && histArchive.length) { const l = $('#histList'); if (l) l.innerHTML = histList(); } }).catch(() => { histArchive = null; }); }
+// the Not interested tab: videos you hid, newest first, and anything rated that isn't in your history
+const RKINDS = {hidden: 'Not interested', seen: 'Seen', 'seen-love': 'Seen · really good', 'seen-up': 'Seen · worth it', 'seen-mid': 'Seen · okay', 'seen-down': 'Seen · not worth it', love: 'Really good', up: 'Worth it', mid: 'Okay', down: 'Not worth it'};
+const skippedList = q => { q = q.toLowerCase(); return (S.ratings || []).filter(r => r.kind === 'hidden' && (!q || `${r.t} ${r.c}`.toLowerCase().includes(q))); };
+function skipHtml() {
+  const q = histQ.toLowerCase(), seen = new Set(allHistory().map(h => h.vid));
+  const row = r => `<div class="chan"><span>${esc(r.t || 'Video')}<br><small>${r.kind === 'hidden' ? '' : esc(RKINDS[r.kind] || r.kind) + ' · '}${esc(r.c || '')} · ${sinceS(r.at)}</small></span><button class="ghost" data-unrate="${esc(r.vid)}">Undo</button></div>`;
+  const hid = skippedList(histQ), rated = (S.ratings || []).filter(r => r.kind !== 'hidden' && !seen.has(r.vid) && (!q || `${r.t} ${r.c}`.toLowerCase().includes(q)));
+  return (hid.map(row).join('') || `<p class="lede">${q ? 'Nothing found.' : 'Nothing hidden yet. Videos you mark Not interested land here, so you can bring them back.'}</p>`)
+    + (rated.length ? `<h4 style="margin-top:22px">Rated, not in your history</h4>${rated.map(row).join('')}` : '');
+}
 function histList() {
   const html = recentHtml(histLimit, histQ), more = recentDays(histLimit + 1, histQ).reduce((n, d) => n + d.items.length, 0) > histLimit;
   return (html || '<p class="lede">Nothing found.</p>') + (more ? `<p class="center"><button class="ghost" data-histmore="1">Show more</button></p>` : '');
@@ -841,17 +856,33 @@ function recent() {
 }
 function daySegments(k) {
   const w = day(k).w; if (!w) return [];
-  const hs = S.history.filter(h => h.date === k).reverse().map(h => ({vid: h.vid, title: h.title, t: videoTheme({vid: h.vid, channelId: cidOf(h), g: h.g}), secs: h.secs}));
-  if (P && cur && pending && k === today()) hs.push({vid: cur.vid, title: cur.title, t: videoTheme(cur), secs: pending});
+  const hs = S.history.filter(h => h.date === k).reverse().map(h => ({vid: h.vid, title: h.title, ch: h.channel, t: videoTheme({vid: h.vid, channelId: cidOf(h), g: h.g}), secs: h.secs}));
+  if (P && cur && pending && k === today()) hs.push({vid: cur.vid, title: cur.title, ch: cur.channel, t: videoTheme(cur), secs: pending});
   const sum = hs.reduce((a, h) => a + h.secs, 0);
   if (!sum || sum < w * 0.9) return themeSplit(k);
   const segs = []; hs.forEach(h => { const l = segs[segs.length - 1]; if (l && l.vid === h.vid) l.secs += h.secs; else segs.push({...h}); });
-  return segs.map(x => [x.t, x.secs * w / sum, x.title]);
+  return segs.map(x => [x.t, x.secs * w / sum, x.title, x.ch]);
 }
+// a small bubble over a bar segment or a map dot: which video it was, its channel and minutes (hover, or tap on a phone)
+let tipEl = null;
+const tipAttrs = (title, sub) => `data-tip="${esc(title)}" data-tsub="${esc(sub)}"`;
+function tipShow(el) {
+  let t = $('#tip'); if (!t) { t = document.createElement('div'); t.id = 'tip'; t.className = 'tip'; t.setAttribute('role', 'tooltip'); document.body.appendChild(t); }
+  t.innerHTML = `<b>${esc(el.dataset.tip)}</b>${el.dataset.tsub ? `<span>${esc(el.dataset.tsub)}</span>` : ''}`; t.hidden = false;
+  const r = el.getBoundingClientRect(), w = t.offsetWidth, h = t.offsetHeight;
+  const x = Math.max(8, Math.min(window.innerWidth - w - 8, r.left + r.width / 2 - w / 2)), y = r.top - h - 8 < 8 ? r.bottom + 8 : r.top - h - 8;
+  t.style.left = x + 'px'; t.style.top = y + 'px'; tipEl = el;
+}
+const tipHide = () => { const t = $('#tip'); if (t) t.hidden = true; tipEl = null; };
+document.addEventListener('pointerover', e => { if (e.pointerType === 'touch') return; const el = e.target.closest('[data-tip]'); if (el) { if (el !== tipEl) tipShow(el); } else if (tipEl) tipHide(); });
+document.addEventListener('click', e => { const el = e.target.closest('[data-tip]'); if (el) { if (tipEl === el && matchMedia('(hover:none)').matches) tipHide(); else tipShow(el); } else if (tipEl) tipHide(); });
+window.addEventListener('scroll', () => tipEl && tipHide(), {passive: true});
+const minTxt = secs => secs < 60 ? 'under a minute' : mins(secs) + ' min';
+const segTip = (t, secs, title, ch) => tipAttrs(title || themeName(t), [ch, minTxt(secs)].filter(Boolean).join(' · '));
 function meter() {
   const d = day(today()), b = S.settings.budget * 60, range = Math.max(b, d.w);
   $('#mToday').textContent = mins(d.w); $('#mBudget').textContent = S.settings.budget;
-  $('#mScale').innerHTML = daySegments(today()).map(([t, secs, title]) => `<i style="width:${secs / range * 100}%;background:${themeColor(t)}" title="${esc(title || themeName(t))}: ${mins(secs)} min"></i>`).join('')
+  $('#mScale').innerHTML = daySegments(today()).map(([t, secs, title, ch]) => `<i style="width:${secs / range * 100}%;background:${themeColor(t)}" ${segTip(t, secs, title, ch)}></i>`).join('')
     + (d.w > b ? `<b class="ov" style="left:${b / range * 100}%;width:${(d.w - b) / range * 100}%"></b>` : '');
   $('#dateline').textContent = dayNow().toLocaleDateString('en-GB', {weekday: 'long', day: 'numeric', month: 'long'});
 }
@@ -880,6 +911,7 @@ document.addEventListener('wheel', e => { const f = e.target.closest && e.target
 window.addEventListener('resize', () => document.querySelectorAll('.filters').forEach(fEdges));
 function render() {
   if (!S) return;
+  tipHide();
   let v = location.hash.slice(1) || 'feed'; if (v === 'later') v = 'list'; if (v === 'discover' || v === 'picks') v = 'feed'; if (v === 'you') v = 'taste';
   const view = views[v] ? v : 'feed', tab = ['channels', 'keys', 'limits', 'updates', 'backups', 'schedule', 'colors'].includes(view) ? 'settings' : view === 'history' ? 'stats' : view;
   document.querySelectorAll('#nav a').forEach(a => a.toggleAttribute('aria-current', a.hash === '#' + tab));
@@ -924,8 +956,8 @@ function whyBox(last) {
   recent.forEach(h => { const k = h.ix !== undefined ? nearestWord(h.ix, h.iy) : h.intent; if (k) by[k] = (by[k] || 0) + h.secs; });
   const pts = S.history.filter(h => h.ix !== undefined && h.date >= dayOffset(29)), maxS = Math.max(1, ...pts.map(h => h.secs));
   if (!pts.length && !Object.keys(by).length) return '';
-  const dots = pts.map(h => { const r = 5 + 9 * Math.sqrt(h.secs / maxS); return `<b class="idot" style="left:${(h.ix + 1) * 50}%;top:${(1 - h.iy) * 50}%;width:${r * 2}px;height:${r * 2}px" title="${esc(h.title)} · ${mins(h.secs)} min"></b>`; }).join('');
-  return `<section class="box"><h4>Why you watched</h4><div class="whygrid">${pts.length ? `<div class="whypad">${intentPad(dots)}<p class="lede" style="margin:6px 0 0">Last 30 days; bigger dots are longer sessions.</p></div>` : ''}
+  const dots = pts.map(h => { const r = 5 + 9 * Math.sqrt(h.secs / maxS), t = videoTheme({vid: h.vid, channelId: cidOf(h), g: h.g}); return `<b class="idot" style="left:${(h.ix + 1) * 50}%;top:${(1 - h.iy) * 50}%;width:${r * 2}px;height:${r * 2}px;background:${t ? themeColor(t) : 'var(--unsorted)'}" ${tipAttrs(h.title, [h.channel, minTxt(h.secs)].filter(Boolean).join(' · '))}></b>`; }).join('');
+  return `<section class="box"><h4>Why you watched</h4><div class="whygrid">${pts.length ? `<div class="whypad">${intentPad(dots)}<p class="lede" style="margin:6px 0 0">Last 30 days; bigger dots are longer sessions, colors are themes.</p></div>` : ''}
    <div class="whylist">${Object.entries(by).sort((a, c) => c[1] - a[1]).map(([k, v]) => `<div class="chan"><span>${esc(k)}</span><span class="info">${mins(v)} min</span></div>`).join('')}</div></div></section>`;
 }
 // the theme a video belongs to, if the taste map knows it (a pick's micro-genre, or its channel)
@@ -1035,7 +1067,7 @@ window.addEventListener('hashchange', () => freshen(60e3));
 setInterval(() => { freshen(5 * 60e3); if (S && !P) meter(); }, 60e3); // the minute check also moves the bar to a new day after midnight
 
 /* ---------- events ---------- */
-document.addEventListener('input', e => { if (e.target.id === 'histQ') { histQ = e.target.value; histLimit = 200; const l = $('#histList'); if (l) l.innerHTML = histList(); } });
+document.addEventListener('input', e => { if (e.target.id === 'histQ') { histQ = e.target.value; histLimit = 200; const l = $('#histList'); if (l) l.innerHTML = histTab === 'skipped' ? skipHtml() : histList(); } });
 document.addEventListener('click', async e => {
   if (!e.target.closest('.more')) closeMenus();
   const bub = e.target.closest('#tmap .b'); if (bub) { const n = tmapNodes[+bub.dataset.i]; if (n) openGenre(n.id, true); return; }
@@ -1043,6 +1075,7 @@ document.addEventListener('click', async e => {
   const t = e.target.closest('button,a[data-act]'); if (!t) return; const ds = t.dataset;
   if (t.closest('.menu')) closeMenus();
   if (ds.gopen) { openGenre(ds.gopen, false, ds.gt); return; }
+  if (ds.gjump) { jumpGenre(ds.gjump); return; }
   if (ds.play) { e.preventDefault(); ask(ds.play); }
   else if (ds.go) { dlg.close(); play(ds.go); }
   else if (ds.vote) {
@@ -1090,6 +1123,7 @@ document.addEventListener('click', async e => {
   else if (ds.menu) { const m = t.parentElement, open = !m.classList.contains('open'); closeMenus(); m.classList.toggle('open', open); t.setAttribute('aria-expanded', open); }
   else if (ds.lv) { langF[ds.lv] = ds.lang || ''; try { localStorage.setItem('slowww.lang', JSON.stringify(langF)); } catch (e) {} render(); }
   else if (ds.share) shareVideo(ds.share);
+  else if (ds.htab) { histTab = ds.htab; render(); }
   else if (ds.histmore) { histLimit += 200; const l = $('#histList'); if (l) l.innerHTML = histList(); }
   else if (ds.rateopen) { rating = ds.rateopen; render(); }
   else if (ds.ratedone) { rating = ''; render(); }
@@ -1126,7 +1160,9 @@ document.addEventListener('click', async e => {
   else if (ds.keep) act('channelKeep', {id: ds.keep});
 });
 // timeline: tap a line to show its name (pointing at it does the same on a computer)
-document.addEventListener('click', e => { const g = e.target.closest('.tln'); document.querySelectorAll('.tln.on').forEach(x => { if (x !== g) x.classList.remove('on'); }); if (g) g.classList.toggle('on'); });
+document.addEventListener('click', e => { const g = e.target.closest('.tln'); document.querySelectorAll('.tln.on').forEach(x => { if (x !== g) x.classList.remove('on'); }); if (g) { g.classList.toggle('on'); jumpGenre(g.dataset.gid); } });
+// from the timeline or the History: open that micro-genre in the list above and scroll to it (if it still exists)
+function jumpGenre(id) { const g = id && S.taste.genres.find(x => x.id === id); if (!g) return; if (tOpen !== id) openGenre(id, true); else { const row = document.querySelector(`.trow[data-gopen="${CSS.escape(id)}"]`); if (row) row.scrollIntoView({behavior: 'smooth', block: 'center'}); } }
 // tapping the tab you're already on scrolls back to the top
 $('#nav').addEventListener('click', e => { const a = e.target.closest('a'); if (a && a.hash === (location.hash || '#feed')) { e.preventDefault(); window.scrollTo({top: 0, behavior: 'smooth'}); } });
 $('#pClose').onclick = () => P ? finish(false) : closePlayer();
