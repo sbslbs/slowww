@@ -286,7 +286,7 @@ button.icon svg.i{fill:none}
 .ipad .w{position:absolute;transform:translate(-50%,-50%);font-size:13px;color:var(--mute);white-space:nowrap;pointer-events:none;transition:color .15s}
 .ipad .w.on{color:var(--ink);font-weight:600}
 .idot{position:absolute;width:18px;height:18px;border-radius:50%;background:var(--hl);transform:translate(-50%,-50%);box-shadow:0 0 0 6px color-mix(in srgb,var(--hl) 22%,transparent);pointer-events:none}
-.ipad.mini .idot{box-shadow:0 0 0 1px var(--bg);opacity:.8;pointer-events:auto;cursor:default;border-radius:2px;transform:translate(-50%,-50%) rotate(45deg)} /* videos are diamonds */
+.ipad.mini .idot{box-shadow:0 0 0 1px var(--bg);opacity:.8;pointer-events:auto;cursor:default} /* each dot is a tap: where you put your reason before watching */
 .tip{position:fixed;z-index:60;max-width:260px;padding:7px 10px;border-radius:10px;background:var(--bg);color:var(--ink);border:1px solid var(--line);font-size:13px;line-height:1.3;pointer-events:none;box-shadow:0 12px 32px #0003} /* like the menus: light in light mode, dark in dark mode */.tip b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-weight:600}.tip span{display:block;color:var(--mute);margin-top:2px}
 .ipick{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:12px;flex-wrap:wrap}
 #iword{flex:1 1 100%}

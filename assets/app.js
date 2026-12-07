@@ -232,7 +232,7 @@ const lumOf = h => { const f = c => { c /= 255; return c <= .04045 ? c / 12.92 :
 const textOn = (...hex) => hex.every(h => 1.05 / (lumOf(h) + .05) >= 2.6) ? '#fff' : '#16171a';
 const themeCol = hex => hex; // themes already carry their colorway's color
 const genreCol = themeCol; // micro-genres share their theme's color and brightness
-// shapes: a circle is a micro-genre, a diamond is a channel or a video, both in the micro-genre's colors
+// shapes: a circle is a micro-genre, a diamond is a channel, both in the micro-genre's colors (the dots in Why you watched are taps, so they stay round)
 const chanMark = (g, thById) => { if (!g) return '<i class="cdia" style="background:var(--unsorted)"></i>'; const c = g.themes.map(t => genreCol(thById[t].color)); return `<i class="cdia" style="background:${c[1] ? `linear-gradient(45deg,${c[0]} 50%,${c[1]} 50%)` : c[0]}"></i>`; };
 const genreDot = (g, thById) => { const c = g.themes.map(t => genreCol(thById[t].color)); return `<i class="gdot" style="background:${c[1] ? `conic-gradient(${c[1]} 0 50%,${c[0]} 0 100%)` : c[0]}"></i>`; };
 let tmapNodes = [];
@@ -957,8 +957,8 @@ function whyBox(last) {
   recent.forEach(h => { const k = h.ix !== undefined ? nearestWord(h.ix, h.iy) : h.intent; if (k) by[k] = (by[k] || 0) + h.secs; });
   const pts = S.history.filter(h => h.ix !== undefined && h.date >= dayOffset(29)), maxS = Math.max(1, ...pts.map(h => h.secs));
   if (!pts.length && !Object.keys(by).length) return '';
-  const dots = pts.map(h => { const r = (5 + 9 * Math.sqrt(h.secs / maxS)) * .8, t = videoTheme({vid: h.vid, channelId: cidOf(h), g: h.g}); return `<b class="idot" style="left:${(h.ix + 1) * 50}%;top:${(1 - h.iy) * 50}%;width:${r * 2}px;height:${r * 2}px;background:${!t ? 'var(--unsorted)' : t.includes('+') ? `linear-gradient(45deg,${t.split('+').map(x => themeColor(x)).join(' 50%,')} 50%)` : themeColor(t)}" ${tipAttrs(h.title, [h.channel, minTxt(h.secs)].filter(Boolean).join(' · '))}></b>`; }).join('');
-  return `<section class="box"><h4>Why you watched</h4><div class="whygrid">${pts.length ? `<div class="whypad">${intentPad(dots)}<p class="lede" style="margin:6px 0 0">Last 30 days, one diamond per video; bigger ones are longer sessions, colors are themes.</p></div>` : ''}
+  const dots = pts.map(h => { const r = 5 + 9 * Math.sqrt(h.secs / maxS), t = videoTheme({vid: h.vid, channelId: cidOf(h), g: h.g}); return `<b class="idot" style="left:${(h.ix + 1) * 50}%;top:${(1 - h.iy) * 50}%;width:${r * 2}px;height:${r * 2}px;background:${!t ? 'var(--unsorted)' : t.includes('+') ? `linear-gradient(90deg,${t.split('+').map(x => themeColor(x)).join(' 50%,')} 50%)` : themeColor(t)}" ${tipAttrs(h.title, [h.channel, minTxt(h.secs)].filter(Boolean).join(' · '))}></b>`; }).join('');
+  return `<section class="box"><h4>Why you watched</h4><div class="whygrid">${pts.length ? `<div class="whypad">${intentPad(dots)}<p class="lede" style="margin:6px 0 0">Last 30 days; bigger dots are longer sessions, colors are themes.</p></div>` : ''}
    <div class="whylist">${Object.entries(by).sort((a, c) => c[1] - a[1]).map(([k, v]) => `<div class="chan"><span>${esc(k)}</span><span class="info">${mins(v)} min</span></div>`).join('')}</div></div></section>`;
 }
 // the theme a video belongs to, if the taste map knows it (a pick's micro-genre, or its channel)
