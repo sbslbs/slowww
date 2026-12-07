@@ -535,9 +535,8 @@ backups() {
 },
 history() {
   loadArchive();
-  const nSkip = skippedList('').length;
   return `<a href="#stats" class="back">← Stats</a><h2>Watch history</h2>
-   <div class="mode htabs" role="tablist"><button role="tab" data-htab="watched" aria-pressed="${histTab === 'watched'}">Watched</button><button role="tab" data-htab="skipped" aria-pressed="${histTab === 'skipped'}">Not interested${nSkip ? ` <small>${nSkip}</small>` : ''}</button></div>
+   <div class="mode htabs" role="tablist"><button role="tab" data-htab="watched" aria-pressed="${histTab === 'watched'}">Watched</button><button role="tab" data-htab="skipped" aria-pressed="${histTab === 'skipped'}">Not interested</button></div>
    <input type="search" id="histQ" class="histq" placeholder="Search titles and channels" value="${esc(histQ)}" autocomplete="off">
    <section class="recent" id="histList">${histTab === 'skipped' ? skipHtml() : histList()}</section>`;
 },

@@ -5,9 +5,9 @@ All notable changes to slowww. Versions follow `MAJOR.MINOR.PATCH`; while the ma
 ## 0.16.0 · 2026-12-07
 
 - Discover and Saved: a filter chip only shows when picking it, together with the filters already on, still leaves videos (language included)
-- Taste: an open micro-genre lists its channels
+- Taste: an open micro-genre lists its channels, one short line each
 - Taste evolution: tapping a genre in the timeline or in the History opens it in the list above and scrolls there
-- Stats: point at (or tap) a bar in the last 14 days, or at today's bar at the top, to see which video it was, its channel and minutes
+- Stats: point at (or tap) a bar in the last 14 days, or at today's bar at the top, to see which video it was, its channel and minutes, in a bubble that follows light or dark mode
 - Stats: most watched channels show their micro-genre's colored dot; the dots in Why you watched take their theme's color and show the video too
 - Watch history: a second tab, Not interested, with the videos you hid (and undo); it replaces the ratings list at the bottom of Taste
 
