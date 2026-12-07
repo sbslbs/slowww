@@ -384,7 +384,7 @@ button.icon svg.i{fill:none}
 .rpop{position:absolute;right:0;bottom:8px;z-index:5;display:flex;align-items:center;gap:6px;padding-left:10px;background:var(--bg);box-shadow:-14px 0 14px var(--bg)} /* covers the text under it, softly */
 .rw .rerate>svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round}
 .ract .more .menu{right:0;left:auto}
-.rw .rc .rmini,.rmini{flex:none;display:inline-grid;place-items:center;color:var(--mute);margin-left:4px}.rmini svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round}.rmini svg.two{width:16.3px}.rmini .front{fill:var(--bg)} /* your rating: a small grey thumb */
+.rw .rc .rmini,.rmini{flex:none;display:inline-grid;place-items:center;color:var(--mute);margin-left:-1px}.rmini svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round}.rmini svg.two{width:16.3px}.rmini .front{fill:var(--bg)} /* your rating: a small grey thumb */
 .rw .rplay{display:contents;text-align:left;cursor:pointer} /* the text lines are one button: tap to watch again */
 .rw .rt,.rw .rc,.rw .rs{display:block}.rw .rc{display:flex}
 .rw:has(.rplay:hover) .rt{text-decoration:underline;text-underline-offset:3px}
