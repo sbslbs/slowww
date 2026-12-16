@@ -2,6 +2,11 @@
 
 All notable changes to slowww. Versions follow `MAJOR.MINOR.PATCH`; while the major version is 0, anything can still change.
 
+## 0.16.1 · 2026-12-16
+
+- A video now counts as watched when you close it in its last 8 %, but at most its last 90 seconds (before: the last 8 %, which for an hour-long video was almost 5 minutes)
+- Closing a video in that stretch shows the same end screen as watching it to the end, with the question whether it was worth your time
+
 ## 0.16.0 · 2026-12-07
 
 - Discover and Saved: a filter chip only shows when picking it, together with the filters already on, still leaves videos (language included)
