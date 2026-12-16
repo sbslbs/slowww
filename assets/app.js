@@ -1058,7 +1058,7 @@ function finish(ended) {
   api('pos', done ? {vid: cur.vid, done: 1} : {vid: cur.vid, t: curPos()}).catch(() => {});
   if (done) { S.watched[cur.vid] = true; if (S.started) delete S.started[cur.vid]; } else S.pos[cur.vid] = curPos();
   try { P.destroy(); } catch (e) {} P = null; // remove the player before YouTube's end screen can show suggestions
-  if (ended) {
+  if (done) { // ran to the end, or closed in its last 8 %: the same end screen with the rating either way
     $('#stage').innerHTML = `<div class="done"><h2>Done.</h2>${budgetRead(Math.max(0, day(today()).w - sess), sess, videoTheme(cur))}
      <p class="dq">Was it worth your time?</p><div class="acts" style="margin-top:16px">${voteBtns(cur)}</div>
      <div class="acts" style="margin-top:22px"><button class="primary" data-act="close">Go back</button>${tryBtn(cur)}</div></div>`;

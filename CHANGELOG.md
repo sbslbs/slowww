@@ -2,6 +2,10 @@
 
 All notable changes to slowww. Versions follow `MAJOR.MINOR.PATCH`; while the major version is 0, anything can still change.
 
+## 0.16.1 · 2026-12-16
+
+- Closing a video in its last 8 % (where it already counts as watched) now shows the same end screen as watching it to the end, with the question whether it was worth your time
+
 ## 0.16.0 · 2026-12-07
 
 - Discover and Saved: a filter chip only shows when picking it, together with the filters already on, still leaves videos (language included)
