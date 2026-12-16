@@ -1052,13 +1052,14 @@ function tick() {
 function info() { $('#pInfo').textContent = `${cur.channel || ''} · this session ${clock(sess)} · today ${mins(day(today()).w)} / ${S.settings.budget} min`; }
 function finish(ended) {
   clearInterval(timer);
-  let pct = 0; try { const D = P.getDuration(); pct = D ? P.getCurrentTime() / D : 0; } catch (e) {}
-  const done = ended || pct > .92;
+  // watched: it ran to the end, or was closed in its last 8 %, but at most the last 90 seconds (a long video's credits don't count)
+  let left = Infinity, D = 0; try { D = P.getDuration(); left = D ? D - P.getCurrentTime() : Infinity; } catch (e) {}
+  const done = ended || left <= Math.min(D * .08, 90);
   flush();
   api('pos', done ? {vid: cur.vid, done: 1} : {vid: cur.vid, t: curPos()}).catch(() => {});
   if (done) { S.watched[cur.vid] = true; if (S.started) delete S.started[cur.vid]; } else S.pos[cur.vid] = curPos();
   try { P.destroy(); } catch (e) {} P = null; // remove the player before YouTube's end screen can show suggestions
-  if (done) { // ran to the end, or closed in its last 8 %: the same end screen with the rating either way
+  if (done) { // ran to the end, or closed just before it: the same end screen with the rating either way
     $('#stage').innerHTML = `<div class="done"><h2>Done.</h2>${budgetRead(Math.max(0, day(today()).w - sess), sess, videoTheme(cur))}
      <p class="dq">Was it worth your time?</p><div class="acts" style="margin-top:16px">${voteBtns(cur)}</div>
      <div class="acts" style="margin-top:22px"><button class="primary" data-act="close">Go back</button>${tryBtn(cur)}</div></div>`;
