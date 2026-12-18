@@ -58,6 +58,18 @@ try {
 
         'langFill' => (function () use ($state) { lang_backfill(); return $state(); })(), // videos from before 0.15 get their language without waiting for a channel check
 
+        // what they'd like from the next round: weights per micro-genre (more / normal / less, kept until changed) and a wish (used once)
+        'genreWeight' => (function () use ($in, $state) {
+            $id = (string)($in['id'] ?? ''); $w = max(-1, min(1, (int)($in['w'] ?? 0)));
+            mutate(function (array &$s) use ($id, $w) { if (!isset($s['taste']['genres'][$id])) throw new RuntimeException('Unknown micro-genre.'); if ($w) $s['taste']['genres'][$id]['w'] = $w; else unset($s['taste']['genres'][$id]['w']); });
+            return $state();
+        })(),
+        'wish' => (function () use ($in, $state) {
+            $t = str_clean($in['text'] ?? '', 500);
+            mutate(function (array &$s) use ($t) { $s['taste']['wish'] = $t; });
+            return $state();
+        })(),
+
         'refresh' => (function () use ($state) {
             $feed = refresh_feed(load_state());
             mutate(function (array &$s) use ($feed) { apply_feed($s, $feed); });
@@ -257,13 +269,15 @@ try {
             return $state() + ['msg' => $n ? 'Re-sorted: ' . $n . ' change' . ($n === 1 ? '' : 's') : 'Re-sorted: everything stays as it is'];
         })(),
 
-        'prompt' => (function () {
+        'prompt' => (function () use ($in) {
+            if (isset($in['wish'])) { $w = str_clean($in['wish'], 500); mutate(function (array &$s) use ($w) { $s['taste']['wish'] = $w; }); } // the wish as it is in the dialog right now
             [$prompt, $refs] = build_prompt(load_state());
             mutate(function (array &$x) use ($refs) { $x['taste']['refs'] = $refs; });
             return ['prompt' => $prompt];
         })(),
 
         'discoverRun', 'discoverManual' => (function () use ($a, $in, $state) {
+            if ($a === 'discoverRun' && isset($in['wish'])) { $w = str_clean($in['wish'], 500); mutate(function (array &$s) use ($w) { $s['taste']['wish'] = $w; }); }
             $n = run_round($a === 'discoverRun' ? null : (string)($in['reply'] ?? ''), $a === 'discoverRun' ? 'api' : 'manual');
             return $state() + ['msg' => "$n new picks"];
         })(),
