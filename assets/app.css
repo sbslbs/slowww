@@ -420,3 +420,9 @@ p.center{text-align:center;margin:18px 0}
 .lmore .lchip{width:35px;height:35px;padding:0;flex:none;display:inline-flex;align-items:center;justify-content:center;gap:6px} /* a perfect circle when no language is chosen */.lmore .lchip svg{width:18px;height:18px}.lmore .lchip[aria-pressed=true]{width:auto;padding:0 12px 0 9px}
 .frow{display:flex;gap:6px;align-items:flex-start;margin:4px 0 14px}.frow .filters{margin-top:0;margin-bottom:0;margin-left:0;flex:1;min-width:0}.lmore{flex:none}.frow .lmore .menu{left:0;right:auto;min-width:180px}.lmore .menu button.mi{justify-content:space-between}.lmore .menu .mi.cur{color:var(--hl)}.lmore .menu .mi .cnt{color:var(--mute);font-size:13px}
 .htabs{margin:2px 0 14px}
+
+/* New picks: your wishes */
+.wish h4{margin:18px 0 4px}.wish h4:first-child{margin-top:4px}.wish .wnote{margin:0 0 10px;color:var(--mute);font-size:13px;line-height:1.4}.wish textarea{width:100%;margin-bottom:6px}
+.wchips{display:flex;flex-wrap:wrap;gap:6px;max-height:212px;overflow:auto;padding:2px}.wchip{display:inline-flex;align-items:center;gap:7px;min-height:32px;font-size:13px}.wchip em{font-style:normal;font-size:12px;color:var(--mute)}.wchip em::before{content:'· '}
+.wchip[data-w="1"] em{color:inherit;opacity:.85}.wchip[data-w="-1"] span{color:var(--mute);text-decoration:line-through;text-decoration-color:color-mix(in srgb,var(--mute) 60%,transparent)}
+.hwish{color:var(--ink)}

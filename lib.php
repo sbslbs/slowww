@@ -2,7 +2,7 @@
 declare(strict_types=1);
 if (!defined('DL')) { http_response_code(404); exit; }
 
-const VERSION = '0.16.1';
+const VERSION = '0.17.0';
 const DEFAULT_REPO = '';   // e.g. 'yourname/slowww' — used when Settings → Updates is empty
 const DATA_DIR = __DIR__ . '/data';
 const STATE_FILE = DATA_DIR . '/state.php';
@@ -34,7 +34,7 @@ function defaults(): array {
         'intentWords' => INTENT_WORDS,
         'persona' => ['text' => '', 'at' => 0],
         'update' => ['checkedAt' => 0, 'latest' => null, 'log' => [], 'cleaned' => ''],
-        'taste' => ['themes' => [], 'genres' => [], 'videos' => [], 'refs' => [], 'resortRefs' => [], 'round' => 0, 'roundAt' => 0, 'log' => []],
+        'taste' => ['themes' => [], 'genres' => [], 'videos' => [], 'refs' => [], 'resortRefs' => [], 'round' => 0, 'roundAt' => 0, 'log' => [], 'wish' => ''],
     ];
 }
 
@@ -399,6 +399,7 @@ function build_prompt(array $s): array {
     $L[] = "You help one person use YouTube deliberately. They follow a small, hand-picked list of channels, avoid Shorts and algorithmic feeds, and get a few well-chosen picks each week from channels they don't follow yet. You maintain a lasting register of their interests: broad themes, and specific micro-genres inside them (like Spotify's micro-genres, e.g. \"vintage synth repair\" or \"alpine trail building\"). The register is refined over time, never rewritten.";
     $L[] = 'Today: ' . date('l, j F Y') . ' · round ' . ($T['round'] + 1);
     if ($s['settings']['interests'] !== '') { $L[] = "\n## In their own words (counts more than anything inferred)"; $L[] = $s['settings']['interests']; }
+    if (($T['wish'] ?? '') !== '') { $L[] = "\n## Their wish for this round (serve it first: give it at least two searches; if it's an interest the register doesn't have yet, start a micro-genre for it, or a seed if you're unsure)"; $L[] = $T['wish']; }
 
     $L[] = "\n## Register: themes";
     if (!$T['themes']) $L[] = '(empty, create the first themes)';
@@ -409,7 +410,8 @@ function build_prompt(array $s): array {
         $qs = array_map(fn($q) => '"' . $q['q'] . '"' . (($q['up'] + $q['down']) ? " ({$q['up']} up/{$q['down']} down)" : ''), $g['queries']);
         $L[] = "- {$g['id']}: {$g['label']} [" . implode(', ', $g['themes']) . "] · {$g['status']} · strength {$g['strength']} · since {$g['since']}"
             . ($g['channels'] ? ' · channels: ' . implode(', ', array_slice($g['channels'], 0, 5)) : '') . ($qs ? ' · searches: ' . implode(', ', $qs) : '')
-            . (!empty($g['hidden']) ? ' · HIDDEN BY THEM: never suggest' : '') . (!empty($g['locked']) ? ' · name set by them, keep it' : '');
+            . (!empty($g['hidden']) ? ' · HIDDEN BY THEM: never suggest' : '') . (!empty($g['locked']) ? ' · name set by them, keep it' : '')
+            . (($g['w'] ?? 0) > 0 ? ' · MORE, set by them: about twice its usual share of searches' : (($g['w'] ?? 0) < 0 ? ' · LESS, set by them: one search at most, often none' : ''));
     }
 
     $seeds = array_filter($T['genres'], fn($g) => !empty($g['seed']) && $g['status'] !== 'archived');
@@ -698,6 +700,7 @@ function apply_taste(array &$s, array $plan, bool $resort = false): array {
     foreach ($T['genres'] as &$g) { if (!empty($g['touched'])) { $g['rounds']++; $g['last'] = $now; } unset($g['touched']); } unset($g);
     if (count($T['videos']) > 3000) $T['videos'] = array_slice($T['videos'], -2500, null, true);
     $T['round']++; $T['roundAt'] = $now; $T['refs'] = [];
+    if (($T['wish'] ?? '') !== '') { $log['wish'] = $T['wish']; $T['wish'] = ''; } // used once: the History shows what was asked for
     array_unshift($T['log'], ['at' => $now, 'round' => $T['round']] + $log); // the whole log is kept: it's the timeline of your taste
     return $plan['queries'];
 }
@@ -790,7 +793,7 @@ function taste_view(array $s): array {
                  'channels' => array_values($g['ch']), 'cids' => array_keys($g['ch']), 'vids' => array_values($g['vids']), 'nc' => count($g['ch']), 'nv' => count($g['vids']),
                  'queries' => array_map(fn($q) => ['q' => $q, 'up' => $sc[$q][0] ?? 0, 'down' => $sc[$q][1] ?? 0], $g['queries']),
                  'trend' => $r > $p * 1.25 + 5 ? 'rising' : ($p > 5 && $r < $p * 0.6 ? 'fading' : 'steady'),
-                 'locked' => !empty($g['locked']), 'hidden' => !empty($g['hidden'])];
+                 'locked' => !empty($g['locked']), 'hidden' => !empty($g['hidden']), 'w' => max(-1, min(1, (int)($g['w'] ?? 0)))];
         if (!$item['themes']) continue;
         if ($item['hidden']) { $item['status'] = 'hidden'; $item['strength'] = 1; $hidden[] = $item; continue; }
         $max = max($max, $score); $out[] = $item;
@@ -805,7 +808,7 @@ function taste_view(array $s): array {
     usort($out, fn($a, $b) => strcmp($a['id'], $b['id']));
     $pal = palette($s)['colors'];
     return ['themes' => array_values(array_map(fn($t) => ['id' => $t['id'], 'label' => $t['label'], 'ci' => (int)($t['ci'] ?? 0), 'color' => $pal[(int)($t['ci'] ?? 0) % count($pal)]], $T['themes'])), 'genres' => $out, 'hidden' => $hidden,
-            'round' => $T['round'], 'roundAt' => $T['roundAt'], 'log' => $T['log'], 'seeds' => $seeds, 'timeline' => taste_timeline($T),
+            'round' => $T['round'], 'roundAt' => $T['roundAt'], 'log' => $T['log'], 'seeds' => $seeds, 'timeline' => taste_timeline($T), 'wish' => (string)($T['wish'] ?? ''),
             'resort' => current(array_filter($T['log'], fn($l) => ($l['kind'] ?? '') === 'resort')) ?: null];
 }
 

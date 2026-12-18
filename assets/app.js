@@ -352,7 +352,7 @@ let tOpen = '', tOpenT = ''; // the micro-genre whose details are open in the li
 // an open micro-genre: when it started and how it's going, then its channels
 function genreDetail(n) {
   const chans = [...(n.channels || [])].sort((a, b) => a.localeCompare(b, undefined, {sensitivity: 'base'})), mark = chanMark(n, Object.fromEntries(S.taste.themes.map(t => [t.id, t])));
-  return `<div class="tdetail"><p>${n.status === 'new' ? 'new' : 'since ' + esc(n.since)} · ${n.nc} channel${n.nc === 1 ? '' : 's'} · ${esc(n.status === 'dormant' ? 'dormant' : n.trend)}</p>${chans.length ? `<ul class="tchans">${chans.map(c => `<li title="${esc(c)}">${mark}<span>${esc(c)}</span></li>`).join('')}</ul>` : ''}</div>`;
+  return `<div class="tdetail"><p>${n.status === 'new' ? 'new' : 'since ' + esc(n.since)} · ${n.nc} channel${n.nc === 1 ? '' : 's'} · ${esc(n.status === 'dormant' ? 'dormant' : n.trend)}${n.w ? ` · you asked for ${wLabel[n.w]}` : ''}</p>${chans.length ? `<ul class="tchans">${chans.map(c => `<li title="${esc(c)}">${mark}<span>${esc(c)}</span></li>`).join('')}</ul>` : ''}</div>`;
 }
 function tasteList() {
   const T = S.taste, thById = Object.fromEntries(T.themes.map(t => [t.id, t]));
@@ -643,6 +643,7 @@ function changeEntry(l) {
   const tdot = m => { if (m.kind === 'v') return ''; const g = gsOf(m.tg, m.to)[0]; return `<i class="cdia" style="background:${diaBg(g ? g.themes.slice(0, 2).join('+') : '')}"></i>`; };
   lst('moved', moved.map(m => `<div class="mvr"><span class="mvt" title="${esc(m.t)}">${tdot(m)}${esc(m.t)}</span><span class="mvc">${fromTo(gsOf(m.fg, m.from), gsOf(m.tg, m.to))}</span></div>`));
   lst('loose fit', (l.loose || []).map(m => `<div class="mvr"><span class="mvt" title="${esc(m.t)}">${esc(m.t)}</span><span class="mvc">${chips(m.g)}</span></div>`));
+  if (l.wish) rows.push(`<span class="hk gs">your wish</span><span class="hv gs"><span class="hwish">${esc(l.wish)}</span></span>`);
   addAll('seed', (l.seeds || []).map((x, i) => chip(ng(x, at('seeds', i))))); addAll('grown', (l.promoted || []).map((x, i) => chip(ng(x, at('promoted', i)))));
   return `<div class="tlev"><p class="tlh"><b>${l.kind === 'resort' ? 'Re-sort' : 'Round ' + l.round}</b> · ${d}</p>${rows.length ? `<div class="hrows">${rows.join('')}</div>` : '<p class="hnone">No changes</p>'}</div>`;
 }
@@ -660,6 +661,17 @@ function openResort() {
      : `<p>Without a Claude API key, you run the re-sort in a Claude chat. It takes a minute.</p>${manual}`}`;
   if (!dlg.open) dlg.showModal();
 }
+// what you'd like from the next round: more or less of a micro-genre (kept until you change it) and a wish in your own words (used once)
+const W_NEXT = {0: 1, 1: -1, '-1': 0}, wLabel = {1: 'more', '-1': 'less'};
+function wishBox() {
+  const thById = Object.fromEntries(S.taste.themes.map(t => [t.id, t])), order = Object.fromEntries(S.taste.themes.map((t, i) => [t.id, i]));
+  const gs = S.taste.genres.filter(g => g.status !== 'hidden').sort((a, b) => (order[a.themes[0]] ?? 99) - (order[b.themes[0]] ?? 99) || a.label.localeCompare(b.label));
+  const chip = g => `<button class="chip wchip" data-gw="${esc(g.id)}" data-w="${g.w || 0}" aria-pressed="${g.w === 1}" title="Tap for more, again for less, a third time for as usual">${genreDot(g, thById)}<span>${esc(g.label)}</span>${g.w ? `<em>${wLabel[g.w]}</em>` : ''}</button>`;
+  return `<div class="wish"><h4>More or less of a micro-genre</h4><p class="wnote">Tap once for more, again for less, a third time for as usual. It stays until you change it.</p>
+   <div class="wchips">${gs.map(chip).join('')}</div>
+   <h4>Anything else you'd like?</h4><textarea id="wish" rows="2" maxlength="500" placeholder="e.g. bread baking from scratch, Japanese architecture">${esc(S.taste.wish || '')}</textarea>
+   <p class="wnote">Used once, in the next round (the weekly one too), and kept in the History. Something new can grow into a micro-genre of its own.</p></div>`;
+}
 function openPicks() {
   const run = busy.discoverRun || busy.discoverManual;
   const manual = `<ol class="guide">
@@ -668,6 +680,7 @@ function openPicks() {
      <li>Paste Claude's whole reply here:<textarea id="reply" rows="5" placeholder='{"persona": "…", "queries": […]}' style="margin-top:8px"></textarea>
       <div class="acts" style="justify-content:flex-start"><button class="primary" data-act="discoverManual">Make picks</button></div></li></ol>`;
   $('#dlgBody').innerHTML = `<div class="dlghead"><h3>New picks</h3><button class="ghost icon" data-act="cancel" aria-label="Close">${closeSvg}</button></div>
+   ${run ? '' : wishBox()}
    ${run ? '<p><span class="busy"></span>A round is already running.</p>' : has('claude')
      ? `<p>Claude updates your taste map from what you've watched and rated, then searches YouTube for new picks. Takes about 30 seconds and happens weekly on its own.</p><div class="acts" style="justify-content:flex-start"><button class="primary" data-act="discoverRun">Make new picks</button></div><details><summary>Or do it by hand</summary>${manual}</details>`
      : `<p>Without a Claude API key, you run the round in a Claude chat. It takes a minute.</p>${manual}`}`;
@@ -1090,6 +1103,7 @@ window.addEventListener('hashchange', () => freshen(60e3));
 setInterval(() => { freshen(5 * 60e3); if (S && !P) meter(); }, 60e3); // the minute check also moves the bar to a new day after midnight
 
 /* ---------- events ---------- */
+document.addEventListener('change', e => { if (e.target.id === 'wish' && e.target.value !== (S.taste.wish || '')) { S.taste.wish = e.target.value; act('wish', {text: e.target.value}, {quiet: true, noRender: true}); } });
 document.addEventListener('input', e => { if (e.target.id === 'histQ') { histQ = e.target.value; histLimit = 200; const l = $('#histList'); if (l) l.innerHTML = histTab === 'skipped' ? skipHtml() : histList(); } });
 document.addEventListener('click', async e => {
   if (!e.target.closest('.more')) closeMenus();
@@ -1123,7 +1137,12 @@ document.addEventListener('click', async e => {
   else if (ds.act === 'refresh') act('refresh');
   else if (ds.mode) { S.settings.appearance = ds.mode; if (ds.mode === 'auto') delete document.documentElement.dataset.mode; else document.documentElement.dataset.mode = ds.mode; act('settings', {settings: {appearance: ds.mode}}); }
   else if (ds.act === 'moreToday') { try { localStorage.setItem(moreKey, today()); } catch {} render(); }
-  else if (ds.act === 'discoverRun') { dlg.close(); location.hash = 'feed'; fSrc = ''; act('discoverRun'); }
+  else if (ds.gw) { // more → less → as usual
+    const g = S.taste.genres.find(x => x.id === ds.gw); if (!g) return; g.w = W_NEXT[g.w || 0];
+    t.dataset.w = g.w; t.setAttribute('aria-pressed', g.w === 1); const em = t.querySelector('em'); if (em) em.remove(); if (g.w) t.insertAdjacentHTML('beforeend', `<em>${wLabel[g.w]}</em>`);
+    act('genreWeight', {id: g.id, w: g.w}, {quiet: true, noRender: true});
+  }
+  else if (ds.act === 'discoverRun') { const w = $('#wish'); const wish = w ? w.value : undefined; if (w) S.taste.wish = wish; dlg.close(); location.hash = 'feed'; fSrc = ''; act('discoverRun', wish === undefined ? {} : {wish}); }
   else if (ds.act === 'picksDialog') openPicks();
   else if (ds.act === 'resortDialog') openResort();
   else if (ds.act === 'resort') { if (has('claude')) { dlg.close(); location.hash = 'taste'; toast('Re-sorting your genres…'); act('resortRun'); } else openResort(); }
@@ -1136,7 +1155,7 @@ document.addEventListener('click', async e => {
   else if (ds.act === 'addLater') openAddLater();
   else if (ds.act === 'prompt') {
     t.textContent = 'Preparing…';
-    try { promptText = (await api('prompt')).prompt; await navigator.clipboard.writeText(promptText); t.textContent = 'Copied'; toast('Prompt copied. Paste it into a chat with Claude.'); }
+    try { const w = $('#wish'); if (w) S.taste.wish = w.value; promptText = (await api('prompt', w ? {wish: w.value} : {})).prompt; await navigator.clipboard.writeText(promptText); t.textContent = 'Copied'; toast('Prompt copied. Paste it into a chat with Claude.'); }
     catch (err) { t.textContent = 'Copy prompt'; toast('Copying failed. Try again, or allow clipboard access.'); }
   }
   else if (ds.act === 'discoverManual') { const r = $('#reply').value.trim(); if (!r) { toast('Paste Claude\'s reply first'); return; } dlg.close(); location.hash = 'feed'; fSrc = ''; const j = await act('discoverManual', {reply: r}); if (j) promptText = ''; }
