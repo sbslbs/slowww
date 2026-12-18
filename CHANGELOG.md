@@ -2,10 +2,14 @@
 
 All notable changes to slowww. Versions follow `MAJOR.MINOR.PATCH`; while the major version is 0, anything can still change.
 
+## 0.17.1 · 2026-12-18
+
+- History: a round no longer repeats the wish you wrote for it
+
 ## 0.17.0 · 2026-12-18
 
 - New picks: tap a micro-genre for more of it, again for less, a third time for as usual. It stays until you change it, and the weekly round follows it too
-- New picks: a field for anything else you'd like. Claude serves it first in the next round and can start a new micro-genre from it; it's used once and shown in the History as your wish
+- New picks: a field for anything else you'd like. Claude serves it first in the next round and can start a new micro-genre from it; it's used once
 - Taste: an open micro-genre says when you asked for more or less of it
 
 ## 0.16.1 · 2026-12-16
