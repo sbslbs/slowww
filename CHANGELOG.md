@@ -2,6 +2,11 @@
 
 All notable changes to slowww. Versions follow `MAJOR.MINOR.PATCH`; while the major version is 0, anything can still change.
 
+## 0.18.0 · 2026-12-18
+
+- Taste and Discover: next to when you last made picks or re-sorted, a word says whether it's worth doing now: not needed yet, could help, or recommended. The Claude button gets a small dot when something is recommended
+- The New picks and Re-sort dialogs say why: for picks, a week since the last round; for a re-sort, rounds since the last one, new micro-genres, channels not sorted yet or seeds waiting
+
 ## 0.17.1 · 2026-12-18
 
 - History: a round no longer repeats the wish you wrote for it
