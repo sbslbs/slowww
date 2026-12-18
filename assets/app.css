@@ -425,4 +425,3 @@ p.center{text-align:center;margin:18px 0}
 .wish h4{margin:18px 0 4px}.wish h4:first-child{margin-top:4px}.wish .wnote{margin:0 0 10px;color:var(--mute);font-size:13px;line-height:1.4}.wish textarea{width:100%;margin-bottom:6px}
 .wchips{display:flex;flex-wrap:wrap;gap:6px;max-height:212px;overflow:auto;padding:2px}.wchip{display:inline-flex;align-items:center;gap:7px;min-height:32px;font-size:13px}.wchip em{font-style:normal;font-size:12px;color:var(--mute)}.wchip em::before{content:'· '}
 .wchip[data-w="1"] em{color:inherit;opacity:.85}.wchip[data-w="-1"] span{color:var(--mute);text-decoration:line-through;text-decoration-color:color-mix(in srgb,var(--mute) 60%,transparent)}
-.hwish{color:var(--ink)}

@@ -643,7 +643,6 @@ function changeEntry(l) {
   const tdot = m => { if (m.kind === 'v') return ''; const g = gsOf(m.tg, m.to)[0]; return `<i class="cdia" style="background:${diaBg(g ? g.themes.slice(0, 2).join('+') : '')}"></i>`; };
   lst('moved', moved.map(m => `<div class="mvr"><span class="mvt" title="${esc(m.t)}">${tdot(m)}${esc(m.t)}</span><span class="mvc">${fromTo(gsOf(m.fg, m.from), gsOf(m.tg, m.to))}</span></div>`));
   lst('loose fit', (l.loose || []).map(m => `<div class="mvr"><span class="mvt" title="${esc(m.t)}">${esc(m.t)}</span><span class="mvc">${chips(m.g)}</span></div>`));
-  if (l.wish) rows.push(`<span class="hk gs">your wish</span><span class="hv gs"><span class="hwish">${esc(l.wish)}</span></span>`);
   addAll('seed', (l.seeds || []).map((x, i) => chip(ng(x, at('seeds', i))))); addAll('grown', (l.promoted || []).map((x, i) => chip(ng(x, at('promoted', i)))));
   return `<div class="tlev"><p class="tlh"><b>${l.kind === 'resort' ? 'Re-sort' : 'Round ' + l.round}</b> · ${d}</p>${rows.length ? `<div class="hrows">${rows.join('')}</div>` : '<p class="hnone">No changes</p>'}</div>`;
 }
