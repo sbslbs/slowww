@@ -387,7 +387,7 @@ feed() {
   const head = `<div class="headrow"><h2>Discover</h2><div class="tools">
     <button class="iconbtn" data-act="searchToggle" title="Search for a video" aria-label="Search for a video" aria-expanded="${searchOpen}">${ico(I.search)}</button>
     <div class="more"><button class="iconbtn" data-menu="1" aria-haspopup="true" aria-expanded="false" title="Refresh" aria-label="Refresh" ${working ? 'disabled' : ''}>${working ? '<span class="busy"></span>' : ico(I.refresh)}</button>
-     <div class="menu stack" role="menu"><button role="menuitem" data-act="refresh">Check your channels<span>checked ${sinceS(S.feed.at)}</span></button><button role="menuitem" data-act="picksDialog">New picks from Claude<span>${d.at ? 'last round ' + sinceS(d.at) : 'no picks yet'}</span></button></div></div></div></div>`;
+     <div class="menu stack" role="menu"><button role="menuitem" data-act="refresh">Check your channels<span>checked ${sinceS(S.feed.at)}</span></button><button role="menuitem" data-act="picksDialog">New picks from Claude<span>${d.at ? 'last round ' + sinceS(d.at) + ' · ' : ''}${needTag(picksNeed(), has('claude'))}</span></button></div></div></div></div>`;
   const search = searchOpen ? `<form id="searchForm" class="row two searchrow"><input name="q" type="search" enterkeyhint="search" placeholder="Search for a specific video" value="${esc(searchQ)}" aria-label="Search for a specific video"><button class="primary" ${busy.search ? 'disabled' : ''}>${busy.search ? '<span class="busy"></span>' : 'Search'}</button></form>` : '';
   if (found) return `${head}${search}<div class="bar" style="justify-content:space-between;margin:6px 0 10px"><h4 style="margin:0">${found.length} result${found.length === 1 ? '' : 's'} for “${esc(searchQ)}”</h4><button class="ghost" data-act="searchClose">Back to Discover</button></div>
     <div class="list">${found.filter(visible).map(v => card(v, discoverActs(v, 'search'))).join('') || '<div class="empty"><b>Nothing found</b>Try other words.</div>'}</div>`;
@@ -426,9 +426,9 @@ taste() {
   Object.values(S.votes || {}).forEach(v => { if (v.q && (v.v >= 1 || v.v < 0)) { sc[v.q] = sc[v.q] || [0, 0]; sc[v.q][v.v > 0 ? 0 : 1]++; } });
   const gById = Object.fromEntries(T.genres.map(g => [g.id, g])), thById = Object.fromEntries(T.themes.map(t => [t.id, t]));
   const qs = S.discover.queries || [];
-  const crun = busy.discoverRun || busy.discoverManual || busy.resortRun || busy.resortManual, lastRs = Math.max(0, ...(T.log || []).filter(l => l.kind === 'resort').map(l => l.at || 0));
-  return `<div class="headrow"><h2>Taste</h2><div class="tools"><div class="more"><button class="iconbtn" data-menu="1" aria-haspopup="true" aria-expanded="false" title="Claude" aria-label="Claude: new picks or re-sort my genres" ${crun ? 'disabled' : ''}>${crun ? '<span class="busy"></span>' : ico(I.refresh)}</button>
-   <div class="menu stack" role="menu"><button role="menuitem" data-act="picksDialog">New picks from Claude<span>${S.discover.at ? 'last round ' + sinceS(S.discover.at) : 'no picks yet'}</span></button>${T.genres.length ? `<button role="menuitem" data-act="resortDialog">Re-sort my genres<span>${lastRs ? 'last re-sort ' + sinceS(lastRs) : 'not re-sorted yet'}</span></button>` : ''}</div></div></div></div>
+  const crun = busy.discoverRun || busy.discoverManual || busy.resortRun || busy.resortManual, lastRs = Math.max(0, ...(T.log || []).filter(l => l.kind === 'resort').map(l => l.at || 0)), pn = picksNeed(), rn = resortNeed();
+  return `<div class="headrow"><h2>Taste</h2><div class="tools"><div class="more"><button class="iconbtn${!crun && (pn.lvl === 2 || rn.lvl === 2) ? ' due' : ''}" data-menu="1" aria-haspopup="true" aria-expanded="false" title="Claude" aria-label="Claude: new picks or re-sort my genres" ${crun ? 'disabled' : ''}>${crun ? '<span class="busy"></span>' : ico(I.refresh)}</button>
+   <div class="menu stack" role="menu"><button role="menuitem" data-act="picksDialog">New picks from Claude<span>${S.discover.at ? 'last round ' + sinceS(S.discover.at) + ' · ' : ''}${needTag(pn, has('claude'))}</span></button>${T.genres.length ? `<button role="menuitem" data-act="resortDialog">Re-sort my genres<span>${lastRs ? 'last re-sort ' + sinceS(lastRs) : 'not re-sorted yet'} · ${needTag(rn)}</span></button>` : ''}</div></div></div></div>
   ${T.genres.length ? `<div class="tgrid"><div class="tmap"><svg id="tmap" role="img" aria-label="Map of your themes and micro-genres"></svg></div>
    <div id="tlist" class="tlist">${tasteList()}</div></div>`
    : `<div class="empty"><b>Your taste map starts with the first round</b>Tap refresh to let Claude sort what you watch into themes and micro-genres.</div>`}
@@ -646,9 +646,28 @@ function changeEntry(l) {
   addAll('seed', (l.seeds || []).map((x, i) => chip(ng(x, at('seeds', i))))); addAll('grown', (l.promoted || []).map((x, i) => chip(ng(x, at('promoted', i)))));
   return `<div class="tlev"><p class="tlh"><b>${l.kind === 'resort' ? 'Re-sort' : 'Round ' + l.round}</b> · ${d}</p>${rows.length ? `<div class="hrows">${rows.join('')}</div>` : '<p class="hnone">No changes</p>'}</div>`;
 }
+// is a new round or a re-sort worth it right now? A word next to "last …": not needed yet / could help / recommended, and why
+function picksNeed() {
+  const d = (Date.now() / 1000 - (S.discover.at || 0)) / 86400;
+  if (!S.discover.at || d >= 7) return {lvl: 2, why: [S.discover.at ? 'a week or more since the last round' : 'no picks yet']};
+  return {lvl: 0, why: [], next: Math.max(1, Math.ceil(7 - d))};
+}
+function resortNeed() {
+  const T = S.taste, log = T.log || [], last = Math.max(0, ...log.filter(l => l.kind === 'resort').map(l => l.at || 0));
+  const rounds = log.filter(l => l.kind !== 'resort' && (l.at || 0) > last), newG = rounds.reduce((n, l) => n + (l.new || []).length, 0);
+  const sorted = new Set(T.genres.flatMap(g => g.cids || [])), newcomers = S.channels.filter(c => !sorted.has(c.id)).length, seeds = (T.seeds || []).length;
+  const days = last ? (Date.now() / 1000 - last) / 86400 : 999;
+  const why = [rounds.length && `${rounds.length} round${rounds.length === 1 ? '' : 's'} since the last re-sort`, newG && `${newG} new micro-genre${newG === 1 ? '' : 's'}`,
+    newcomers && `${newcomers} channel${newcomers === 1 ? '' : 's'} not sorted yet`, seeds >= 3 && `${seeds} seeds waiting`].filter(Boolean);
+  const lvl = !T.genres.length ? 0 : rounds.length >= 3 || newcomers >= 5 || newG >= 4 || (days >= 30 && rounds.length) || (!last && rounds.length >= 2) ? 2 : why.length ? 1 : 0;
+  return {lvl, why};
+}
+const NEED = ['not needed yet', 'could help', 'recommended'];
+const needTag = (n, auto) => `<b class="need n${n.lvl}">${n.lvl === 0 && auto && n.next ? `automatic in ${n.next} d` : NEED[n.lvl]}</b>`;
 function openResort() {
   const rrun = busy.resortRun || busy.resortManual, seeds = S.taste.seeds || [];
-  const about = `<p>Claude looks at everything sorted so far and moves what fits better elsewhere (up to 30 at a time), and renames, merges or splits micro-genres where it helps. What changed shows under Taste evolution → History.${seeds.length ? ` ${seeds.length} seed${seeds.length === 1 ? ' is' : 's are'} waiting for a second video: ${seeds.map(g => esc(g.label)).join(', ')}.` : ''}</p>`;
+  const need = resortNeed(), needP = `<p class="needp"><b class="need n${need.lvl}">${NEED[need.lvl][0].toUpperCase() + NEED[need.lvl].slice(1)}</b>${need.why.length ? ': ' + need.why.join(', ') + '.' : ': nothing new since the last re-sort.'}</p>`;
+  const about = `${needP}<p>Claude looks at everything sorted so far and moves what fits better elsewhere (up to 30 at a time), and renames, merges or splits micro-genres where it helps. What changed shows under Taste evolution → History.${seeds.length ? ` ${seeds.length} seed${seeds.length === 1 ? ' is' : 's are'} waiting for a second video: ${seeds.map(g => esc(g.label)).join(', ')}.` : ''}</p>`;
   const manual = `<ol class="guide">
      <li><button data-act="resortPrompt">${resortText ? 'Copy prompt again' : 'Copy prompt'}</button> It holds your micro-genres and what's in them.</li>
      <li>Paste it into a new chat with Claude.</li>
@@ -679,7 +698,7 @@ function openPicks() {
      <li>Paste Claude's whole reply here:<textarea id="reply" rows="5" placeholder='{"persona": "…", "queries": […]}' style="margin-top:8px"></textarea>
       <div class="acts" style="justify-content:flex-start"><button class="primary" data-act="discoverManual">Make picks</button></div></li></ol>`;
   $('#dlgBody').innerHTML = `<div class="dlghead"><h3>New picks</h3><button class="ghost icon" data-act="cancel" aria-label="Close">${closeSvg}</button></div>
-   ${run ? '' : wishBox()}
+   ${run ? '' : (n => `<p class="needp"><b class="need n${n.lvl}">${n.lvl ? 'Recommended' : has('claude') ? 'Not needed yet' : 'Not needed yet'}</b>: ${n.lvl ? n.why.join(', ') + '.' : `the last round was ${sinceS(S.discover.at)}${has('claude') ? `, the next one runs on its own in ${n.next} d` : ''}.`}</p>`)(picksNeed()) + wishBox()}
    ${run ? '<p><span class="busy"></span>A round is already running.</p>' : has('claude')
      ? `<p>Claude updates your taste map from what you've watched and rated, then searches YouTube for new picks. Takes about 30 seconds and happens weekly on its own.</p><div class="acts" style="justify-content:flex-start"><button class="primary" data-act="discoverRun">Make new picks</button></div><details><summary>Or do it by hand</summary>${manual}</details>`
      : `<p>Without a Claude API key, you run the round in a Claude chat. It takes a minute.</p>${manual}`}`;
