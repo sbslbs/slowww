@@ -50,6 +50,7 @@ $mode = in_array($s['settings']['appearance'] ?? '', ['light', 'dark'], true) ? 
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="theme-color" content="#121314">
 <meta name="description" content="A calmer video feed.">
+<meta name="robots" content="noindex, nofollow, noarchive, nosnippet, noimageindex, noai, noimageai">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black">

@@ -1,8 +1,10 @@
 <?php
 declare(strict_types=1);
 if (!defined('DL')) { http_response_code(404); exit; }
+// A private app: ask search engines and AI crawlers to stay out (robots.txt says the same)
+if (PHP_SAPI !== 'cli' && !headers_sent()) header('X-Robots-Tag: noindex, nofollow, noarchive, nosnippet, noimageindex, noai, noimageai');
 
-const VERSION = '0.18.0';
+const VERSION = '0.18.1';
 const DEFAULT_REPO = '';   // e.g. 'yourname/slowww' — used when Settings → Updates is empty
 const DATA_DIR = __DIR__ . '/data';
 const STATE_FILE = DATA_DIR . '/state.php';

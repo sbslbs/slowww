@@ -2,6 +2,10 @@
 
 All notable changes to slowww. Versions follow `MAJOR.MINOR.PATCH`; while the major version is 0, anything can still change.
 
+## 0.18.1 · 2026-12-19
+
+- Asks search engines and AI crawlers to stay out: a robots.txt that disallows everything (AI crawlers named one by one), a robots meta tag on the page and an X-Robots-Tag header on every reply
+
 ## 0.18.0 · 2026-12-18
 
 - Taste and Discover: next to when you last made picks or re-sorted, a word says whether it's worth doing now: not needed yet, could help, or recommended. The Claude button gets a small dot when something is recommended
