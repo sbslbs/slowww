@@ -2,6 +2,11 @@
 
 All notable changes to slowww. Versions follow `MAJOR.MINOR.PATCH`; while the major version is 0, anything can still change.
 
+## 0.19.0 · 2026-12-28
+
+- No more nudging at the daily budget: Discover keeps showing its list instead of "That's it for today", and the Watch button no longer turns into "Watch anyway". The budget bar still shows the time over, and "Pause video at budget" stays as an option
+- Continue watching: stopping a saved video now says "Back in Saved", and the ⋯ menu of a saved video has "Stop and remove" to drop it from Continue watching and Saved at once
+
 ## 0.18.1 · 2026-12-19
 
 - Asks search engines and AI crawlers to stay out: a robots.txt that disallows everything (AI crawlers named one by one), a robots meta tag on the page and an X-Robots-Tag header on every reply

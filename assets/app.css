@@ -80,7 +80,6 @@ h2{font-stretch:115%;font-size:26px;line-height:1.1;margin:0 0 6px}
 .empty{padding:36px 24px;border:1px dashed var(--line);border-radius:12px;text-align:center;color:var(--mute)}
 .empty b{display:block;color:var(--ink);font-size:18px;margin-bottom:4px}
 .end{margin-top:8px;padding:18px;text-align:center;color:var(--mute)}
-.dayend{padding:72px 24px 56px;text-align:center;color:var(--mute)}.dayend b{display:block;color:var(--ink);font-size:30px;font-stretch:115%;line-height:1.15;margin-bottom:10px}.dayend p{margin:0 auto 22px;max-width:30ch}
 .note{background:var(--soft);border-radius:10px;padding:12px 14px;font-size:15px;margin-bottom:18px}
 .note.alert{background:var(--hl-soft)}
 .note .acts{margin-top:8px}
