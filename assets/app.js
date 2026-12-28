@@ -377,9 +377,6 @@ function openGenre(id, fromMap, theme = '') {
 }
 
 /* end of the day: once today's budget is used up, Discover rests until tomorrow (unless asked) */
-const moreKey = 'slowww.more';
-const moreToday = () => { try { return localStorage.getItem(moreKey) === today(); } catch { return false; } };
-const dayEnd = () => `<div class="dayend"><b>That's it for today</b><p>${mins(day(today()).w)} min of ${S.settings.budget} min watched. New videos will be here tomorrow.</p><button class="ghost" data-act="moreToday">Show the list anyway</button></div>`;
 const views = {
 feed() {
   const d = S.discover, run = busy.discoverRun || busy.discoverManual, due = trialDue();
@@ -393,7 +390,6 @@ feed() {
     <div class="list">${found.filter(visible).map(v => card(v, discoverActs(v, 'search'))).join('') || '<div class="empty"><b>Nothing found</b>Try other words.</div>'}</div>`;
   if (!has('yt') || !S.channels.length) return `${head}
     <div class="empty"><b>Set up first</b>Add your YouTube API key in <a href="#settings">Settings</a>, then your channels under <a href="#channels">Manage channels</a>.</div>`;
-  if (day(today()).w >= S.settings.budget * 60 && !moreToday()) return `${head}${search}${dayEnd()}`;
   const all = discoverItems(), T = S.taste, thById = Object.fromEntries(T.themes.map(t => [t.id, t])), gById = Object.fromEntries(T.genres.map(g => [g.id, g]));
   // filters: picking a chip hides its siblings and shows the next level, until it's picked again.
   // A chip only shows if picking it, together with the other filters already on, leaves at least one video.
@@ -464,12 +460,12 @@ stats() {
    <a class="srow" href="#history"><span><b>Watch history</b><small>every video you watched or rated, by day, and the ones you passed on</small></span>${ico(I.chev)}</a></section>` : ''}`;
 },
 list() {
-  const cont = startedList().filter(v => !(leaving[v.vid] && leaving[v.vid].kind === 'unstart')), all = S.watchlist.filter(v => visible(v) && !cont.some(c => c.vid === v.vid)).map(tagThemes), themed = applyThemeFilter(all, lTheme, lGenre);
+  const goneK = (v, ...k) => leaving[v.vid] && k.includes(leaving[v.vid].kind), cont = startedList().filter(v => !goneK(v, 'unstart', 'unstartall')), all = S.watchlist.filter(v => visible(v) && !cont.some(c => c.vid === v.vid) && !goneK(v, 'unstartall')).map(tagThemes), themed = applyThemeFilter(all, lTheme, lGenre);
   chanLangMap = chanLangs(); const chips = themeChips(byLang(all, 'list'), lTheme, lGenre, 'ltheme', 'lgenre'), lchip = langChip(themed, 'list'), saved = byLang(themed, 'list');
   return `<div class="headrow"><h2>Saved</h2><div class="tools"><button class="iconbtn" data-act="addLater" title="Add a video by link" aria-label="Add a video by link">${ico(I.plus)}</button></div></div>
   ${cont.length ? `<h4>Continue watching</h4>
   <div class="list">${cont.map(v => card(v, rating === v.vid ? rateRow(v)
-    : laterBtn(v, 'cont') + tryBtn(v) + moreMenu(v, [rateItem(v), mi(ico(I.minus), 'Stop watching', `data-unstart="${esc(v.vid)}"`), shareItem(v)], false), '', 'Resume')).join('')}</div>` : ''}
+    : laterBtn(v, 'cont') + tryBtn(v) + moreMenu(v, [rateItem(v), mi(ico(I.minus), 'Stop watching', `data-unstart="${esc(v.vid)}"`), ...(inList(v.vid) ? [mi(ico(I.x), 'Stop and remove', `data-unstartall="${esc(v.vid)}"`)] : []), shareItem(v)], false), '', 'Resume')).join('')}</div>` : ''}
   <section${cont.length ? ' class="box"' : ''}><h4>Saved for later</h4>
   ${filterRow(lchip, chips.length > 1 || lTheme ? chips.join('') : '')}
   <div class="list">${saved.map(v => card(v, (rating === v.vid ? rateRow(v) : laterBtn(v, 'list') + tryBtn(v) + moreMenu(v, [rateItem(v), mi(ico(I.x), 'Not interested', `data-hidesaved="${esc(v.vid)}"`), shareItem(v)], false)), v.why || '')).join('') || '<p class="lede">Tap Save on any video to keep it here.</p>'}</div></section>`;
@@ -1029,12 +1025,12 @@ function budgetBar(parts, base, add, vt) {
 const growIn = root => setTimeout(() => document.querySelectorAll(`${root} .add, ${root} .ov[data-w]`).forEach(el => { void el.offsetWidth; el.style.width = el.dataset.w + '%'; }), 250);
 function ask(vid) {
   const v = lookup(vid) || {vid, title: 'Video'}, d = day(today()), b = S.settings.budget * 60;
-  const rem = Math.max(0, durOf(v) - (S.pos[vid] || 0)), range = Math.max(b, d.w + rem) * 1.05, over = d.w >= b; // only what's left of a started video counts
+  const rem = Math.max(0, durOf(v) - (S.pos[vid] || 0)), range = Math.max(b, d.w + rem) * 1.05; // only what's left of a started video counts
   intent = ''; ixy = null;
   // today's time by theme, then this video as a light block that grows in; the budget is marked under the bar
   $('#dlgBody').innerHTML = `${budgetBar(daySegments(today()), d.w, rem, videoTheme(v))}
    ${intentPad()}
-   <div class="ipick"><span id="iword" class="sub">Why are you watching? Tap where it sits.</span><div class="acts" style="margin:0"><button class="ghost" data-act="cancel">Not now</button><button class="${over ? 'warn' : 'primary'}" data-go="${esc(vid)}">${over ? 'Watch anyway' : 'Watch'}</button></div></div>`;
+   <div class="ipick"><span id="iword" class="sub">Why are you watching? Tap where it sits.</span><div class="acts" style="margin:0"><button class="ghost" data-act="cancel">Not now</button><button class="primary" data-go="${esc(vid)}">Watch</button></div></div>`;
   dlg.showModal();
   growIn('#dlgBody');
 }
@@ -1154,7 +1150,6 @@ document.addEventListener('click', async e => {
   else if (ds.act === 'close') closePlayer();
   else if (ds.act === 'refresh') act('refresh');
   else if (ds.mode) { S.settings.appearance = ds.mode; if (ds.mode === 'auto') delete document.documentElement.dataset.mode; else document.documentElement.dataset.mode = ds.mode; act('settings', {settings: {appearance: ds.mode}}); }
-  else if (ds.act === 'moreToday') { try { localStorage.setItem(moreKey, today()); } catch {} render(); }
   else if (ds.gw) { // more → less → as usual
     const g = S.taste.genres.find(x => x.id === ds.gw); if (!g) return; g.w = W_NEXT[g.w || 0];
     t.dataset.w = g.w; t.setAttribute('aria-pressed', g.w === 1); const em = t.querySelector('em'); if (em) em.remove(); if (g.w) t.insertAdjacentHTML('beforeend', `<em>${wLabel[g.w]}</em>`);
@@ -1201,7 +1196,9 @@ document.addEventListener('click', async e => {
   else if (ds.unrate) unrate(ds.unrate);
   else if (ds.gotolist !== undefined) location.hash = 'list';
   else if (ds.palette) { S.settings.palette = ds.palette; applyPalette(); act('settings', {settings: {palette: ds.palette}}); }
-  else if (ds.unstart) { const vid = ds.unstart; startGone(vid, 'Removed from Continue watching', 'unstart', () => { if (S.started) delete S.started[vid]; delete S.pos[vid]; act('startedRemove', {vid}, {quiet: true, noRender: true}); }); }
+  else if (ds.unstart) { const vid = ds.unstart; startGone(vid, inList(vid) ? 'Back in Saved' : 'Removed from Continue watching', 'unstart', () => { if (S.started) delete S.started[vid]; delete S.pos[vid]; act('startedRemove', {vid}, {quiet: true, noRender: true}); }); }
+  // a saved video in Continue watching: stop watching and drop it from Saved in one go
+  else if (ds.unstartall) { const vid = ds.unstartall; startGone(vid, 'Removed', 'unstartall', () => { if (S.started) delete S.started[vid]; delete S.pos[vid]; S.watchlist = S.watchlist.filter(x => x.vid !== vid); act('startedRemove', {vid}, {quiet: true, noRender: true}); act('laterRemove', {vid}, {quiet: true, noRender: true}); }); }
   else if (ds.act === 'guide') openGuide();
   else if (ds.later && leaving[ds.later] && leaving[ds.later].kind === 'unlater') unrate(ds.later); // still saved: just keep it
   else if (ds.later) { const v = lookup(ds.later); if (v) { const item = {...v}; Object.keys(item).forEach(k => { if (k[0] === '_') delete item[k]; }); S.watchlist.unshift(item);
